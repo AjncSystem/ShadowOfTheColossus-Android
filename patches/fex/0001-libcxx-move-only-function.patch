@@ -1,4 +1,4 @@
-﻿diff --git a/FEXCore/include/FEXCore/fextl/functional.h b/FEXCore/include/FEXCore/fextl/functional.h
+diff --git a/FEXCore/include/FEXCore/fextl/functional.h b/FEXCore/include/FEXCore/fextl/functional.h
 index 628e5ff21..7207bf78f 100644
 --- a/FEXCore/include/FEXCore/fextl/functional.h
 +++ b/FEXCore/include/FEXCore/fextl/functional.h
