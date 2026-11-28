@@ -82,10 +82,13 @@ namespace BbOverlay {
 
 namespace {
 
-std::mutex imgui_mutex;  // the ImGui context: window thread (input) and present thread
-bool initialized = false;
+std::mutex imgui_mutex;                // the ImGui context: window thread (input) and present thread
+std::atomic<bool> initialized{false};  // the ImGui context exists (the input thread asks)
 std::atomic<bool> menu_open{false};
-bool l3_down = false, r3_down = false;
+// sotc: the quick drawer (the side menu, as the Eden emulator's): open, and the slide (0 closed,
+// 1 open).
+std::atomic<bool> drawer_open{false};
+std::atomic<float> drawer_anim{0.0f};
 bool dirty = false;  // settings changed while open: saved on close
 // The game's text dialog (SetTextEntry), guarded by imgui_mutex.
 bool text_entry_active = false;
@@ -139,6 +142,10 @@ bool MenuAllowed() {
 void SetOpen(bool value) {
     if (menu_open.exchange(value) == value) {
         return;
+    }
+    // sotc: the drawer and the full menu are never open at the same time.
+    if (value) {
+        drawer_open.store(false, std::memory_order_relaxed);
     }
     SotcEvent::Log("KEY", "%s",
                    value ? SotcUi::T("Menu do jogo aberto", "In-game menu opened")
@@ -414,6 +421,70 @@ void SetRcas(int mode) {
     const char* names[] = {SotcUi::T("Alta", "High"), SotcUi::T("Média", "Medium"), SotcUi::T("Baixa", "Low"),
                            SotcUi::T("Desligada", "Off")};
     SotcEvent::Log("MENU", SotcUi::T("Nitidez (RCAS): %s", "Sharpening (RCAS): %s"), names[mode]);
+}
+
+// sotc: the values the live settings show now: the live one, or the one the game started with.
+// The full menu and the quick drawer show the same values.
+int RcasNow() {
+    static const int env_rcas = [] {
+        const char* on = std::getenv("BB_RCAS");
+        if (on && on[0] == '0') {
+            return -2;
+        }
+        const char* v = std::getenv("BB_RCAS_ATTENUATION");
+        return v ? std::atoi(v) : 250;
+    }();
+    const int live = SotcLive::rcas.load(std::memory_order_relaxed);
+    const int now = live != -1 ? live : env_rcas;
+    for (int i = 0; i < 4; ++i) {
+        if (RcasValues[i] == now) {
+            return i;
+        }
+    }
+    return 1;
+}
+
+// sotc: the texture level now: 0 off, 1 high, 2 maximum.
+int TextureLevelNow() {
+    static const int env_linger = [] {
+        const char* v = std::getenv("SOTC_LOD_LINGER");
+        return v ? std::atoi(v) : 0;
+    }();
+    const int linger = SotcLive::lod_linger.load(std::memory_order_relaxed);
+    const int low = SotcLive::lod_pool_low.load(std::memory_order_relaxed);
+    if ((linger >= 0 ? linger : env_linger) <= 0) {
+        return 0;
+    }
+    return (low >= 0 ? low : EnvPoolLow()) > 0 ? 1 : 2;
+}
+
+// sotc: the far shadows now: 0 off, 1 on.
+int ShadowReuseNow() {
+    static const int env_reuse = [] {
+        const char* v = std::getenv("SOTC_SHADOW_REUSE");
+        if (!v) {
+            return 0;
+        }
+        if (v[0] == 'a') {
+            return s_instance && s_instance->GetVendorID() == 0x10DE ? 1 : 0;
+        }
+        return v[0] == '0' ? 0 : 1;
+    }();
+    const int live = SotcLive::shadow_reuse.load(std::memory_order_relaxed);
+    return (live >= 0 ? live : env_reuse) > 0 ? 1 : 0;
+}
+
+// sotc: the upscaler now: 0 FSR 1, 1 bilinear.
+int UpscalerNow() {
+    const int live = SotcLive::fsr1.load(std::memory_order_relaxed);
+    if (live >= 0) {
+        return live != 0 ? 0 : 1;
+    }
+    static const int env_fsr1 = [] {
+        const char* v = std::getenv("BB_FSR1");
+        return v ? std::atoi(v) : 0;
+    }();
+    return env_fsr1 != 0 ? 0 : 1;
 }
 
 // ---- the settings menu (F1 / Insert / L3+R3) ------------------------------------------------------
@@ -710,30 +781,12 @@ void BuildItems() {
                "\"quality\"")
         .shown = UpscalerIsTemporal;
     {
-        static const int env_rcas = [] {
-            const char* on = std::getenv("BB_RCAS");
-            if (on && on[0] == '0') {
-                return -2;
-            }
-            const char* v = std::getenv("BB_RCAS_ATTENUATION");
-            return v ? std::atoi(v) : 250;
-        }();
         AddLive(
             kTabDisplay, L("Nitidez (RCAS)", "Sharpening (RCAS)"),
             L("O realce de nitidez do FSR 1. Vale na hora.", "FSR 1's sharpening. Applies at once."),
             Indexed(
                 {L("Alta", "High"), L("Média (padrão)", "Medium (default)"), L("Baixa", "Low"), L("Desligada", "Off")}),
-            [] {
-                const int live = SotcLive::rcas.load(std::memory_order_relaxed);
-                const int now = live != -1 ? live : env_rcas;
-                for (int i = 0; i < 4; ++i) {
-                    if (RcasValues[i] == now) {
-                        return i;
-                    }
-                }
-                return 1;
-            },
-            [](int i) { SetRcas(i); });
+            [] { return RcasNow(); }, [](int i) { SetRcas(i); });
     }
     AddRestart(kTabDisplay, "dlss_sharpen", L("Nitidez do DLSS / FSR 4", "DLSS / FSR 4 sharpening"),
                L("O realce de nitidez depois do DLSS ou do FSR 4.", "The sharpening after DLSS or FSR 4."),
@@ -830,10 +883,6 @@ void BuildItems() {
                  "The HUD and the letters do not shake with frame generation."),
                OnOff(), "false");
     {
-        static const int env_linger = [] {
-            const char* v = std::getenv("SOTC_LOD_LINGER");
-            return v ? std::atoi(v) : 0;
-        }();
         // sotc: "Maximum" in PS4 Pro mode exhausted the game's page pool until PR #288;
         // SOTC_MAX_IN_PRO=0 blocks it again.
         static const bool neo_blocks_max = [] {
@@ -849,40 +898,18 @@ void BuildItems() {
               "after a restart."),
             Indexed(
                 {L("Desligada", "Off"), L("Alta (estável)", "High (stable)"), L("Máxima (nítida)", "Maximum (sharp)")}),
-            [] {
-                const int linger = SotcLive::lod_linger.load(std::memory_order_relaxed);
-                const int low = SotcLive::lod_pool_low.load(std::memory_order_relaxed);
-                if ((linger >= 0 ? linger : env_linger) <= 0) {
-                    return 0;
-                }
-                return (low >= 0 ? low : EnvPoolLow()) > 0 ? 1 : 2;
-            },
-            [](int i) { SetTextureLevel(i); });
+            [] { return TextureLevelNow(); }, [](int i) { SetTextureLevel(i); });
         tex.choice_ok = [](int i) { return !(neo_blocks_max && i == 2); };
         tex.restart_pending = [] {
             return LoadLauncherSetting("textures") == "off" && Unquote(StartRaw("textures")) != "off";
         };
     }
     {
-        static const int env_reuse = [] {
-            const char* v = std::getenv("SOTC_SHADOW_REUSE");
-            if (!v) {
-                return 0;
-            }
-            if (v[0] == 'a') {
-                return s_instance && s_instance->GetVendorID() == 0x10DE ? 1 : 0;
-            }
-            return v[0] == '0' ? 0 : 1;
-        }();
         AddLive(
             kTabPerf, L("Reaproveitar sombras distantes", "Reuse far shadows"),
             L("Desenha as sombras distantes em quadros alternados: mais FPS, mas elas podem piscar.",
               "Draws far shadows on alternate frames: more FPS, but they may blink."),
-            Indexed({L("Desligado", "Off"), L("Ligado", "On")}),
-            [] {
-                const int live = SotcLive::shadow_reuse.load(std::memory_order_relaxed);
-                return (live >= 0 ? live : env_reuse) > 0 ? 1 : 0;
-            },
+            Indexed({L("Desligado", "Off"), L("Ligado", "On")}), [] { return ShadowReuseNow(); },
             [](int i) {
                 SotcLive::shadow_reuse.store(i, std::memory_order_relaxed);
                 SaveLauncherSetting("shadow_reuse", i ? "\"1\"" : "\"0\"");
@@ -2225,6 +2252,460 @@ void Toast() {
     ImGui::End();
 }
 
+// ---- the quick drawer (the side menu, as the Eden emulator's) --------------------------------
+// sotc: a panel that slides in from the left edge of the screen with the settings that apply at
+// once: the FPS bar, the FSR 1 upscaler, the sharpness, the texture quality, the frame rate, the
+// frame pacing and the far shadows. Opened with a swipe from the left edge (touch), with the
+// handle on the edge (mouse) or with L3 + R3 (controller); a tap on a row changes its value and
+// the choice goes to the launcher's settings, as in the full menu.
+
+struct DrawerState {
+    int row = 0;            // the row the controller has chosen
+    bool press = false;     // the pointer is down
+    bool can_drag = false;  // the press may drag the drawer (it started at the edge)
+    bool dragged = false;   // the press became a swipe
+    float press_x = 0.0f, press_y = 0.0f;
+    float x = 0.0f, y = 0.0f;  // the pointer, as a fraction of the screen
+    bool tap = false;          // a tap happened
+    float tap_x = 0.0f, tap_y = 0.0f;
+};
+DrawerState drawer;  // under imgui_mutex
+
+struct DrawerRow {
+    std::string label;
+    std::vector<std::string> values;
+    std::function<int()> get;
+    std::function<void(int)> set;
+    bool action = false;  // the row opens the full menu
+};
+
+std::vector<DrawerRow> drawer_rows;
+int drawer_rows_lang = -1;
+
+// sotc: the drawer (SOTC_DRAWER=0 turns it off).
+bool DrawerEnabled() {
+    static const bool enabled = [] {
+        const char* v = std::getenv("SOTC_DRAWER");
+        return !(v && v[0] == '0');
+    }();
+    return enabled;
+}
+
+void BuildDrawerRows();  // the rows of the drawer (below)
+
+// sotc: the FPS bar (the Android performance bar): shown or hidden, and kept as the launcher's
+// choice.
+void SetPerfBar(bool on) {
+    perf_bar_on.store(on, std::memory_order_relaxed);
+    SaveLauncherSetting("show_fps", on ? "true" : "false");
+    SotcEvent::Log("MENU", "%s",
+                   on ? SotcUi::T("Barra de desempenho mostrada", "Performance bar shown")
+                      : SotcUi::T("Barra de desempenho escondida", "Performance bar hidden"));
+}
+
+void SetDrawerOpen(bool value) {
+    if (drawer_open.exchange(value) == value) {
+        return;
+    }
+    // The drawer and the full menu are never open at the same time.
+    if (value && menu_open.load(std::memory_order_relaxed)) {
+        SetOpen(false);
+    }
+    drawer.tap = false;  // the tap that opened it is not a tap on a row
+    if (value && drawer_rows_lang != MenuLanguage()) {
+        BuildDrawerRows();  // the rows are needed as soon as it opens (the controller may use them)
+    }
+    SotcEvent::Log("MENU", "%s",
+                   value ? SotcUi::T("Menu rápido aberto", "Quick menu opened")
+                         : SotcUi::T("Menu rápido fechado", "Quick menu closed"));
+}
+
+// sotc: the drawer's rows: the settings that apply at once (the full menu has all of them).
+void BuildDrawerRows() {
+    drawer_rows.clear();
+    drawer_rows_lang = MenuLanguage();
+    drawer_rows.push_back({"FPS",
+                           {L("30 FPS", "30 FPS"), "60 FPS", L("Ilimitado", "Unlimited")},
+                           [] { return FpsMode(); },
+                           [](int i) { SetFpsMode(i); }});
+    drawer_rows.push_back({L("Monitor de FPS", "FPS monitor"),
+                           {L("Escondido", "Hidden"), L("Mostrado", "Shown")},
+                           [] { return PerfBarOn() ? 1 : 0; },
+                           [](int i) { SetPerfBar(i != 0); }});
+    drawer_rows.push_back({L("Ampliação", "Upscaling"),
+                           {"FSR 1", "Bilinear"},
+                           [] { return UpscalerNow(); },
+                           [](int i) { SetUpscaler(i); }});
+    drawer_rows.push_back({L("Nitidez (RCAS)", "Sharpening (RCAS)"),
+                           {L("Alta", "High"), L("Média", "Medium"), L("Baixa", "Low"), L("Desligada", "Off")},
+                           [] { return RcasNow(); },
+                           [](int i) { SetRcas(i); }});
+    drawer_rows.push_back({L("Texturas", "Textures"),
+                           {L("Desligada", "Off"), L("Alta", "High"), L("Máxima", "Maximum")},
+                           [] { return TextureLevelNow(); },
+                           [](int i) { SetTextureLevel(i); }});
+    drawer_rows.push_back({L("Ritmo dos quadros", "Frame pacing"),
+                           {L("Vblank", "Vblank"), L("Suave", "Smooth")},
+                           [] { return SotcFpsCap::flip_pacer.load(std::memory_order_relaxed) ? 1 : 0; },
+                           [](int i) {
+                               if ((i == 1) != SotcFpsCap::flip_pacer.load(std::memory_order_relaxed)) {
+                                   SotcFpsCap::TogglePacer();
+                               }
+                           }});
+    drawer_rows.push_back({L("Sombras distantes", "Far shadows"),
+                           {L("Desligado", "Off"), L("Ligado", "On")},
+                           [] { return ShadowReuseNow(); },
+                           [](int i) {
+                               SotcLive::shadow_reuse.store(i, std::memory_order_relaxed);
+                               SaveLauncherSetting("shadow_reuse", i ? "true" : "false");
+                           }});
+    drawer_rows.push_back(
+        {L("Menu completo", "Full menu"), {L("Abrir", "Open")}, [] { return 0; }, [](int) { SetOpen(true); }, true});
+}
+
+// sotc: the drawer's layout, in the pixels of the image.
+struct DrawerLayout {
+    float panel_w = 0.0f, panel_y = 0.0f, panel_h = 0.0f;
+    float header_h = 0.0f, row_h = 0.0f, gap = 0.0f;
+    float handle_w = 0.0f, handle_h = 0.0f;
+    float value_x = 0.0f;  // where the value box starts, inside the panel
+};
+
+DrawerLayout DrawerLayoutFor(float W, float H) {
+    if (drawer_rows_lang != MenuLanguage()) {
+        BuildDrawerRows();
+    }
+    const float u = std::max(0.5f, std::min(W / 1920.0f, H / 1080.0f));
+    DrawerLayout l;
+    l.panel_w = 500.0f * u;
+    l.header_h = 92.0f * u;
+    l.row_h = 60.0f * u;
+    l.gap = 8.0f * u;
+    l.handle_w = 32.0f * u;   // wider handle: easier to find and tap
+    l.handle_h = 150.0f * u;
+    const float rows_h = float(drawer_rows.size()) * (l.row_h + l.gap);
+    l.panel_h = std::min(H - 16.0f * u, l.header_h + rows_h + 52.0f * u);
+    l.panel_y = (H - l.panel_h) * 0.5f;
+    l.value_x = l.panel_w * 0.53f;
+    return l;
+}
+
+// sotc: the drawer's value: the next (or the previous) one of the chosen row.
+void DrawerStep(int step) {
+    if (drawer.row < 0 || drawer.row >= int(drawer_rows.size())) {
+        return;
+    }
+    DrawerRow& row = drawer_rows[size_t(drawer.row)];
+    if (row.action) {
+        row.set(0);
+        return;
+    }
+    const int count = int(row.values.size());
+    int now = row.get();
+    if (now < 0 || now >= count) {
+        now = 0;
+    }
+    row.set((now + step + count) % count);
+}
+
+// sotc: the drawer: the panel that slides in from the left edge, the handle that opens it and the
+// tap that changes a row. Present thread (under imgui_mutex).
+void DrawDrawer() {
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const ImVec2 o = vp->WorkPos;
+    const float W = vp->WorkSize.x, H = vp->WorkSize.y;
+    const float u = std::max(0.5f, std::min(W / 1920.0f, H / 1080.0f));
+    const DrawerLayout l = DrawerLayoutFor(W, H);
+
+    // The slide: the panel comes in from the left edge.
+    const bool open = drawer_open.load(std::memory_order_relaxed);
+    float anim = drawer_anim.load(std::memory_order_relaxed);
+    anim += ((open ? 1.0f : 0.0f) - anim) * std::min(1.0f, ImGui::GetIO().DeltaTime * 10.0f);
+    drawer_anim.store(anim, std::memory_order_relaxed);
+
+    ImGui::SetNextWindowPos(o);
+    ImGui::SetNextWindowSize(vp->WorkSize);
+    ImGui::Begin("##sotc_drawer", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBackground |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollWithMouse |
+                     ImGuiWindowFlags_NoInputs);
+    ImDrawList* d = ImGui::GetWindowDrawList();
+
+    // The tap: the handle opens the drawer, a row changes its value, a tap outside closes it.
+    if (drawer.tap) {
+        drawer.tap = false;
+        const float tx = drawer.tap_x * W, ty = drawer.tap_y * H;
+        if (!open) {
+            if (tx <= l.handle_w + 16.0f * u) {
+                SetDrawerOpen(true);
+            }
+        } else {
+            const float panel_x = o.x - l.panel_w * (1.0f - anim);
+            const float panel_y = o.y + l.panel_y;
+            if (tx >= panel_x && tx <= panel_x + l.panel_w && ty >= panel_y && ty <= panel_y + l.panel_h) {
+                float y = panel_y + l.header_h;
+                for (size_t i = 0; i < drawer_rows.size(); ++i) {
+                    const float ry = y, rb = y + l.row_h;
+                    y += l.row_h + l.gap;
+                    if (ty < ry || ty >= rb) {
+                        continue;
+                    }
+                    DrawerRow& row = drawer_rows[i];
+                    drawer.row = int(i);
+                    if (row.action) {
+                        row.set(0);
+                        break;
+                    }
+                    const float box_x = panel_x + l.value_x;
+                    const float box_w = (panel_x + l.panel_w - 12.0f * u) - box_x;
+                    // The arrows are the hit targets: the left one steps back; everything else in
+                    // the row (the label, the value, the right arrow) goes ahead.
+                    const float arrow_w = 34.0f * u;
+                    const bool on_left = tx >= box_x && tx < box_x + arrow_w;
+                    const int count = int(row.values.size());
+                    int now = row.get();
+                    if (now < 0 || now >= count) {
+                        now = 0;
+                    }
+                    row.set((now + (on_left ? -1 : 1) + count) % count);
+                    break;
+                }
+            } else {
+                SetDrawerOpen(false);
+            }
+        }
+    }
+
+    if (anim > 0.001f) {
+        const float panel_x = o.x - l.panel_w * (1.0f - anim);
+        const float panel_y = o.y + l.panel_y;
+        const ImVec2 pa(panel_x, panel_y), pb(panel_x + l.panel_w, panel_y + l.panel_h);
+        // The game behind, dimmed.
+        d->AddRectFilled(o, ImVec2(o.x + W, o.y + H), IM_COL32(8, 10, 12, (int)(110.0f * anim)));
+        d->AddRectFilled(pa, pb, Pal::Panel);
+        d->AddRect(pa, pb, Pal::GoldDeep, 1.5f * u);
+        // The header: the title and the frame rate.
+        PutText(d, 22.0f * u, ImVec2(pa.x + 20.0f * u, pa.y + 16.0f * u), Pal::GoldBright,
+                L("Ajustes rápidos", "Quick settings"));
+        char info[48];
+        std::snprintf(info, sizeof(info), "%.0f FPS", frame_ms_avg > 0.0f ? 1000.0f / frame_ms_avg : 0.0f);
+        PutText(d, 15.0f * u, ImVec2(pa.x + 20.0f * u, pa.y + 48.0f * u), Pal::SandDim, info);
+        d->AddLine(ImVec2(pa.x + 16.0f * u, pa.y + l.header_h - 14.0f * u),
+                   ImVec2(pb.x - 16.0f * u, pa.y + l.header_h - 14.0f * u), Pal::GoldDeep, 1.0f * u);
+        // The rows: the label, and the value between the arrows.
+        const float box_x = panel_x + l.value_x;
+        const float box_w = (pb.x - 12.0f * u) - box_x;
+        float y = panel_y + l.header_h;
+        for (size_t i = 0; i < drawer_rows.size(); ++i) {
+            const DrawerRow& row = drawer_rows[i];
+            const bool on = int(i) == drawer.row;
+            const ImVec2 ra(panel_x + 12.0f * u, y), rb(pb.x - 12.0f * u, y + l.row_h);
+            if (on) {
+                d->AddRectFilled(ra, rb, Pal::PanelSel, 3.0f * u);
+                d->AddRectFilled(ra, ImVec2(ra.x + 4.0f * u, rb.y), Pal::Gold, 2.0f * u);
+            }
+            const float label_px = 20.0f * u;
+            const std::string label = Fit(label_px, row.label, (box_x - ra.x) - 26.0f * u);
+            const ImVec2 ls = MeasureText(label_px, label.c_str());
+            PutText(d, label_px, ImVec2(ra.x + 18.0f * u, y + (l.row_h - ls.y) * 0.5f),
+                    on ? Pal::GoldBright : Pal::Sand, label.c_str());
+            const ImVec2 va(box_x, y), vb(box_x + box_w, y + l.row_h);
+            d->AddRectFilled(va, vb, on ? Pal::GoldFill : Pal::ValueBox, 3.0f * u);
+            const int now = row.get();
+            const std::string value =
+                (now >= 0 && now < int(row.values.size())) ? row.values[size_t(now)] : std::string("—");
+            const float value_px = 18.0f * u;
+            const std::string text = Fit(value_px, value, box_w - 56.0f * u);
+            const ImVec2 ts = MeasureText(value_px, text.c_str());
+            PutText(d, value_px, ImVec2(va.x + (box_w - ts.x) * 0.5f, y + (l.row_h - ts.y) * 0.5f),
+                    on ? Pal::Ink : Pal::Sand, text.c_str());
+            if (!row.action) {
+                const ImVec2 as = MeasureText(13.0f * u, "◀");
+                PutText(d, 13.0f * u, ImVec2(va.x + 10.0f * u, y + (l.row_h - as.y) * 0.5f),
+                        on ? Pal::Ink : Pal::GoldDeep, "◀");
+                PutText(d, 13.0f * u, ImVec2(vb.x - 10.0f * u - as.x, y + (l.row_h - as.y) * 0.5f),
+                        on ? Pal::Ink : Pal::GoldDeep, "▶");
+            }
+            y += l.row_h + l.gap;
+        }
+        // The hint at the bottom.
+        PutText(d, 13.0f * u, ImVec2(pa.x + 20.0f * u, pb.y - 28.0f * u), Pal::SandDim,
+                L("L3 + R3 abre e fecha · toque fora fecha", "L3 + R3 opens and closes · a tap outside closes"));
+    } else {
+        // The handle on the left edge: the way in.
+        const float hx = o.x + 2.0f * u, hy = o.y + (H - l.handle_h) * 0.5f;
+        const ImVec2 ha(hx, hy), hb(hx + l.handle_w, hy + l.handle_h);
+        // Background tab with a right-pointing arrow shape.
+        d->AddRectFilled(ha, hb, IM_COL32(200, 164, 98, 190), 6.0f * u, ImDrawFlags_RoundCornersRight);
+        // Three horizontal bars (hamburger menu icon).
+        for (int i = 0; i < 3; ++i) {
+            const float ly = hy + l.handle_h * (0.3f + 0.2f * float(i));
+            d->AddLine(ImVec2(hx + 6.0f * u, ly), ImVec2(hx + l.handle_w - 6.0f * u, ly), IM_COL32(28, 24, 18, 220),
+                       2.5f * u);
+        }
+        // Small right arrow indicator.
+        const float cx = hx + l.handle_w - 10.0f * u;
+        const float cy = hy + l.handle_h * 0.5f;
+        const float as = 6.0f * u;
+        d->AddTriangleFilled(ImVec2(cx - as, cy - as), ImVec2(cx - as, cy + as), ImVec2(cx, cy),
+                             IM_COL32(28, 24, 18, 220));
+    }
+    ImGui::End();
+}
+
+// sotc: the drawer's pointer (a finger on the screen, the mouse on the PC), as a fraction of the
+// window (0..1). The touch events come that way; the mouse is converted.
+bool DrawerPointer(const SDL_Event& event, float& fx, float& fy) {
+    switch (event.type) {
+        case SDL_EVENT_FINGER_DOWN:
+        case SDL_EVENT_FINGER_MOTION:
+        case SDL_EVENT_FINGER_UP:
+        case SDL_EVENT_FINGER_CANCELED:
+            fx = event.tfinger.x;
+            fy = event.tfinger.y;
+            return true;
+        case SDL_EVENT_MOUSE_MOTION:
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP: {
+            const SDL_MouseID which = event.type == SDL_EVENT_MOUSE_MOTION ? event.motion.which : event.button.which;
+            if (which == SDL_TOUCH_MOUSEID) {
+                return false;  // a touch: the finger events already have it
+            }
+            const SDL_WindowID id =
+                event.type == SDL_EVENT_MOUSE_MOTION ? event.motion.windowID : event.button.windowID;
+            const float x = event.type == SDL_EVENT_MOUSE_MOTION ? event.motion.x : event.button.x;
+            const float y = event.type == SDL_EVENT_MOUSE_MOTION ? event.motion.y : event.button.y;
+            SDL_Window* window = SDL_GetWindowFromID(id);
+            int w = 0, h = 0;
+            if (!window || !SDL_GetWindowSizeInPixels(window, &w, &h) || w <= 0 || h <= 0) {
+                return false;
+            }
+            const float density = PixelDensity(id);
+            fx = x * density / float(w);
+            fy = y * density / float(h);
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
+// sotc: the drawer's gesture: a swipe from the left edge opens it (a tap on the handle too), a
+// swipe to the left closes it. Returns true when the drawer took the event.
+bool DrawerGesture(const SDL_Event& event) {
+    const bool touch = event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_MOTION ||
+                       event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED;
+    const bool mouse = event.type == SDL_EVENT_MOUSE_MOTION || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                       event.type == SDL_EVENT_MOUSE_BUTTON_UP;
+    if (!touch && !mouse) {
+        return false;
+    }
+    if (mouse) {
+        if (event.type != SDL_EVENT_MOUSE_MOTION && event.button.button != SDL_BUTTON_LEFT) {
+            return false;  // only the left button
+        }
+    }
+    float fx = 0.0f, fy = 0.0f;
+    if (!DrawerPointer(event, fx, fy)) {
+        return false;
+    }
+    const bool open = drawer_open.load(std::memory_order_relaxed);
+    constexpr float kHandleFrac = 0.04f;  // ~77px on 1920px: wider than the 32dp visual handle
+    if (mouse && !open && !drawer.press) {
+        // The drawer is closed and the mouse is not on the handle: the click is the game's (the PC
+        // camera takes it and hides the cursor).
+        if (event.type == SDL_EVENT_MOUSE_MOTION) {
+            return false;
+        }
+        if (fx > kHandleFrac) {
+            return false;
+        }
+    }
+    const bool down = event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+    const bool up = event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED ||
+                    event.type == SDL_EVENT_MOUSE_BUTTON_UP;
+    const bool motion = event.type == SDL_EVENT_FINGER_MOTION || event.type == SDL_EVENT_MOUSE_MOTION;
+    if (down) {
+        drawer.press = true;
+        drawer.can_drag = fx < kHandleFrac || open;
+        drawer.dragged = false;
+        drawer.press_x = fx;
+        drawer.press_y = fy;
+    }
+    drawer.x = fx;
+    drawer.y = fy;
+    if (motion && drawer.press) {
+        const float dx = fx - drawer.press_x;
+        if (drawer.can_drag && dx > 0.04f) {
+            drawer.dragged = true;
+            SetDrawerOpen(true);
+        } else if (drawer.can_drag && dx < -0.04f) {
+            drawer.dragged = true;
+            SetDrawerOpen(false);
+        }
+    }
+    if (up && drawer.press) {
+        drawer.press = false;
+        const float moved = std::fabs(fx - drawer.press_x) + std::fabs(fy - drawer.press_y);
+        if (!drawer.dragged && moved < 0.03f) {
+            drawer.tap = true;
+            drawer.tap_x = fx;
+            drawer.tap_y = fy;
+        }
+        drawer.dragged = false;
+    }
+    return true;
+}
+
+// sotc: the controller in the drawer: the d-pad walks the rows, left and right change the value,
+// A changes it too, B closes. Returns true when the drawer took the event.
+bool DrawerPad(const SDL_Event& event) {
+    switch (event.type) {
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
+            const int count = int(drawer_rows.size());
+            switch (event.gbutton.button) {
+                case SDL_GAMEPAD_BUTTON_DPAD_UP:
+                    drawer.row = count ? (drawer.row + count - 1) % count : 0;
+                    return true;
+                case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
+                    drawer.row = count ? (drawer.row + 1) % count : 0;
+                    return true;
+                case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
+                case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+                case SDL_GAMEPAD_BUTTON_SOUTH:
+                    DrawerStep(event.gbutton.button == SDL_GAMEPAD_BUTTON_DPAD_LEFT ? -1 : 1);
+                    return true;
+                case SDL_GAMEPAD_BUTTON_EAST:
+                    SetDrawerOpen(false);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+        case SDL_EVENT_GAMEPAD_BUTTON_UP:
+            return true;
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+            if (event.gaxis.axis != SDL_GAMEPAD_AXIS_LEFTY) {
+                return false;
+            }
+            const int count = int(drawer_rows.size());
+            static bool was_down = false, was_up = false;
+            const bool down = event.gaxis.value > 20000, up = event.gaxis.value < -20000;
+            if (down && !was_down) {
+                drawer.row = count ? (drawer.row + 1) % count : 0;
+            }
+            if (up && !was_up) {
+                drawer.row = count ? (drawer.row + count - 1) % count : 0;
+            }
+            was_down = down;
+            was_up = up;
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
 }  // namespace
 
 void Init(const Vulkan::Instance& instance, vk::Format format, u32 image_count) {
@@ -2285,7 +2766,7 @@ void Init(const Vulkan::Instance& instance, vk::Format format, u32 image_count) 
     }
     initialized = true;
     (void)StartRaw("fps_mode");  // sotc: the launcher's settings as the game starts (restart band)
-    std::printf("Overlay: menu ready (Insert or L3+R3)\n");
+    std::printf("Overlay: ready — L3+R3 opens quick drawer (Insert: full menu)\n");
 }
 
 void UpdateTextInput(SDL_Window* window) {
@@ -2493,7 +2974,13 @@ bool HandleEvent(const SDL_Event& event) {
                 break;
         }
     }
+    // sotc: the quick drawer (the side menu, as the Eden emulator's): the swipe from the left
+    // edge, the handle on the edge and the tap on a row. It is not open with the full menu.
+    if (DrawerEnabled() && !menu_open.load(std::memory_order_relaxed) && DrawerGesture(event)) {
+        return true;
+    }
     const bool is_open = menu_open;
+    const bool drawer_is_open = drawer_open.load(std::memory_order_relaxed);
     switch (event.type) {
         case SDL_EVENT_KEY_DOWN:
         case SDL_EVENT_KEY_UP: {
@@ -2513,14 +3000,12 @@ bool HandleEvent(const SDL_Event& event) {
         case SDL_EVENT_GAMEPAD_BUTTON_UP: {
             const bool down = event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
             const u8 button = event.gbutton.button;
-            if (button == SDL_GAMEPAD_BUTTON_LEFT_STICK) {
-                l3_down = down;
-            } else if (button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) {
-                r3_down = down;
-            }
-            if (down && l3_down && r3_down && MenuAllowed()) {
-                SetOpen(!is_open);
-                return true;
+            // sotc: L3 + R3 combo is now detected from the polled gamepad state in runtime_pad.c
+            // (sample_host), which calls bbgpu_toggle_drawer(). This is authoritative and works
+            // even when the drawer is open. The event-based detection was removed to avoid
+            // double-firing and because SDL gamepad events are unreliable on Android.
+            if (drawer_is_open) {
+                return DrawerPad(event);
             }
             if (!is_open) {
                 return false;
@@ -2528,6 +3013,9 @@ bool HandleEvent(const SDL_Event& event) {
             return MenuEvent(event);
         }
         case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+            if (drawer_is_open) {
+                return DrawerPad(event);
+            }
             return is_open && MenuEvent(event);
         case SDL_EVENT_TEXT_INPUT: {
             // Typed characters (Ctrl+click on a slider, a text field): key events alone erase but
@@ -2595,7 +3083,8 @@ bool TriggerPending() {
 bool Visible() {
     return initialized &&
            (menu_open || text_entry_active || list_active || OverlayOn() || PerfBarOn() || ToastShown() ||
-            LoadingShown() || TriggerPending() || upscaler_label.load(std::memory_order_relaxed));
+            LoadingShown() || TriggerPending() || upscaler_label.load(std::memory_order_relaxed) ||
+            DrawerEnabled());  // sotc: the drawer's handle is always on the edge of the screen
 }
 
 void SetUpscalerLabel(const char* label) {
@@ -2603,7 +3092,21 @@ void SetUpscalerLabel(const char* label) {
 }
 
 bool CapturesInput() {
-    return menu_open || text_entry_active || list_active;
+    // sotc: the drawer holds the input too: the character does not walk while it is open.
+    return menu_open || text_entry_active || list_active ||
+           (DrawerEnabled() && drawer_open.load(std::memory_order_relaxed));
+}
+
+// sotc: toggle the quick drawer (the side menu). Called from the runtime's polled gamepad state
+// (runtime_pad.c) when L3 + R3 are pressed together (rising edge).
+void ToggleDrawer() {
+    std::scoped_lock lock{imgui_mutex};
+    if (!initialized) {
+        return;
+    }
+    const bool now = !drawer_open.load(std::memory_order_relaxed);
+    SetDrawerOpen(now);
+    std::fprintf(stderr, "SOTC quick drawer %s\n", now ? "opened" : "closed");
 }
 
 bool OpenSaveList(const std::string& title, const std::vector<std::string>& items, int focus, int first_deletable) {
@@ -2805,10 +3308,15 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent, b
         DrawMenu();
     }
     float fps_bottom = 0.0f;
-    if (PerfBarOn() && !menu_open) {
+    // sotc: the drawer (the side menu) hides the performance bar while it is open.
+    const bool drawer_is_open = drawer_open.load(std::memory_order_relaxed);
+    if (PerfBarOn() && !menu_open && !drawer_is_open) {
         PerfBar();
-    } else if (OverlayOn() && !menu_open) {
+    } else if (OverlayOn() && !menu_open && !drawer_is_open) {
         fps_bottom = FpsCounter();
+    }
+    if (DrawerEnabled()) {
+        DrawDrawer();
     }
     if (ToastShown()) {
         Toast();
@@ -2846,9 +3354,15 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent, b
 
 }  // namespace BbOverlay
 
-// sotc-android: the pad's L3 + R3 (runtime_pad.c) shows and hides the performance bar.
+// sotc-android: the performance bar (the FPS monitor of the quick drawer). The pad's L3 + R3 opens
+// the drawer now (the runtime's own L3 + R3 is gone).
 extern "C" void bbgpu_toggle_perf_bar(void) {
-    const bool on = !BbOverlay::perf_bar_on.load(std::memory_order_relaxed);
-    BbOverlay::perf_bar_on.store(on, std::memory_order_relaxed);
-    std::fprintf(stderr, "SOTC performance bar %s (L3 + R3)\n", on ? "shown" : "hidden");
+    BbOverlay::SetPerfBar(!BbOverlay::PerfBarOn());
+    std::fprintf(stderr, "SOTC performance bar %s\n", BbOverlay::PerfBarOn() ? "shown" : "hidden");
+}
+
+// sotc-android: toggle the quick drawer (the side menu) from the runtime's polled gamepad state.
+// Called from runtime_pad.c when L3 + R3 are pressed together (rising edge).
+extern "C" void bbgpu_toggle_drawer(void) {
+    BbOverlay::ToggleDrawer();
 }

@@ -8,6 +8,8 @@ import java.io.File;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.json.JSONObject;
+
 /**
  * The launcher's settings and the game environment they turn into. Same keys, defaults and
  * mapping as SotC-PC's launcher (sotc_launcher_win.py: PLAY_MODE_VALUES, game_environment), minus
@@ -35,8 +37,15 @@ final class Settings {
             {"1920x1080", "1080p (como no PS4)"}, {"1280x720", "720p (recomendado)"}, {"960x540", "540p (mais rápido)"}};
     static final String[][] OUTPUTS = {
             {"1280x720", "1280 × 720 (720p)"}, {"1920x1080", "1920 × 1080 (1080p, tela do Odin 3)"}};
+    // The memory the emulator may use: the textures and the copies of the game's buffers (the
+    // guest's own memory is the game's, it is not in this budget). The automatic level follows the
+    // RAM of the device: the game, the Android and the emulator share it.
+    // What each level does: it collects the image cache earlier (the textures) and evicts the
+    // arena blocks that the game stopped using (the copies of the game's buffers). The eviction
+    // only shows in long sessions: in a live scene every block is in use.
     static final String[][] VRAM_USE = {
-            {"low", "Econômico"}, {"normal", "Padrão"}, {"high", "Alto"}};
+            {"auto", "Automático (pela RAM do aparelho)"}, {"low", "Econômico (4-6 GB)"},
+            {"medium", "Médio (6-9 GB)"}, {"normal", "Padrão (9-12 GB)"}, {"high", "Alto (12 GB+)"}};
     static final String[][] VRAM_PROFILES = {
             {"light", "Leve (recomendado no Android)"}, {"full", "Completo"}};
     static final String[][] PRESENT_MODES = {
@@ -74,10 +83,11 @@ final class Settings {
         DEFAULTS.put("upscaler", "fsr1");
         DEFAULTS.put("sharpness", "250");
         DEFAULTS.put("output_res", "1920x1080");
-        DEFAULTS.put("vram_use", "normal");
+        DEFAULTS.put("vram_use", "auto");
         DEFAULTS.put("vram_profile", "light");
         DEFAULTS.put("present_mode", "Fifo");
         DEFAULTS.put("show_fps", true);
+        DEFAULTS.put("shadow_reuse", false);  // the far shadows reused (the in-game menu's choice)
         DEFAULTS.put("skip_logos", false);
         DEFAULTS.put("skip_film", false);
         for (String[] e : EFFECTS) DEFAULTS.put(e[0], true);
@@ -206,16 +216,47 @@ final class Settings {
 
         boolean light = str("vram_profile").equals("light");
         String vram = str("vram_use");
-        if (light && (vram.equals("high") || vram.equals("max"))) vram = "normal";
+        String automatic = autoMemoryLevel(ctx);
+        if (vram.equals("auto")) {
+            vram = automatic;
+        } else if (ramGb(ctx) > 0 && ramGb(ctx) < 9 && levelRank(vram) > levelRank(automatic)) {
+            // A device with less than 9 GB does not hold the bigger budgets: the system kills the
+            // game (and the emulator with it) before the game complains.
+            vram = automatic;
+        }
+        // A small device cannot hold the textures of a big one: the light profile (the lower LOD
+        // and no staging kept in VRAM) goes with the economical level.
+        if (vram.equals("low")) light = true;
         switch (vram) {
-            case "low": env.put("SOTC_VRAM_GC_PERCENT", "50"); env.put("SOTC_ARENA_EVICT_MB", "1024"); break;
-            case "high": env.put("SOTC_VRAM_GC_PERCENT", "75"); env.put("SOTC_ARENA_EVICT_MB", "4096"); break;
-            default: env.put("SOTC_VRAM_GC_PERCENT", "60"); env.put("SOTC_ARENA_EVICT_MB", "1536"); break;
+            case "low":
+                env.put("SOTC_VRAM_GC_PERCENT", "35");
+                env.put("SOTC_ARENA_EVICT_MB", "512");
+                env.put("SOTC_ARENA_EVICT_IDLE_S", "15");
+                env.put("SOTC_ARENA_EVICT_STEP_MB", "32");
+                break;
+            case "medium":
+                env.put("SOTC_VRAM_GC_PERCENT", "45");
+                env.put("SOTC_ARENA_EVICT_MB", "1024");
+                env.put("SOTC_ARENA_EVICT_IDLE_S", "20");
+                env.put("SOTC_ARENA_EVICT_STEP_MB", "64");
+                break;
+            case "high":
+                env.put("SOTC_VRAM_GC_PERCENT", "75");
+                env.put("SOTC_ARENA_EVICT_MB", "4096");
+                env.put("SOTC_ARENA_EVICT_IDLE_S", "30");
+                env.put("SOTC_ARENA_EVICT_STEP_MB", "64");
+                break;
+            default:
+                env.put("SOTC_VRAM_GC_PERCENT", "60");
+                env.put("SOTC_ARENA_EVICT_MB", "1536");
+                env.put("SOTC_ARENA_EVICT_IDLE_S", "30");
+                env.put("SOTC_ARENA_EVICT_STEP_MB", "64");
+                break;
         }
         if (light) env.put("SOTC_STAGING_KEEP_VRAM_MB", "0");
         env.put("SOTC_VOLUME", str("volume"));
         env.put("SOTC_AUDIO_CHANNELS", str("audio_channels"));
-        env.put("SOTC_SHADOW_REUSE", "0");
+        env.put("SOTC_SHADOW_REUSE", bool("shadow_reuse") ? "1" : "0");
         env.put("SOTC_OUTPUT_RES", str("output_res"));
         env.put("SOTC_NEO", bool("neo") ? "1" : "0");
         env.put("SOTC_FRAMEGEN", "off");
@@ -239,8 +280,15 @@ final class Settings {
         }
         env.put("SOTC_MOUSE", "0");
         env.put("SOTC_RB_HOT", bool("rb_hot") ? "1" : "0");
+        // Enable the in-game quick drawer (left sidebar, Eden-style) and the FPS performance bar by default.
+        env.put("SOTC_DRAWER", "1");
+        env.put("SOTC_PERF_BAR", "1");
         if (bool("debug_menu")) env.put("SOTC_DEBUG_MENU", "1");
         if (!bool("rumble")) env.put("SOTC_RUMBLE", "0");
+
+        // The file the in-game menu (the quick drawer) writes its choices to, so they become the
+        // launcher's choices too (the launcher reads it back when the game closes).
+        env.put("SOTC_LAUNCHER_SETTINGS", menuSettingsFile(ctx).getAbsolutePath());
 
         // Android
         // GPU waits on the Adreno: the GPU writes a marker the CPU polls (no kernel wake-up per
@@ -280,12 +328,138 @@ final class Settings {
         return env;
     }
 
+    /**
+     * The file the in-game menu writes its choices to (SOTC_LAUNCHER_SETTINGS): the launcher writes
+     * it before the game starts and the menu changes it while the game runs.
+     */
+    static File menuSettingsFile(Context ctx) {
+        return new File(ctx.getFilesDir(), "launcher_settings.json");
+    }
+
+    /** The choices the launcher gives to the game, as the JSON the in-game menu reads and writes. */
+    private String menuSettingsJson() {
+        StringBuilder json = new StringBuilder("{\n");
+        json.append("  \"play_mode\": \"").append(str("play_mode")).append("\",\n");
+        json.append("  \"fps_mode\": \"").append(str("fps_mode")).append("\",\n");
+        json.append("  \"textures\": \"").append(str("textures")).append("\",\n");
+        json.append("  \"upscaler\": \"").append(str("upscaler")).append("\",\n");
+        json.append("  \"sharpness\": \"").append(str("sharpness")).append("\",\n");
+        json.append("  \"show_fps\": ").append(bool("show_fps")).append(",\n");
+        json.append("  \"shadow_reuse\": ").append(bool("shadow_reuse")).append("\n");
+        json.append("}\n");
+        return json.toString();
+    }
+
+    /** Writes the launcher's choices to the file the game reads (the in-game menu changes it). */
+    void exportMenuSettings(Context ctx) {
+        try {
+            File file = menuSettingsFile(ctx);
+            //noinspection ResultOfMethodCallIgnored
+            file.getParentFile().mkdirs();
+            try (java.io.FileWriter out = new java.io.FileWriter(file)) {
+                out.write(menuSettingsJson());
+            }
+        } catch (Exception e) {
+            android.util.Log.w("SotC", "cannot write the menu settings file", e);
+        }
+    }
+
+    /** Takes the choices the in-game menu made (the file it writes) back into the launcher. */
+    void importMenuSettings(Context ctx) {
+        File file = menuSettingsFile(ctx);
+        if (!file.isFile()) return;
+        String text;
+        try {
+            byte[] data = new byte[(int) file.length()];
+            try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+                int read = 0;
+                while (read < data.length) {
+                    int n = in.read(data, read, data.length - read);
+                    if (n <= 0) break;
+                    read += n;
+                }
+            }
+            text = new String(data, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return;
+        }
+        try {
+            JSONObject json = new JSONObject(text);
+            // The play mode keys first: changing one by hand makes the mode Custom (put).
+            for (String key : new String[]{"fps_mode", "textures", "upscaler", "sharpness"}) {
+                if (!json.has(key)) continue;
+                String value = json.optString(key, str(key));
+                if (!value.equals(str(key))) put(key, value);
+            }
+            if (json.has("show_fps")) {
+                boolean value = json.optBoolean("show_fps", bool("show_fps"));
+                if (value != bool("show_fps")) put("show_fps", value);
+            }
+            if (json.has("shadow_reuse")) {
+                boolean value = json.optBoolean("shadow_reuse", bool("shadow_reuse"));
+                if (value != bool("shadow_reuse")) put("shadow_reuse", value);
+            }
+            // The menu sets the mode to Custom when it changes one of its values.
+            String mode = json.optString("play_mode", "");
+            if (!mode.isEmpty() && !mode.equals(str("play_mode"))) put("play_mode", mode);
+        } catch (Exception e) {
+            android.util.Log.w("SotC", "cannot read the menu settings file", e);
+        }
+    }
+
     static float displayHz(Context ctx) {
         try {
             android.view.Display d = ctx.getDisplay();
             return d != null ? d.getRefreshRate() : 60f;
         } catch (Exception e) {
             return 60f;
+        }
+    }
+
+    /** The RAM of the device, in bytes (0 when the system does not tell). */
+    static long totalRam(Context ctx) {
+        try {
+            android.app.ActivityManager am =
+                    (android.app.ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+            android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
+            am.getMemoryInfo(info);
+            return info.totalMem;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /**
+     * The memory level that fits the device: the game, the Android and the emulator share the RAM.
+     * The automatic level never goes above the standard one (the Odin 3 keeps what it has today).
+     */
+    static String autoMemoryLevel(Context ctx) {
+        long ram = totalRam(ctx);
+        if (ram <= 0) return "normal";
+        long gb = ram / (1024L * 1024 * 1024);
+        if (gb < 6) return "low";
+        if (gb < 9) return "medium";
+        return "normal";
+    }
+
+    /** The RAM of the device, in whole GB (0 when the system does not tell). */
+    static long ramGb(Context ctx) {
+        return totalRam(ctx) / (1024L * 1024 * 1024);
+    }
+
+    /** The levels in order, from the smallest budget to the biggest. */
+    private static int levelRank(String level) {
+        switch (level) {
+            case "low":
+                return 0;
+            case "medium":
+                return 1;
+            case "normal":
+                return 2;
+            case "high":
+                return 3;
+            default:
+                return 2;
         }
     }
 
