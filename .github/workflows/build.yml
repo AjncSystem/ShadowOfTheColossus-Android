@@ -15,9 +15,6 @@ jobs:
     name: Code style
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Non-blocking while a large in-flight refactor has reformatted files in the working tree
-    # that aren't committed yet. Will be enforced once that lands.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - name: Install clang-format 18.1.8 (matches local pip version)
