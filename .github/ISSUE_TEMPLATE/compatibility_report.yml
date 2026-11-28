@@ -1,0 +1,178 @@
+name: 📱 Compatibility Report
+description: Report SotC-Android performance on your Snapdragon/Adreno device
+title: "[Compat] <Device Model> - <Adreno> - <Android Version>"
+labels: ["compatibility", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing SotC-Android! Please fill out this form to help us track compatibility across Snapdragon devices.
+
+        **Before submitting:** Play for at least 10 minutes with `SOTC_PC_MEMORY=1 SOTC_GPU_TIMES=1` enabled.
+
+  - type: input
+    id: device_model
+    attributes:
+      label: Device Model
+      description: Commercial name (e.g., "Galaxy S24", "Pixel 9", "OnePlus 12", "Xiaomi 14")
+      placeholder: Galaxy S24
+    validations:
+      required: true
+
+  - type: input
+    id: soc
+    attributes:
+      label: SoC (System on Chip)
+      description: Snapdragon model (e.g., "Snapdragon 8 Gen 3", "Snapdragon 8 Gen 2", "Snapdragon 7+ Gen 2")
+      placeholder: Snapdragon 8 Gen 3
+    validations:
+      required: true
+
+  - type: dropdown
+    id: adreno
+    attributes:
+      label: Adreno GPU
+      description: GPU model (check Settings → About phone or use AIDA64/CPU-Z)
+      options:
+        - Adreno 830 (8 Elite / Gen 4)
+        - Adreno 750 (8 Gen 2/3 leading)
+        - Adreno 740 (8 Gen 2 / 7 Gen 1)
+        - Adreno 735/745 (7+ Gen 2)
+        - Adreno 730 (8 Gen 1 / 8+ Gen 1)
+        - Adreno 660 (865 / 865+ / 870)
+        - Adreno 650 (855 / 855+ / 765 / 765G / 768G)
+        - Adreno 642L (778G / 780G / 782G)
+        - Adreno 640 (845)
+        - Other / Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: android_version
+    attributes:
+      label: Android Version
+      description: Android version and API level
+      placeholder: "Android 15 (API 35)"
+    validations:
+      required: true
+
+  - type: input
+    id: ram
+    attributes:
+      label: RAM
+      description: Total system RAM
+      placeholder: "8 GB"
+    validations:
+      required: true
+
+  - type: input
+    id: port_link
+    attributes:
+      label: Link do Porte / Port Link
+      description: Link to the specific build/port you tested (GitHub Release URL, CI artifact, or custom build link)
+      placeholder: "https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases/tag/v0.77.0"
+    validations:
+      required: true
+
+  - type: textarea
+    id: settings
+    attributes:
+      label: Game Settings Used
+      description: Resolution, FPS cap, FSR, sharpening, texture quality, frame pacing, far shadows
+      placeholder: |
+        Resolution: 960x540 (SOTC_RENDER)
+        FPS Cap: 30 (SOTC_FPS_CAP)
+        FSR: On (Quality)
+        Sharpening: RCAS Medium
+        Textures: High
+        Frame Pacing: Vblank
+        Far Shadows: Off
+        SOTC_PC_MEMORY: 1
+        SOTC_PC_MEMORY_CHUNK_MB: 64
+    validations:
+      required: true
+
+  - type: input
+    id: fps
+    attributes:
+      label: FPS Range
+      description: Typical FPS range observed (e.g., "28-30 stable", "22-28 with drops in fights")
+      placeholder: "28-30 stable"
+    validations:
+      required: true
+
+  - type: input
+    id: temperature
+    attributes:
+      label: Temperature (°C)
+      description: Device temperature after 10+ minutes of gameplay
+      placeholder: "45°C"
+    validations:
+      required: true
+
+  - type: input
+    id: rss
+    attributes:
+      label: RSS Memory Usage
+      description: Resident Set Size from drawer menu or `adb shell dumpsys meminfo io.github.ajncsystem.sotc`
+      placeholder: "5.2 GB"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: crashes
+    attributes:
+      label: Crash Behavior
+      description: Did the game crash?
+      options:
+        - No crashes (stable)
+        - Crash on initial load (~1/3 runs)
+        - Crash during gameplay (after X minutes)
+        - Crash on specific scene/colossus
+        - Frequent crashes (unplayable)
+    validations:
+      required: true
+
+  - type: textarea
+    id: crash_details
+    attributes:
+      label: Crash Details (if any)
+      description: When does it crash? Any error messages? Logcat lines?
+      placeholder: |
+        Crash on load, 1/3 runs. Logcat shows:
+        ```
+        E/SotC-RT: VK_ERROR_DEVICE_LOST
+        ```
+
+  - type: textarea
+    id: logcat
+    attributes:
+      label: Relevant Logcat Output
+      description: Paste relevant lines from `adb logcat -s SotC:V SotC-RT:V` (especially GPU times, memory reports, errors)
+      placeholder: |
+        D/SotC-RT: GPU frame: 14.2 ms
+        D/SotC-RT: RSS: 5242 MB
+        I/SotC: FPS: 30
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional Notes
+      description: Anything else noteworthy — thermal throttling, battery drain, audio issues, control issues, etc.
+      placeholder: |
+        Thermal throttle kicks in at ~50°C, FPS drops to 24.
+        Battery drain ~15%/hour.
+        L3+R3 drawer toggle works on gamepad.
+
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Checklist
+      description: Please confirm
+      options:
+        - label: I tested with SOTC_PC_MEMORY=1 and SOTC_GPU_TIMES=1
+          required: true
+        - label: I played for at least 10 minutes
+          required: true
+        - label: I'm reporting accurate observations (not hearsay)
+          required: true
