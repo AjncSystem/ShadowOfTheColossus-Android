@@ -20,7 +20,11 @@ jobs:
       - name: Install clang-format 18.1.8 (matches local pip version)
         run: |
           pip install clang-format==18.1.8
-          echo "SOTC_CLANG_FORMAT=$(python3 -c 'import clang_format, os; print(os.path.join(os.path.dirname(clang_format.__file__), \"data\", \"bin\", \"clang-format\")')')" >> "$GITHUB_ENV"
+          python3 -c "
+import clang_format, os
+path = os.path.join(os.path.dirname(clang_format.__file__), 'data', 'bin', 'clang-format')
+print(f'SOTC_CLANG_FORMAT={path}')
+" >> "$GITHUB_ENV"
       - name: Check the formatting
         run: pwsh tools/format.ps1 -Check
 
@@ -83,8 +87,10 @@ jobs:
       - name: Apply the local FEX patches
         run: |
           for patch in patches/fex/*.patch; do
-            git -C externals/FEX apply "$patch" \
-              || git -C externals/FEX apply --reverse "$patch" \
+            # Use absolute path because git -C changes directory
+            abs_patch="$GITHUB_WORKSPACE/$patch"
+            git -C externals/FEX apply "$abs_patch" \
+              || git -C externals/FEX apply --reverse "$abs_patch" \
               || { echo "cannot apply $patch"; exit 1; }
           done
 
