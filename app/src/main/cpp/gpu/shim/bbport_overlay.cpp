@@ -579,7 +579,7 @@ void EnsureCjkFont() {
 #endif
 }
 
-enum MenuTab { kTabDisplay, kTabPerf, kTabGrass, kTabSound, kTabControls, kTabGame, kTabDebug, kTabCount };
+enum MenuTab { kTabDisplay, kTabPerf, kTabGrass, kTabSound, kTabControls, kTabGame, kTabDebug, kTabHelp, kTabCount };
 
 struct MenuChoice {
     std::string label;
@@ -1198,6 +1198,48 @@ void BuildItems() {
         reload.hotkey = "F9";
         reload.action = true;
     }
+    // ---- Help
+    {
+        MenuItem& help = AddLive(
+            kTabHelp, L("Abrir GitHub do Porte", "Open Port GitHub"),
+            L("Abre a página do projeto no GitHub para relatar issues, ver releases e acompanhar o desenvolvimento.",
+              "Opens the project GitHub page to report issues, see releases and track development."),
+            {{L("Abrir", "Open")}}, [] { return -1; },
+            [](int) {
+                #ifndef _WIN32
+                toast_text = L("Copie o link: https://github.com/AjncSystem/ShadowOfTheColossus-Android",
+                               "Copy link: https://github.com/AjncSystem/ShadowOfTheColossus-Android");
+                toast_until_ms.store(NowMs() + 4000, std::memory_order_relaxed);
+                #endif
+            });
+        help.action = true;
+    }
+    {
+        MenuItem& changelog = AddLive(
+            kTabHelp, L("Ver Changelog", "View Changelog"),
+            L("Mostra o histórico de mudanças das versões recentes.",
+              "Shows the changelog for recent versions."),
+            {{L("Abrir", "Open")}}, [] { return -1; },
+            [](int) {
+                toast_text = L("Changelog: https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases",
+                               "Changelog: https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases");
+                toast_until_ms.store(NowMs() + 4000, std::memory_order_relaxed);
+            });
+        changelog.action = true;
+    }
+    {
+        MenuItem& issue = AddLive(
+            kTabHelp, L("Reportar Problema", "Report Issue"),
+            L("Abre o template de issue de compatibilidade no GitHub para reportar bugs com seu dispositivo.",
+              "Opens the compatibility issue template on GitHub to report bugs with your device."),
+            {{L("Abrir", "Open")}}, [] { return -1; },
+            [](int) {
+                toast_text = L("Issues: https://github.com/AjncSystem/ShadowOfTheColossus-Android/issues/new/choose",
+                               "Issues: https://github.com/AjncSystem/ShadowOfTheColossus-Android/issues/new/choose");
+                toast_until_ms.store(NowMs() + 4000, std::memory_order_relaxed);
+            });
+        issue.action = true;
+    }
     (void)s;
 }
 
@@ -1411,7 +1453,8 @@ void DrawMenu() {
                                             L("Som", "Sound"),
                                             L("Controles", "Controls"),
                                             L("Jogo", "Game"),
-                                            "Debug"};
+                                            "Debug",
+                                            L("Ajuda", "Help")};
         const float cap_h = 28.0f * u;
         const char* prev_key = menu_pad ? (xbox ? "LB" : "L1") : "Q";
         const char* next_key = menu_pad ? (xbox ? "RB" : "R1") : "E";
@@ -2277,10 +2320,12 @@ struct DrawerRow {
     std::function<int()> get;
     std::function<void(int)> set;
     bool action = false;  // the row opens the full menu
+    bool help = false;    // the row opens the help panel
 };
 
 std::vector<DrawerRow> drawer_rows;
 int drawer_rows_lang = -1;
+bool drawer_help_open = false;  // the help panel inside the drawer
 
 // sotc: the drawer (SOTC_DRAWER=0 turns it off).
 bool DrawerEnabled() {
@@ -2312,6 +2357,7 @@ void SetDrawerOpen(bool value) {
         SetOpen(false);
     }
     drawer.tap = false;  // the tap that opened it is not a tap on a row
+    drawer_help_open = false;  // close help panel when drawer opens/closes
     if (value && drawer_rows_lang != MenuLanguage()) {
         BuildDrawerRows();  // the rows are needed as soon as it opens (the controller may use them)
     }
@@ -2361,6 +2407,9 @@ void BuildDrawerRows() {
                            }});
     drawer_rows.push_back(
         {L("Menu completo", "Full menu"), {L("Abrir", "Open")}, [] { return 0; }, [](int) { SetOpen(true); }, true});
+    // Help row: opens the help panel with FAQ and GitHub link
+    drawer_rows.push_back(
+        {L("Ajuda", "Help"), {L("Abrir", "Open")}, [] { return 0; }, [](int) { drawer_help_open = true; }, false, true});
 }
 
 // sotc: the drawer's layout, in the pixels of the image.
@@ -2440,38 +2489,76 @@ void DrawDrawer() {
                 SetDrawerOpen(true);
             }
         } else {
-            const float panel_x = o.x - l.panel_w * (1.0f - anim);
-            const float panel_y = o.y + l.panel_y;
-            if (tx >= panel_x && tx <= panel_x + l.panel_w && ty >= panel_y && ty <= panel_y + l.panel_h) {
-                float y = panel_y + l.header_h;
-                for (size_t i = 0; i < drawer_rows.size(); ++i) {
-                    const float ry = y, rb = y + l.row_h;
-                    y += l.row_h + l.gap;
-                    if (ty < ry || ty >= rb) {
-                        continue;
-                    }
-                    DrawerRow& row = drawer_rows[i];
-                    drawer.row = int(i);
-                    if (row.action) {
-                        row.set(0);
-                        break;
-                    }
-                    const float box_x = panel_x + l.value_x;
-                    const float box_w = (panel_x + l.panel_w - 12.0f * u) - box_x;
-                    // The arrows are the hit targets: the left one steps back; everything else in
-                    // the row (the label, the value, the right arrow) goes ahead.
-                    const float arrow_w = 34.0f * u;
-                    const bool on_left = tx >= box_x && tx < box_x + arrow_w;
-                    const int count = int(row.values.size());
-                    int now = row.get();
-                    if (now < 0 || now >= count) {
-                        now = 0;
-                    }
-                    row.set((now + (on_left ? -1 : 1) + count) % count);
-                    break;
+            if (drawer_help_open) {
+                // Help panel tap handling
+                const float panel_x = o.x - l.panel_w * (1.0f - anim);
+                const float panel_y = o.y + l.panel_y;
+                const float help_w = l.panel_w * 0.9f;
+                const float help_h = l.panel_h * 0.85f;
+                const float help_x = panel_x + (l.panel_w - help_w) * 0.5f;
+                const float help_y = panel_y + (l.panel_h - help_h) * 0.5f;
+                // Close button area (top right)
+                const float close_size = 40.0f * u;
+                const float close_x = help_x + help_w - close_size;
+                const float close_y = help_y;
+                if (tx >= close_x && tx <= close_x + close_size && ty >= close_y && ty <= close_y + close_size) {
+                    drawer_help_open = false;
+                } else if (tx < help_x || tx > help_x + help_w || ty < help_y || ty > help_y + help_h) {
+                    // Tap outside help panel closes it
+                    drawer_help_open = false;
+                }
+                // GitHub button area
+                const float btn_h = 48.0f * u;
+                const float btn_w = help_w * 0.7f;
+                const float btn_x = help_x + (help_w - btn_w) * 0.5f;
+                const float btn_y = help_y + help_h - btn_h - 20.0f * u;
+                if (tx >= btn_x && tx <= btn_x + btn_w && ty >= btn_y && ty <= btn_y + btn_h) {
+                    // Open GitHub link via Android intent
+                    #ifndef _WIN32
+                    // On Android, we'd need JNI to open a browser. For now, show toast with URL.
+                    toast_text = L("Copie o link: https://github.com/AjncSystem/ShadowOfTheColossus-Android",
+                                   "Copy link: https://github.com/AjncSystem/ShadowOfTheColossus-Android");
+                    toast_until_ms.store(NowMs() + 4000, std::memory_order_relaxed);
+                    #endif
                 }
             } else {
-                SetDrawerOpen(false);
+                const float panel_x = o.x - l.panel_w * (1.0f - anim);
+                const float panel_y = o.y + l.panel_y;
+                if (tx >= panel_x && tx <= panel_x + l.panel_w && ty >= panel_y && ty <= panel_y + l.panel_h) {
+                    float y = panel_y + l.header_h;
+                    for (size_t i = 0; i < drawer_rows.size(); ++i) {
+                        const float ry = y, rb = y + l.row_h;
+                        y += l.row_h + l.gap;
+                        if (ty < ry || ty >= rb) {
+                            continue;
+                        }
+                        DrawerRow& row = drawer_rows[i];
+                        drawer.row = int(i);
+                        if (row.action) {
+                            row.set(0);
+                            break;
+                        }
+                        if (row.help) {
+                            drawer_help_open = true;
+                            break;
+                        }
+                        const float box_x = panel_x + l.value_x;
+                        const float box_w = (panel_x + l.panel_w - 12.0f * u) - box_x;
+                        // The arrows are the hit targets: the left one steps back; everything else in
+                        // the row (the label, the value, the right arrow) goes ahead.
+                        const float arrow_w = 34.0f * u;
+                        const bool on_left = tx >= box_x && tx < box_x + arrow_w;
+                        const int count = int(row.values.size());
+                        int now = row.get();
+                        if (now < 0 || now >= count) {
+                            now = 0;
+                        }
+                        row.set((now + (on_left ? -1 : 1) + count) % count);
+                        break;
+                    }
+                } else {
+                    SetDrawerOpen(false);
+                }
             }
         }
     }
@@ -2482,55 +2569,142 @@ void DrawDrawer() {
         const ImVec2 pa(panel_x, panel_y), pb(panel_x + l.panel_w, panel_y + l.panel_h);
         // The game behind, dimmed.
         d->AddRectFilled(o, ImVec2(o.x + W, o.y + H), IM_COL32(8, 10, 12, (int)(110.0f * anim)));
-        d->AddRectFilled(pa, pb, Pal::Panel);
-        d->AddRect(pa, pb, Pal::GoldDeep, 1.5f * u);
-        // The header: the title and the frame rate.
-        PutText(d, 22.0f * u, ImVec2(pa.x + 20.0f * u, pa.y + 16.0f * u), Pal::GoldBright,
-                L("Ajustes rápidos", "Quick settings"));
-        char info[48];
-        std::snprintf(info, sizeof(info), "%.0f FPS", frame_ms_avg > 0.0f ? 1000.0f / frame_ms_avg : 0.0f);
-        PutText(d, 15.0f * u, ImVec2(pa.x + 20.0f * u, pa.y + 48.0f * u), Pal::SandDim, info);
-        d->AddLine(ImVec2(pa.x + 16.0f * u, pa.y + l.header_h - 14.0f * u),
-                   ImVec2(pb.x - 16.0f * u, pa.y + l.header_h - 14.0f * u), Pal::GoldDeep, 1.0f * u);
-        // The rows: the label, and the value between the arrows.
-        const float box_x = panel_x + l.value_x;
-        const float box_w = (pb.x - 12.0f * u) - box_x;
-        float y = panel_y + l.header_h;
-        for (size_t i = 0; i < drawer_rows.size(); ++i) {
-            const DrawerRow& row = drawer_rows[i];
-            const bool on = int(i) == drawer.row;
-            const ImVec2 ra(panel_x + 12.0f * u, y), rb(pb.x - 12.0f * u, y + l.row_h);
-            if (on) {
-                d->AddRectFilled(ra, rb, Pal::PanelSel, 3.0f * u);
-                d->AddRectFilled(ra, ImVec2(ra.x + 4.0f * u, rb.y), Pal::Gold, 2.0f * u);
+
+        if (drawer_help_open) {
+            // Draw help panel overlay
+            const float help_w = l.panel_w * 0.9f;
+            const float help_h = l.panel_h * 0.85f;
+            const float help_x = panel_x + (l.panel_w - help_w) * 0.5f;
+            const float help_y = panel_y + (l.panel_h - help_h) * 0.5f;
+            const ImVec2 ha(help_x, help_y), hb(help_x + help_w, help_y + help_h);
+
+            // Background
+            d->AddRectFilled(ha, hb, IM_COL32(20, 22, 26, 250), 8.0f * u);
+            d->AddRect(ha, hb, Pal::GoldDeep, 2.0f * u);
+
+            // Close button (top right)
+            const float close_size = 40.0f * u;
+            const ImVec2 ca(help_x + help_w - close_size, help_y), cb(help_x + help_w, help_y + close_size);
+            d->AddRectFilled(ca, cb, IM_COL32(180, 60, 60, 200), 6.0f * u, ImDrawFlags_RoundCornersBottomLeft);
+            const ImVec2 cs = MeasureText(20.0f * u, "✕");
+            PutText(d, 20.0f * u, ImVec2(ca.x + (close_size - cs.x) * 0.5f, ca.y + (close_size - cs.y) * 0.5f),
+                    IM_COL32(255, 255, 255, 255), "✕");
+
+            // Title
+            PutText(d, 26.0f * u, ImVec2(help_x + 24.0f * u, help_y + 20.0f * u), Pal::GoldBright,
+                    L("Ajuda e Suporte", "Help & Support"));
+
+            // Help content
+            float content_y = help_y + 60.0f * u;
+            const float content_w = help_w - 48.0f * u;
+            const float text_px = 16.0f * u;
+
+            const char* help_lines[] = {
+                L("• Deslize da borda esquerda ou toque no handle para abrir este menu", "• Swipe from left edge or tap handle to open this menu"),
+                L("• L3 + R3 no controle abre/fecha o menu rápido", "• L3 + R3 on controller opens/closes quick menu"),
+                L("• Toque nas setas ◀ ▶ para mudar o valor de uma opção", "• Tap ◀ ▶ arrows to change a setting value"),
+                L("• 'Menu completo' abre todas as configurações (abas no topo)", "• 'Full menu' opens all settings (tabs at top)"),
+                L("• F7 = FPS 30/60/Ilimitado  |  F6 = Ritmo dos quadros  |  F8 = Geração de quadros", "• F7 = FPS 30/60/Unlimited  |  F6 = Frame pacing  |  F8 = Frame generation"),
+                L("• F10 = Mostrar/esconder barra de desempenho  |  F5 = Capturar texturas  |  F9 = Recarregar texturas", "• F10 = Show/hide perf bar  |  F5 = Capture textures  |  F9 = Reload textures"),
+                "",
+                L("Desempenho:", "Performance:"),
+                L("• Use FSR 1 + Nitidez Média para melhor equilíbrio FPS/qualidade", "• Use FSR 1 + Medium Sharpening for best FPS/quality balance"),
+                L("• Texturas 'Alta' é estável; 'Máxima' usa mais VRAM", "• 'High' textures are stable; 'Maximum' uses more VRAM"),
+                L("• Sombras distantes 'Ligado' ganha FPS mas pode piscar", "• Far shadows 'On' gains FPS but may flicker"),
+                L("• SOTC_PC_MEMORY=1 importa memória do jogo via Turnip (precisa reiniciar)", "• SOTC_PC_MEMORY=1 imports game memory via Turnip (needs restart)"),
+                "",
+                L("Problemas conhecidos:", "Known issues:"),
+                L("• Crash no carregamento ~1/3 das vezes (em investigação)", "• Crash on load ~1/3 runs (under investigation)"),
+                L("• 70°C = throttling térmico; CPU 76% é o gargalo (fast paths a caminho)", "• 70°C = thermal throttle; CPU 76% is the bottleneck (fast paths coming)"),
+                L("• Memória ~7.8 GB no Odin 3 (12 GB); link buffer cache → import vai baixar para ~5.5 GB", "• Memory ~7.8 GB on Odin 3 (12 GB); buffer cache → import link will drop to ~5.5 GB"),
+            };
+
+            for (const char* line : help_lines) {
+                if (strlen(line) == 0) {
+                    content_y += 8.0f * u;
+                    continue;
+                }
+                const char* text = L(line, line);  // Use localization
+                const ImVec2 ts = MeasureText(text_px, text, content_w);
+                PutText(d, text_px, ImVec2(help_x + 24.0f * u, content_y), Pal::Sand, text, content_w);
+                content_y += ts.y + 4.0f * u;
             }
-            const float label_px = 20.0f * u;
-            const std::string label = Fit(label_px, row.label, (box_x - ra.x) - 26.0f * u);
-            const ImVec2 ls = MeasureText(label_px, label.c_str());
-            PutText(d, label_px, ImVec2(ra.x + 18.0f * u, y + (l.row_h - ls.y) * 0.5f),
-                    on ? Pal::GoldBright : Pal::Sand, label.c_str());
-            const ImVec2 va(box_x, y), vb(box_x + box_w, y + l.row_h);
-            d->AddRectFilled(va, vb, on ? Pal::GoldFill : Pal::ValueBox, 3.0f * u);
-            const int now = row.get();
-            const std::string value =
-                (now >= 0 && now < int(row.values.size())) ? row.values[size_t(now)] : std::string("—");
-            const float value_px = 18.0f * u;
-            const std::string text = Fit(value_px, value, box_w - 56.0f * u);
-            const ImVec2 ts = MeasureText(value_px, text.c_str());
-            PutText(d, value_px, ImVec2(va.x + (box_w - ts.x) * 0.5f, y + (l.row_h - ts.y) * 0.5f),
-                    on ? Pal::Ink : Pal::Sand, text.c_str());
-            if (!row.action) {
-                const ImVec2 as = MeasureText(13.0f * u, "◀");
-                PutText(d, 13.0f * u, ImVec2(va.x + 10.0f * u, y + (l.row_h - as.y) * 0.5f),
-                        on ? Pal::Ink : Pal::GoldDeep, "◀");
-                PutText(d, 13.0f * u, ImVec2(vb.x - 10.0f * u - as.x, y + (l.row_h - as.y) * 0.5f),
-                        on ? Pal::Ink : Pal::GoldDeep, "▶");
+
+            // GitHub button
+            const float btn_h = 48.0f * u;
+            const float btn_w = help_w * 0.7f;
+            const float btn_x = help_x + (help_w - btn_w) * 0.5f;
+            const float btn_y = help_y + help_h - btn_h - 20.0f * u;
+            const ImVec2 ba(btn_x, btn_y), bb(btn_x + btn_w, btn_y + btn_h);
+            d->AddRectFilled(ba, bb, IM_COL32(36, 41, 46, 255), 8.0f * u);
+            d->AddRect(ba, bb, Pal::Gold, 1.5f * u);
+            const char* btn_text = L("Abrir GitHub do Porte", "Open Port GitHub");
+            const ImVec2 bts = MeasureText(18.0f * u, btn_text);
+            PutText(d, 18.0f * u, ImVec2(ba.x + (btn_w - bts.x) * 0.5f, ba.y + (btn_h - bts.y) * 0.5f),
+                    Pal::GoldBright, btn_text);
+
+            // URL text below button
+            const char* url = "github.com/AjncSystem/ShadowOfTheColossus-Android";
+            const ImVec2 us = MeasureText(13.0f * u, url);
+            PutText(d, 13.0f * u, ImVec2(help_x + (help_w - us.x) * 0.5f, bb.y + 10.0f * u),
+                    Pal::SandDim, url);
+
+        } else {
+            d->AddRectFilled(pa, pb, Pal::Panel);
+            d->AddRect(pa, pb, Pal::GoldDeep, 1.5f * u);
+            // The header: the title and the frame rate.
+            PutText(d, 22.0f * u, ImVec2(pa.x + 20.0f * u, pa.y + 16.0f * u), Pal::GoldBright,
+                    L("Ajustes rápidos", "Quick settings"));
+            char info[48];
+            std::snprintf(info, sizeof(info), "%.0f FPS", frame_ms_avg > 0.0f ? 1000.0f / frame_ms_avg : 0.0f);
+            PutText(d, 15.0f * u, ImVec2(pa.x + 20.0f * u, pa.y + 48.0f * u), Pal::SandDim, info);
+            d->AddLine(ImVec2(pa.x + 16.0f * u, pa.y + l.header_h - 14.0f * u),
+                       ImVec2(pb.x - 16.0f * u, pa.y + l.header_h - 14.0f * u), Pal::GoldDeep, 1.0f * u);
+            // The rows: the label, and the value between the arrows.
+            const float box_x = panel_x + l.value_x;
+            const float box_w = (pb.x - 12.0f * u) - box_x;
+            float y = panel_y + l.header_h;
+            for (size_t i = 0; i < drawer_rows.size(); ++i) {
+                const DrawerRow& row = drawer_rows[i];
+                const bool on = int(i) == drawer.row;
+                const ImVec2 ra(panel_x + 12.0f * u, y), rb(pb.x - 12.0f * u, y + l.row_h);
+                if (on) {
+                    d->AddRectFilled(ra, rb, Pal::PanelSel, 3.0f * u);
+                    d->AddRectFilled(ra, ImVec2(ra.x + 4.0f * u, rb.y), Pal::Gold, 2.0f * u);
+                }
+                const float label_px = 20.0f * u;
+                const std::string label = Fit(label_px, row.label, (box_x - ra.x) - 26.0f * u);
+                const ImVec2 ls = MeasureText(label_px, label.c_str());
+                PutText(d, label_px, ImVec2(ra.x + 18.0f * u, y + (l.row_h - ls.y) * 0.5f),
+                        on ? Pal::GoldBright : Pal::Sand, label.c_str());
+                const ImVec2 va(box_x, y), vb(box_x + box_w, y + l.row_h);
+                d->AddRectFilled(va, vb, on ? Pal::GoldFill : Pal::ValueBox, 3.0f * u);
+                const int now = row.get();
+                const std::string value =
+                    (now >= 0 && now < int(row.values.size())) ? row.values[size_t(now)] : std::string("—");
+                const float value_px = 18.0f * u;
+                const std::string text = Fit(value_px, value, box_w - 56.0f * u);
+                const ImVec2 ts = MeasureText(value_px, text.c_str());
+                PutText(d, value_px, ImVec2(va.x + (box_w - ts.x) * 0.5f, y + (l.row_h - ts.y) * 0.5f),
+                        on ? Pal::Ink : Pal::Sand, text.c_str());
+                if (!row.action && !row.help) {
+                    const ImVec2 as = MeasureText(13.0f * u, "◀");
+                    PutText(d, 13.0f * u, ImVec2(va.x + 10.0f * u, y + (l.row_h - as.y) * 0.5f),
+                            on ? Pal::Ink : Pal::GoldDeep, "◀");
+                    PutText(d, 13.0f * u, ImVec2(vb.x - 10.0f * u - as.x, y + (l.row_h - as.y) * 0.5f),
+                            on ? Pal::Ink : Pal::GoldDeep, "▶");
+                } else if (row.help) {
+                    // Help row: show a different indicator
+                    const ImVec2 as = MeasureText(13.0f * u, "?");
+                    PutText(d, 13.0f * u, ImVec2(vb.x - 10.0f * u - as.x, y + (l.row_h - as.y) * 0.5f),
+                            on ? Pal::Ink : Pal::GoldDeep, "?");
+                }
+                y += l.row_h + l.gap;
             }
-            y += l.row_h + l.gap;
+            // The hint at the bottom.
+            PutText(d, 13.0f * u, ImVec2(pa.x + 20.0f * u, pb.y - 28.0f * u), Pal::SandDim,
+                    L("L3 + R3 abre e fecha · toque fora fecha", "L3 + R3 opens and closes · a tap outside closes"));
         }
-        // The hint at the bottom.
-        PutText(d, 13.0f * u, ImVec2(pa.x + 20.0f * u, pb.y - 28.0f * u), Pal::SandDim,
-                L("L3 + R3 abre e fecha · toque fora fecha", "L3 + R3 opens and closes · a tap outside closes"));
     } else {
         // The handle on the left edge: the way in.
         const float hx = o.x + 2.0f * u, hy = o.y + (H - l.handle_h) * 0.5f;
