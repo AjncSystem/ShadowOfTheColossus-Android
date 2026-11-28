@@ -84,7 +84,7 @@ static_assert(sizeof(FiberInfo) == 128, "SceFiberInfo is 128 bytes");
 // The sceFiberRun point of this host thread.
 struct RunPoint {
     bool active = false;
-    Saved thread{};            // the thread's own state at sceFiberRun
+    Saved thread{};  // the thread's own state at sceFiberRun
     Fiber* current = nullptr;
     uint64_t* arg_on_return = nullptr;
 };
@@ -141,7 +141,8 @@ void StackPrepare(Fiber* f) {
     f->context_end = f->addr_context + f->size_context;
     std::memcpy(f->addr_context, &kStackSignature, 8);
     if (f->flags & FlagContextSizeCheck)
-        for (auto* p = reinterpret_cast<uint64_t*>(f->context_start) + 1; p < reinterpret_cast<uint64_t*>(f->context_end); ++p)
+        for (auto* p = reinterpret_cast<uint64_t*>(f->context_start) + 1;
+             p < reinterpret_cast<uint64_t*>(f->context_end); ++p)
             *p = kStackSizeCheck;
 }
 
@@ -181,7 +182,8 @@ void Enter(HleCall& c, Fiber* f, uint64_t arg, uint64_t fallback_rsp) {
     stack[-1] = g_exit_stub;
     stack[-2] = f->entry;
     auto& st = State(c);
-    for (int r : {REG_RAX, REG_RBX, REG_RCX, REG_RDX, REG_RBP, REG_R8, REG_R9, REG_R10, REG_R11, REG_R12, REG_R13, REG_R14, REG_R15})
+    for (int r : {REG_RAX, REG_RBX, REG_RCX, REG_RDX, REG_RBP, REG_R8, REG_R9, REG_R10, REG_R11, REG_R12, REG_R13,
+                  REG_R14, REG_R15})
         st.gregs[r] = 0;
     st.gregs[REG_RSP] = top - 16;
     st.gregs[REG_RDI] = f->arg_on_initialize;
@@ -197,7 +199,8 @@ void Enter(HleCall& c, Fiber* f, uint64_t arg, uint64_t fallback_rsp) {
 int32_t Initialize(Fiber* f, const char* name, uint64_t entry, uint64_t arg, uint64_t addr, uint64_t size,
                    const uint32_t* opt, uint32_t flags, uint32_t build_version) {
     if (!f || !name || !entry) return kErrNull;
-    if ((reinterpret_cast<uintptr_t>(f) & 7) || (addr & 15) || (opt && (reinterpret_cast<uintptr_t>(opt) & 7))) return kErrAlignment;
+    if ((reinterpret_cast<uintptr_t>(f) & 7) || (addr & 15) || (opt && (reinterpret_cast<uintptr_t>(opt) & 7)))
+        return kErrAlignment;
     if (size && size < kContextMinimumSize) return kErrRange;
     if ((size & 15) || (!addr) != (!size) || (opt && *opt != kOptSignature)) return kErrInvalid;
     if (build_version >= 0x03500000) flags |= FlagSetFpuRegs;
@@ -218,16 +221,16 @@ int32_t Initialize(Fiber* f, const char* name, uint64_t entry, uint64_t arg, uin
 }
 
 uint64_t HleInitialize(HleCall& c) {  // (f, name, entry, arg, addr, size, opt, build_version)
-    return static_cast<uint32_t>(Initialize(reinterpret_cast<Fiber*>(c.Arg(0)), reinterpret_cast<const char*>(c.Arg(1)),
-                                            c.Arg(2), c.Arg(3), c.Arg(4), c.Arg(5),
-                                            reinterpret_cast<const uint32_t*>(c.Arg(6)), 0, static_cast<uint32_t>(c.Arg(7))));
+    return static_cast<uint32_t>(Initialize(
+        reinterpret_cast<Fiber*>(c.Arg(0)), reinterpret_cast<const char*>(c.Arg(1)), c.Arg(2), c.Arg(3), c.Arg(4),
+        c.Arg(5), reinterpret_cast<const uint32_t*>(c.Arg(6)), 0, static_cast<uint32_t>(c.Arg(7))));
 }
 
 uint64_t HleInitializeInternal(HleCall& c) {  // (f, name, entry, arg, addr, size, opt, flags, build_version)
     return static_cast<uint32_t>(Initialize(reinterpret_cast<Fiber*>(c.Arg(0)), reinterpret_cast<const char*>(c.Arg(1)),
                                             c.Arg(2), c.Arg(3), c.Arg(4), c.Arg(5),
-                                            reinterpret_cast<const uint32_t*>(c.Arg(6)), static_cast<uint32_t>(c.Arg(7)),
-                                            static_cast<uint32_t>(c.Arg(8))));
+                                            reinterpret_cast<const uint32_t*>(c.Arg(6)),
+                                            static_cast<uint32_t>(c.Arg(7)), static_cast<uint32_t>(c.Arg(8))));
 }
 
 uint64_t HleOptParamInitialize(HleCall& c) {
@@ -272,7 +275,8 @@ int32_t Run(HleCall& c, Fiber* f, uint64_t addr, uint64_t size, uint64_t arg, ui
 }
 
 uint64_t HleRun(HleCall& c) {  // (f, arg, *arg_on_return)
-    return static_cast<uint32_t>(Run(c, reinterpret_cast<Fiber*>(c.Arg(0)), 0, 0, c.Arg(1), reinterpret_cast<uint64_t*>(c.Arg(2))));
+    return static_cast<uint32_t>(
+        Run(c, reinterpret_cast<Fiber*>(c.Arg(0)), 0, 0, c.Arg(1), reinterpret_cast<uint64_t*>(c.Arg(2))));
 }
 uint64_t HleAttachAndRun(HleCall& c) {  // (f, addr, size, arg, *arg_on_return)
     return static_cast<uint32_t>(Run(c, reinterpret_cast<Fiber*>(c.Arg(0)), c.Arg(1), c.Arg(2), c.Arg(3),
@@ -308,7 +312,8 @@ int32_t Switch(HleCall& c, Fiber* f, uint64_t addr, uint64_t size, uint64_t arg,
 }
 
 uint64_t HleSwitch(HleCall& c) {  // (f, arg, *arg_on_run)
-    return static_cast<uint32_t>(Switch(c, reinterpret_cast<Fiber*>(c.Arg(0)), 0, 0, c.Arg(1), reinterpret_cast<uint64_t*>(c.Arg(2))));
+    return static_cast<uint32_t>(
+        Switch(c, reinterpret_cast<Fiber*>(c.Arg(0)), 0, 0, c.Arg(1), reinterpret_cast<uint64_t*>(c.Arg(2))));
 }
 uint64_t HleAttachAndSwitch(HleCall& c) {  // (f, addr, size, arg, *arg_on_run)
     return static_cast<uint32_t>(Switch(c, reinterpret_cast<Fiber*>(c.Arg(0)), c.Arg(1), c.Arg(2), c.Arg(3),
@@ -345,7 +350,8 @@ uint64_t HleGetInfo(HleCall& c) {
     auto* f = reinterpret_cast<Fiber*>(c.Arg(0));
     auto* info = reinterpret_cast<FiberInfo*>(c.Arg(1));
     if (!f || !info) return static_cast<uint32_t>(kErrNull);
-    if ((reinterpret_cast<uintptr_t>(f) & 7) || (reinterpret_cast<uintptr_t>(info) & 7)) return static_cast<uint32_t>(kErrAlignment);
+    if ((reinterpret_cast<uintptr_t>(f) & 7) || (reinterpret_cast<uintptr_t>(info) & 7))
+        return static_cast<uint32_t>(kErrAlignment);
     if (info->size != sizeof(FiberInfo) || !Valid(f)) return static_cast<uint32_t>(kErrInvalid);
     info->entry = f->entry;
     info->arg_on_initialize = f->arg_on_initialize;
@@ -355,10 +361,13 @@ uint64_t HleGetInfo(HleCall& c) {
     std::memcpy(info->name, f->name, kMaxName);
     info->size_context_margin = UINT64_MAX;
     uint64_t sig = 0;
-    if ((f->flags & FlagContextSizeCheck) && f->addr_context && (std::memcpy(&sig, f->context_start, 8), sig == kStackSignature)) {
+    if ((f->flags & FlagContextSizeCheck) && f->addr_context &&
+        (std::memcpy(&sig, f->context_start, 8), sig == kStackSignature)) {
         auto* p = reinterpret_cast<uint64_t*>(f->context_start) + 1;
         while (p < reinterpret_cast<uint64_t*>(f->context_end) && *p == kStackSizeCheck) ++p;
-        info->size_context_margin = static_cast<uint64_t>(reinterpret_cast<uint8_t*>(p) - reinterpret_cast<uint8_t*>(reinterpret_cast<uint64_t*>(f->context_start) + 1));
+        info->size_context_margin =
+            static_cast<uint64_t>(reinterpret_cast<uint8_t*>(p) -
+                                  reinterpret_cast<uint8_t*>(reinterpret_cast<uint64_t*>(f->context_start) + 1));
     }
     return 0;
 }
@@ -395,12 +404,16 @@ struct Export {
 const Export kExports[] = {
     {"hVYD7Ou2pCQ", HleInitialize},          // _sceFiberInitializeImpl
     {"7+OJIpko9RY", HleInitializeInternal},  // _sceFiberInitializeWithInternalOptionImpl
-    {"asjUJJ+aa8s", HleOptParamInitialize}, {"JeNX5F-NzQU", HleFinalize},
-    {"a0LLrZWac0M", HleRun}, {"PFT2S-tJ7Uk", HleSwitch},
-    {"p+zLIOg27zU", HleGetSelf}, {"B0ZX2hx9DMw", HleReturnToThread},
+    {"asjUJJ+aa8s", HleOptParamInitialize},
+    {"JeNX5F-NzQU", HleFinalize},
+    {"a0LLrZWac0M", HleRun},
+    {"PFT2S-tJ7Uk", HleSwitch},
+    {"p+zLIOg27zU", HleGetSelf},
+    {"B0ZX2hx9DMw", HleReturnToThread},
     {"avfGJ94g36Q", HleAttachAndRun},     // _sceFiberAttachContextAndRun
     {"ZqhZFuzKT6U", HleAttachAndSwitch},  // _sceFiberAttachContextAndSwitch
-    {"uq2Y5BFz0PE", HleGetInfo}, {"JzyT91ucGDc", HleRename},
+    {"uq2Y5BFz0PE", HleGetInfo},
+    {"JzyT91ucGDc", HleRename},
     {"0dy4JtMUcMQ", HleFramePointerAddress},
 };
 
@@ -411,7 +424,8 @@ uint64_t FiberImport(const std::string& nid, StubArena& stubs) {
     for (const auto& e : kExports) {
         if (std::strlen(e.nid) != length || nid.compare(0, length, e.nid) != 0) continue;
         auto& cpu = guest::GuestCpu::Get();
-        if (!g_exit_stub) g_exit_stub = stubs.Make(cpu.RegisterHle("fiber_entry_returned", HleEntryReturned), /*halt=*/true);
+        if (!g_exit_stub)
+            g_exit_stub = stubs.Make(cpu.RegisterHle("fiber_entry_returned", HleEntryReturned), /*halt=*/true);
         return stubs.Make(cpu.RegisterHle(e.nid, e.fn));
     }
     return 0;

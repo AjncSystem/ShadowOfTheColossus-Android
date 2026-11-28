@@ -17,15 +17,14 @@ PFN_vkGetInstanceProcAddr LoadVulkanDriver(const GpuDriverConfig& cfg, std::stri
     if (!cfg.driver_lib.empty() && !cfg.driver_dir.empty()) {
         std::string hook_dir = cfg.native_lib_dir;
         if (hook_dir.empty() || hook_dir.back() != '/') hook_dir += '/';
-        handle = adrenotools_open_libvulkan(RTLD_NOW | RTLD_LOCAL, ADRENOTOOLS_DRIVER_CUSTOM,
-                                            nullptr, hook_dir.c_str(), cfg.driver_dir.c_str(),
-                                            cfg.driver_lib.c_str(), nullptr, nullptr);
+        handle = adrenotools_open_libvulkan(RTLD_NOW | RTLD_LOCAL, ADRENOTOOLS_DRIVER_CUSTOM, nullptr, hook_dir.c_str(),
+                                            cfg.driver_dir.c_str(), cfg.driver_lib.c_str(), nullptr, nullptr);
         if (handle) {
             *used = "custom: " + cfg.driver_name + " [" + cfg.driver_dir + cfg.driver_lib + "]";
         } else {
             const char* err = dlerror();
-            LOGE("adrenotools could not load %s%s: %s", cfg.driver_dir.c_str(),
-                 cfg.driver_lib.c_str(), err ? err : "(no dlerror)");
+            LOGE("adrenotools could not load %s%s: %s", cfg.driver_dir.c_str(), cfg.driver_lib.c_str(),
+                 err ? err : "(no dlerror)");
         }
     }
 

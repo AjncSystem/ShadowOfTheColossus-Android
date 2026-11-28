@@ -35,7 +35,7 @@ struct BootImage {
     std::vector<uint64_t> binding_address;  // per import: native export in the image, 0 = none
     std::vector<uint8_t> binding_kind;      // 1 = function, 2 = data
     std::vector<Segment> segments;
-    std::vector<std::string> names;         // scoped NIDs, e.g. "Ou3iL1abvng#0#F"
+    std::vector<std::string> names;  // scoped NIDs, e.g. "Ou3iL1abvng#0#F"
     std::vector<Reloc> relocs;
     std::string path;
     uint64_t image_file_offset = 0;

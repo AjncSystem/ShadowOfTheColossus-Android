@@ -8,7 +8,9 @@
 extern "C" {
 #endif
 __declspec(dllimport) unsigned long __stdcall GetCurrentThreadId(void);
-static inline int gettid(void) { return (int)GetCurrentThreadId(); }
+static inline int gettid(void) {
+    return (int)GetCurrentThreadId();
+}
 #ifdef __cplusplus
 }
 #endif

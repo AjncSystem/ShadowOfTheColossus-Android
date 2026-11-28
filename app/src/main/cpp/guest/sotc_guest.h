@@ -21,15 +21,19 @@ int sotc_guest_attached(void);
 
 /* Calls guest function `fn` with up to 12 integer arguments on the calling thread's guest
  * context: nested when called from inside an HLE function, top level otherwise. Returns RAX. */
-uint64_t sotc_guest_call(const void *fn, unsigned count, const uint64_t *args);
+uint64_t sotc_guest_call(const void* fn, unsigned count, const uint64_t* args);
 
-static inline uint64_t sotc_guest_call0(const void *fn) { return sotc_guest_call(fn, 0, 0); }
-static inline uint64_t sotc_guest_call1(const void *fn, uint64_t a) { return sotc_guest_call(fn, 1, &a); }
-static inline uint64_t sotc_guest_call2(const void *fn, uint64_t a, uint64_t b) {
+static inline uint64_t sotc_guest_call0(const void* fn) {
+    return sotc_guest_call(fn, 0, 0);
+}
+static inline uint64_t sotc_guest_call1(const void* fn, uint64_t a) {
+    return sotc_guest_call(fn, 1, &a);
+}
+static inline uint64_t sotc_guest_call2(const void* fn, uint64_t a, uint64_t b) {
     const uint64_t v[2] = {a, b};
     return sotc_guest_call(fn, 2, v);
 }
-static inline uint64_t sotc_guest_call3(const void *fn, uint64_t a, uint64_t b, uint64_t c) {
+static inline uint64_t sotc_guest_call3(const void* fn, uint64_t a, uint64_t b, uint64_t c) {
     const uint64_t v[3] = {a, b, c};
     return sotc_guest_call(fn, 3, v);
 }
@@ -44,7 +48,7 @@ uint32_t sotc_safe_load32(uint64_t address);
 extern const char sotc_safe_load64_insn[], sotc_safe_load32_insn[];
 
 /* Host side of the generic guest -> native bridge (host_bridge.S). */
-uint64_t sotc_call_host(const void *fn, const uint64_t ints[8], const uint64_t fps[8], uint64_t out[3]);
+uint64_t sotc_call_host(const void* fn, const uint64_t ints[8], const uint64_t fps[8], uint64_t out[3]);
 
 #ifdef __cplusplus
 }

@@ -2,7 +2,9 @@
 #pragma once
 #include <tracy/Tracy.hpp>
 #define BREAKPOINT __builtin_trap
-static inline bool IsProfilerConnected() { return false; }
+static inline bool IsProfilerConnected() {
+    return false;
+}
 #define TRACY_GPU_ENABLED 0
 #define CUSTOM_LOCK(type, varname) type varname
 #define TRACK_ALLOC(ptr, size, pool) ((void)(ptr), (void)(size))
@@ -24,7 +26,8 @@ enum MarkersPalette : int {
 #define TRACE_WARN(msg) ((void)0)
 #define TRACE_ERROR(msg) ((void)0)
 #define TRACE_CRIT(msg) ((void)0)
-#define GPU_SCOPE_LOCATION(name, color) tracy::SourceLocationData{name, TracyFunction, TracyFile, (uint32_t)TracyLine, color};
+#define GPU_SCOPE_LOCATION(name, color) \
+    tracy::SourceLocationData{name, TracyFunction, TracyFile, (uint32_t)TracyLine, color};
 #define MUTEX_LOCATION(name) tracy::SourceLocationData{nullptr, name, TracyFile, (uint32_t)TracyLine, 0};
 #define FRAME_END
 #define FIBER_ENTER(name)

@@ -32,8 +32,7 @@ bool Visible();
 
 /// Present thread: draws into `view` (layout ColorAttachmentOptimal). `game_frame` false: a
 /// generated frame (FSR 3), not counted by the FPS readout.
-void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent,
-            bool game_frame = true);
+void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent, bool game_frame = true);
 
 /// sotc: any thread, every frame: the upscaler label in the top right corner (a static string;
 /// nullptr: none).
@@ -49,8 +48,7 @@ void SetTextEntry(bool active, const std::string& prompt, const std::string& tex
 /// The game's save/load slot list (sceSaveDataDialog LIST): shown until chosen or cancelled.
 /// Any thread. `focus` is the item selected first; items from `first_deletable` on can be
 /// deleted (Del / Triangle, after a confirmation; -1: none). False when the overlay is not running.
-bool OpenSaveList(const std::string& title, const std::vector<std::string>& items, int focus,
-                  int first_deletable = -1);
+bool OpenSaveList(const std::string& title, const std::vector<std::string>& items, int focus, int first_deletable = -1);
 /// -1 while the list is open (or none), -2 cancelled, -100 - i: delete item i, else the chosen
 /// item. Closes the list when it returns anything but -1.
 int PollSaveList();
@@ -61,4 +59,4 @@ void SetSaveListIcons(std::vector<std::string> paths);
 /// draws a loading screen and the video out thread keeps presenting. Any thread.
 bool LoadingShown();
 
-} // namespace BbOverlay
+}  // namespace BbOverlay

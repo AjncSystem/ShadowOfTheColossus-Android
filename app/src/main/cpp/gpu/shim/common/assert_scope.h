@@ -11,9 +11,7 @@ namespace Common {
 extern thread_local bool g_assert_throws;
 
 struct AssertFailure : std::exception {
-    const char* what() const noexcept override {
-        return "GPU library assertion failed";
-    }
+    const char* what() const noexcept override { return "GPU library assertion failed"; }
 };
 
-} // namespace Common
+}  // namespace Common

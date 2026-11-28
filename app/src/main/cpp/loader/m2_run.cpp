@@ -22,7 +22,7 @@ public:
     uint64_t Function(uint32_t, const std::string&, StubArena&) override { return 0; }
 
     uint64_t Data(uint32_t, const std::string& nid) override {
-        if (Is(nid, "f7uOxY9mM1U")) return reinterpret_cast<uint64_t>(&stack_canary_);    // __stack_chk_guard
+        if (Is(nid, "f7uOxY9mM1U")) return reinterpret_cast<uint64_t>(&stack_canary_);        // __stack_chk_guard
         if (Is(nid, "ZT4ODD2Ts9o")) return reinterpret_cast<uint64_t>(&need_libc_internal_);  // SDK marker (Fios2)
         return 0;
     }

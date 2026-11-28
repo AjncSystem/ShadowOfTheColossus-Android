@@ -5,8 +5,8 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <windows.h>
 #include <psapi.h>
+#include <windows.h>
 
 #include <algorithm>
 #include <atomic>
@@ -64,10 +64,10 @@ std::string Line() {
                   "private %.0f MiB (heaps %.0f MiB in %lu, largest %.0f; other %.0f; allocations <1M "
                   "%.0f MiB in %llu, <16M %.0f in %llu, <64M %.0f in %llu, larger %.0f in %llu), mapped "
                   "%.0f MiB",
-                  privately / MiB, heap_committed / MiB, static_cast<unsigned long>(count),
-                  heap_largest / MiB, (privately - std::min(privately, heap_committed)) / MiB,
-                  bytes[0] / MiB, static_cast<unsigned long long>(number[0]),
-                  bytes[1] / MiB, static_cast<unsigned long long>(number[1]), bytes[2] / MiB,
+                  privately / MiB, heap_committed / MiB, static_cast<unsigned long>(count), heap_largest / MiB,
+                  (privately - std::min(privately, heap_committed)) / MiB, bytes[0] / MiB,
+                  static_cast<unsigned long long>(number[0]), bytes[1] / MiB,
+                  static_cast<unsigned long long>(number[1]), bytes[2] / MiB,
                   static_cast<unsigned long long>(number[2]), bytes[3] / MiB,
                   static_cast<unsigned long long>(number[3]), mapped / MiB);
     return line;
@@ -80,11 +80,10 @@ extern "C" uint64_t runtime_memory_discarded(void);
 
 #ifdef _WIN32
 namespace {
-std::atomic<uint64_t> ws_copies, ws_bytes, ws_ns, ws_src_pages, ws_src_out, ws_dst_pages, ws_dst_out,
-    ws_cold_copies, ws_cold_ns, ws_query_ns, ws_src_guest_in;
+std::atomic<uint64_t> ws_copies, ws_bytes, ws_ns, ws_src_pages, ws_src_out, ws_dst_pages, ws_dst_out, ws_cold_copies,
+    ws_cold_ns, ws_query_ns, ws_src_guest_in;
 uint64_t NowNs() {
-    return std::chrono::duration_cast<std::chrono::nanoseconds>(
-               std::chrono::steady_clock::now().time_since_epoch())
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
         .count();
 }
 // Pages of [start, start + size) that are not valid in the working set.
@@ -134,7 +133,7 @@ uint64_t PagesOnlyInGuest(const void* start, const void* guest, size_t size) {
     return only;
 }
 thread_local bool ws_cold;
-} // namespace
+}  // namespace
 #endif
 
 bool WsDiagEnabled() {
@@ -192,24 +191,25 @@ std::string WsDiagLine() {
     // ws_ns includes the queries; subtract them for the copy time.
     const uint64_t query = ws_query_ns.exchange(0);
     char line[640];
-    std::snprintf(line, sizeof(line),
-                  "copies %llu (%.0f MiB, %.1f ms copying, %.1f ms querying); source pages out of "
-                  "the working set %llu of %llu (%llu valid at the guest address), staging pages %llu of %llu; copies touching them "
-                  "%llu (%.1f ms); process page faults %llu, working set %.0f MiB; guest memory zeroed on release %.0f MiB",
-                  static_cast<unsigned long long>(ws_copies.exchange(0)), ws_bytes.exchange(0) / 1048576.0,
-                  ws_ns.exchange(0) / 1e6 - query / 1e6, query / 1e6,
-                  static_cast<unsigned long long>(ws_src_out.exchange(0)),
-                  static_cast<unsigned long long>(ws_src_pages.exchange(0)),
-                  static_cast<unsigned long long>(ws_src_guest_in.exchange(0)),
-                  static_cast<unsigned long long>(ws_dst_out.exchange(0)),
-                  static_cast<unsigned long long>(ws_dst_pages.exchange(0)),
-                  static_cast<unsigned long long>(ws_cold_copies.exchange(0)), ws_cold_ns.exchange(0) / 1e6,
-                  static_cast<unsigned long long>(faults), counters.WorkingSetSize / 1048576.0,
-                  runtime_memory_discarded() / 1048576.0);
+    std::snprintf(
+        line, sizeof(line),
+        "copies %llu (%.0f MiB, %.1f ms copying, %.1f ms querying); source pages out of "
+        "the working set %llu of %llu (%llu valid at the guest address), staging pages %llu of %llu; copies touching "
+        "them "
+        "%llu (%.1f ms); process page faults %llu, working set %.0f MiB; guest memory zeroed on release %.0f MiB",
+        static_cast<unsigned long long>(ws_copies.exchange(0)), ws_bytes.exchange(0) / 1048576.0,
+        ws_ns.exchange(0) / 1e6 - query / 1e6, query / 1e6, static_cast<unsigned long long>(ws_src_out.exchange(0)),
+        static_cast<unsigned long long>(ws_src_pages.exchange(0)),
+        static_cast<unsigned long long>(ws_src_guest_in.exchange(0)),
+        static_cast<unsigned long long>(ws_dst_out.exchange(0)),
+        static_cast<unsigned long long>(ws_dst_pages.exchange(0)),
+        static_cast<unsigned long long>(ws_cold_copies.exchange(0)), ws_cold_ns.exchange(0) / 1e6,
+        static_cast<unsigned long long>(faults), counters.WorkingSetSize / 1048576.0,
+        runtime_memory_discarded() / 1048576.0);
     return line;
 #else
     return {};
 #endif
 }
 
-} // namespace BbMemReport
+}  // namespace BbMemReport

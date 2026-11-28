@@ -54,7 +54,10 @@ public:
         Byte(0xFF);
         Byte(0xC8 | (r & 7));
     }
-    void XorEaxEax() { Byte(0x31); Byte(0xC0); }
+    void XorEaxEax() {
+        Byte(0x31);
+        Byte(0xC0);
+    }
     void LoadMem(Reg dst, Reg base) {  // mov dst, [base]   (base must not be RSP/RBP/R12/R13)
         Rex(true, dst, 0, base);
         Byte(0x8B);
@@ -65,7 +68,10 @@ public:
         Byte(0x89);
         Byte(((src & 7) << 3) | (base & 7));
     }
-    void PushImm8(int8_t v) { Byte(0x6A); Byte(static_cast<uint8_t>(v)); }
+    void PushImm8(int8_t v) {
+        Byte(0x6A);
+        Byte(static_cast<uint8_t>(v));
+    }
     void MovsdRip(uint8_t xmm, size_t target) {  // movsd xmm, [rip + target]
         Byte(0xF2);
         Byte(0x0F);
@@ -84,7 +90,10 @@ public:
         const uint8_t code[] = {0x64, 0x48, 0x8B, 0x04, 0x25, 0, 0, 0, 0};
         Raw(code, sizeof(code));
     }
-    void Call(size_t target) { Byte(0xE8); Rel32(target); }
+    void Call(size_t target) {
+        Byte(0xE8);
+        Rel32(target);
+    }
     size_t JnzForward() {  // jnz rel32, returns the fixup position
         Byte(0x0F);
         Byte(0x85);
@@ -92,10 +101,16 @@ public:
         Imm(0, 4);
         return at;
     }
-    void Jnz(size_t target) { Byte(0x0F); Byte(0x85); Rel32(target); }
+    void Jnz(size_t target) {
+        Byte(0x0F);
+        Byte(0x85);
+        Rel32(target);
+    }
     void Ret() { Byte(0xC3); }
     void Hlt() { Byte(0xF4); }
-    void Align(size_t a) { while (b_.size() % a) Byte(0xCC); }
+    void Align(size_t a) {
+        while (b_.size() % a) Byte(0xCC);
+    }
     void Data64(uint64_t v) { Imm(v, 8); }
     void Raw(const uint8_t* p, size_t n) { b_.insert(b_.end(), p, p + n); }
     void Reserve(size_t n) { b_.resize(b_.size() + n, 0xCC); }

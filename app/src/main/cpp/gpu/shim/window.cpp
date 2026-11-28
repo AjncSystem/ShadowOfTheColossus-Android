@@ -1,16 +1,16 @@
 // bbport: SDL3 window for the Vulkan swapchain (X11 or Wayland).
+#include <SDL3/SDL.h>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
-#include <SDL3/SDL.h>
+#include "bbport_overlay.h"
+#include "bbport_settings.h"
 #include "common/assert.h"
 #include "common/logging/log.h"
 #include "sdl_window.h"
-#include "bbport_overlay.h"
-#include "bbport_settings.h"
 #include "video_core/renderdoc.h"
 #include "video_core/sotc_event.h"
 #include "video_core/sotc_stats.h"
@@ -35,7 +35,7 @@ namespace {
 std::atomic<float> g_mouse_dx{0}, g_mouse_dy{0};
 std::atomic<u32> g_mouse_buttons{0};
 std::atomic<bool> g_mouse_captured{false};
-void* g_behind_hwnd = nullptr; // sotc: SOTC_WINDOW_BEHIND window (Windows)
+void* g_behind_hwnd = nullptr;  // sotc: SOTC_WINDOW_BEHIND window (Windows)
 bool MouseEnabled() {
     static const bool enabled = [] {
         const char* v = std::getenv("SOTC_MOUSE");
@@ -52,9 +52,8 @@ void AddMotion(std::atomic<float>& total, float delta) {
 #if !defined(_WIN32) && SDL_VERSION_ATLEAST(3, 4, 0)
 // The window icon from launcher/sotc.png (on Windows the executable's icon resource gives it).
 void SetWindowIcon(SDL_Window* window) {
-    const char* base = SDL_GetBasePath(); // out/ in a source tree
-    const std::string paths[] = {std::string(base ? base : "") + "../launcher/sotc.png",
-                                 "launcher/sotc.png"};
+    const char* base = SDL_GetBasePath();  // out/ in a source tree
+    const std::string paths[] = {std::string(base ? base : "") + "../launcher/sotc.png", "launcher/sotc.png"};
     for (const std::string& path : paths) {
         if (SDL_Surface* icon = SDL_LoadPNG(path.c_str())) {
             SDL_SetWindowIcon(window, icon);
@@ -66,7 +65,7 @@ void SetWindowIcon(SDL_Window* window) {
 #else
 void SetWindowIcon(SDL_Window*) {}
 #endif
-} // namespace
+}  // namespace
 
 WindowSDL::WindowSDL(s32 width_, s32 height_, const char* title) : width{width_}, height{height_} {
 #ifdef SOTC_ANDROID
@@ -80,14 +79,13 @@ WindowSDL::WindowSDL(s32 width_, s32 height_, const char* title) : width{width_}
         ASSERT_MSG(window, "No SDL window to render into");
         base_title = title;
         window_info.type = WindowSystemType::Android;
-        window_info.render_surface = SDL_GetPointerProperty(
-            SDL_GetWindowProperties(window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr);
+        window_info.render_surface =
+            SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr);
         int w = 0, h = 0;
         SDL_GetWindowSizeInPixels(window, &w, &h);
         width = w;
         height = h;
-        LOG_INFO(Frontend, "Window {}x{} on android (ANativeWindow {})", w, h,
-                 window_info.render_surface);
+        LOG_INFO(Frontend, "Window {}x{} on android (ANativeWindow {})", w, h, window_info.render_surface);
         return;
     }
 #endif
@@ -130,7 +128,7 @@ WindowSDL::WindowSDL(s32 width_, s32 height_, const char* title) : width{width_}
     window = SDL_CreateWindowWithProperties(props);
     SDL_DestroyProperties(props);
     ASSERT_MSG(window, "Failed to create window: {}", SDL_GetError());
-    SetWindowIcon(window); // Linux: launcher/sotc.png (PR #118); the launcher's icon below wins
+    SetWindowIcon(window);  // Linux: launcher/sotc.png (PR #118); the launcher's icon below wins
     // sotc: the game's own icon (sce_sys/icon0.png of the player's dump, as a BMP the launcher
     // writes: SOTC_WINDOW_ICON) instead of the executable's.
     if (const char* icon_path = std::getenv("SOTC_WINDOW_ICON"); icon_path && *icon_path) {
@@ -151,14 +149,12 @@ WindowSDL::WindowSDL(s32 width_, s32 height_, const char* title) : width{width_}
     }
 #ifdef _WIN32
     if (behind) {
-        if (HWND hwnd = static_cast<HWND>(SDL_GetPointerProperty(
-                SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr))) {
+        if (HWND hwnd = static_cast<HWND>(
+                SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr))) {
             g_behind_hwnd = hwnd;
             // A WS_EX_NOACTIVATE window never becomes the foreground window, whoever shows it.
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE,
-                              GetWindowLongPtrW(hwnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE);
-            SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0,
-                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, GetWindowLongPtrW(hwnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE);
+            SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
             ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
@@ -173,10 +169,11 @@ WindowSDL::WindowSDL(s32 width_, s32 height_, const char* title) : width{width_}
         window_info.render_surface = SDL_GetPointerProperty(wp, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
     } else
 #endif
-    if (driver && !std::strcmp(driver, "x11")) {
+        if (driver && !std::strcmp(driver, "x11")) {
         window_info.type = WindowSystemType::X11;
         window_info.display_connection = SDL_GetPointerProperty(wp, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
-        window_info.render_surface = reinterpret_cast<void*>(SDL_GetNumberProperty(wp, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0));
+        window_info.render_surface =
+            reinterpret_cast<void*>(SDL_GetNumberProperty(wp, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0));
     } else if (driver && !std::strcmp(driver, "wayland")) {
         window_info.type = WindowSystemType::Wayland;
         window_info.display_connection = SDL_GetPointerProperty(wp, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
@@ -192,7 +189,7 @@ WindowSDL::WindowSDL(s32 width_, s32 height_, const char* title) : width{width_}
 }
 
 WindowSDL::~WindowSDL() {
-#ifndef SOTC_ANDROID // sotc-android: the activity's window belongs to SDL_main
+#ifndef SOTC_ANDROID  // sotc-android: the activity's window belongs to SDL_main
     SDL_DestroyWindow(window);
 #endif
 }
@@ -224,13 +221,12 @@ void WindowSDL::UpdateTitleStats() {
         const char* version = std::getenv("SOTC_GAME_VERSION");
         const char* port = std::getenv("SOTC_PORT_VERSION");
         static const auto opened = std::chrono::steady_clock::now() - std::chrono::seconds{1};
-        const long long s = std::chrono::duration_cast<std::chrono::seconds>(
-                                std::chrono::steady_clock::now() - opened).count();
+        const long long s =
+            std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - opened).count();
         char suffix[128];
         std::snprintf(suffix, sizeof(suffix), "%s%s%s%s · %.0f FPS · %lld:%02lld:%02lld",
-                      version && *version ? " · v" : "", version ? version : "",
-                      port && *port ? " · Port v" : "", port ? port : "", fps, s / 3600,
-                      s / 60 % 60, s % 60);
+                      version && *version ? " · v" : "", version ? version : "", port && *port ? " · Port v" : "",
+                      port ? port : "", fps, s / 3600, s / 60 % 60, s % 60);
         title_suffix = suffix;
         UpdateTextTitle();
     }
@@ -239,8 +235,9 @@ void WindowSDL::UpdateTitleStats() {
 }
 
 void WindowSDL::UpdateTextTitle() {
-    const std::string title = text_active ? base_title + " \u2014 " + text_prompt + ": " + text + "_  (Enter = OK, Esc = cancel)"
-                                          : base_title + title_suffix;
+    const std::string title =
+        text_active ? base_title + " \u2014 " + text_prompt + ": " + text + "_  (Enter = OK, Esc = cancel)"
+                    : base_title + title_suffix;
     SDL_SetWindowTitle(window, title.c_str());
     BbOverlay::SetTextEntry(text_active, text_prompt, text);
 }
@@ -248,7 +245,7 @@ void WindowSDL::UpdateTextTitle() {
 bool WindowSDL::PollEvents() {
     {
         std::scoped_lock lock{text_mutex};
-        if (text_requested) { // SDL text input must be toggled from the window thread
+        if (text_requested) {  // SDL text input must be toggled from the window thread
             text_requested = false;
             text_active = true;
             SDL_StartTextInput(window);
@@ -287,7 +284,7 @@ bool WindowSDL::PollEvents() {
             if (event.type == SDL_EVENT_TEXT_INPUT) {
                 text += event.text.text;
             } else if (event.key.key == SDLK_BACKSPACE && !text.empty()) {
-                size_t cut = text.size() - 1; // drop one UTF-8 code point
+                size_t cut = text.size() - 1;  // drop one UTF-8 code point
                 while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xC0) == 0x80) --cut;
                 text.erase(cut);
             } else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER || event.key.key == SDLK_ESCAPE) {
@@ -300,8 +297,7 @@ bool WindowSDL::PollEvents() {
         }
         // The controller finishes the text dialog too: Cross (A) accepts, Circle (B) cancels.
         if (text_active && event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
-            (event.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH ||
-             event.gbutton.button == SDL_GAMEPAD_BUTTON_EAST)) {
+            (event.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH || event.gbutton.button == SDL_GAMEPAD_BUTTON_EAST)) {
             std::scoped_lock lock{text_mutex};
             text_state = event.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH ? 1 : 2;
             text_active = false;
@@ -335,15 +331,16 @@ bool WindowSDL::PollEvents() {
                 g_mouse_buttons = 0;
                 g_mouse_dx = 0;
                 g_mouse_dy = 0;
-                SotcEvent::Log("INPUT", "%s", on ? SotcUi::T("Mouse preso na câmera (Esc solta)",
-                                                             "Mouse captured for the camera (Esc releases it)")
-                                                : SotcUi::T("Mouse solto", "Mouse released"));
+                SotcEvent::Log("INPUT", "%s",
+                               on ? SotcUi::T("Mouse preso na câmera (Esc solta)",
+                                              "Mouse captured for the camera (Esc releases it)")
+                                  : SotcUi::T("Mouse solto", "Mouse released"));
                 std::fprintf(stderr, "Runtime: mouse %s\n",
                              on ? "captured for the camera (Esc releases it)" : "released");
             };
-            if (!g_mouse_captured && (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
-                                      event.type == SDL_EVENT_WINDOW_FOCUS_GAINED)) {
-                capture(true); // a click (or coming back to the game) captures the mouse
+            if (!g_mouse_captured &&
+                (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_WINDOW_FOCUS_GAINED)) {
+                capture(true);  // a click (or coming back to the game) captures the mouse
                 continue;
             }
             if (g_mouse_captured) {
@@ -364,30 +361,31 @@ bool WindowSDL::PollEvents() {
         if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F11 && !event.key.repeat) {
             const bool fullscreen = !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN);
             SDL_SetWindowFullscreen(window, fullscreen);
-            SotcEvent::Log("KEY", "%s", fullscreen ? SotcUi::T("F11: tela cheia", "F11: fullscreen")
-                                                   : SotcUi::T("F11: janela", "F11: windowed"));
+            SotcEvent::Log("KEY", "%s",
+                           fullscreen ? SotcUi::T("F11: tela cheia", "F11: fullscreen")
+                                      : SotcUi::T("F11: janela", "F11: windowed"));
         }
         if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F12 && !event.key.repeat) {
-            VideoCore::TriggerCapture(); // only does something when running under RenderDoc
+            VideoCore::TriggerCapture();  // only does something when running under RenderDoc
         }
         if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F9 && !event.key.repeat) {
-            Vulkan::Dlssg::ToggleSuperResolution(); // compare DLSS with FSR1 in game
+            Vulkan::Dlssg::ToggleSuperResolution();  // compare DLSS with FSR1 in game
         }
         switch (event.type) {
-        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-        case SDL_EVENT_WINDOW_RESIZED: {
-            int w = 0, h = 0;
-            SDL_GetWindowSizeInPixels(window, &w, &h);
-            width = w;
-            height = h;
-            break;
-        }
-        case SDL_EVENT_QUIT:
-        case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-            is_open = false;
-            break;
-        default:
-            break;
+            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+            case SDL_EVENT_WINDOW_RESIZED: {
+                int w = 0, h = 0;
+                SDL_GetWindowSizeInPixels(window, &w, &h);
+                width = w;
+                height = h;
+                break;
+            }
+            case SDL_EVENT_QUIT:
+            case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
+                is_open = false;
+                break;
+            default:
+                break;
         }
     }
     return is_open;
@@ -403,7 +401,7 @@ bool WindowSDL::IsFullscreen() const {
     return window ? (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0 : false;
 }
 
-} // namespace Frontend
+}  // namespace Frontend
 
 // sotc: motion since the last call, the held buttons (bit = SDL button number); 0 while the
 // mouse is not captured.

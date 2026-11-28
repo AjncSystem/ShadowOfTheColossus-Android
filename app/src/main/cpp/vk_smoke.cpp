@@ -64,8 +64,7 @@ void Appendf(std::string& s, const char* fmt, ...) {
 
 std::string VersionString(uint32_t v) {
     char buf[48];
-    snprintf(buf, sizeof(buf), "%u.%u.%u", VK_API_VERSION_MAJOR(v), VK_API_VERSION_MINOR(v),
-             VK_API_VERSION_PATCH(v));
+    snprintf(buf, sizeof(buf), "%u.%u.%u", VK_API_VERSION_MAJOR(v), VK_API_VERSION_MINOR(v), VK_API_VERSION_PATCH(v));
     return buf;
 }
 
@@ -134,19 +133,17 @@ void VkSmoke::BuildReport() {
 
     Appendf(report_, "device: %s (vendor 0x%04x, device 0x%08x)\n", p.deviceName, p.vendorID, p.deviceID);
     Appendf(report_, "api: %s, driverVersion: 0x%08x\n", VersionString(p.apiVersion).c_str(), p.driverVersion);
-    Appendf(report_, "driver: %s | %s (id %d, conformance %u.%u.%u.%u)\n", driver.driverName,
-            driver.driverInfo, driver.driverID, driver.conformanceVersion.major,
-            driver.conformanceVersion.minor, driver.conformanceVersion.subminor,
-            driver.conformanceVersion.patch);
-    Appendf(report_, "subgroup: size %u, stages 0x%x, ops 0x%x\n", p11.subgroupSize,
-            p11.subgroupSupportedStages, p11.subgroupSupportedOperations);
+    Appendf(report_, "driver: %s | %s (id %d, conformance %u.%u.%u.%u)\n", driver.driverName, driver.driverInfo,
+            driver.driverID, driver.conformanceVersion.major, driver.conformanceVersion.minor,
+            driver.conformanceVersion.subminor, driver.conformanceVersion.patch);
+    Appendf(report_, "subgroup: size %u, stages 0x%x, ops 0x%x\n", p11.subgroupSize, p11.subgroupSupportedStages,
+            p11.subgroupSupportedOperations);
     Appendf(report_,
             "limits: pushConstants %u, maxStorageBufferRange %u, minSSBOAlign %" PRIu64
             ", sharedMem %u, maxImageDim2D %u, maxBoundDescriptorSets %u\n",
             p.limits.maxPushConstantsSize, p.limits.maxStorageBufferRange,
-            static_cast<uint64_t>(p.limits.minStorageBufferOffsetAlignment),
-            p.limits.maxComputeSharedMemorySize, p.limits.maxImageDimension2D,
-            p.limits.maxBoundDescriptorSets);
+            static_cast<uint64_t>(p.limits.minStorageBufferOffsetAlignment), p.limits.maxComputeSharedMemorySize,
+            p.limits.maxImageDimension2D, p.limits.maxBoundDescriptorSets);
 
     VkPhysicalDeviceMemoryProperties mem;
     vkGetPhysicalDeviceMemoryProperties(gpu_, &mem);
@@ -222,8 +219,9 @@ void VkSmoke::BuildReport() {
     vkEnumerateDeviceExtensionProperties(gpu_, nullptr, &n, exts.data());
     Appendf(report_, "device extensions: %u total; shadPS4 wishlist (- = missing):\n", n);
     for (const char* want : kShadExtensions) {
-        bool have = std::any_of(exts.begin(), exts.end(),
-                                [&](const VkExtensionProperties& e) { return std::strcmp(e.extensionName, want) == 0; });
+        bool have = std::any_of(exts.begin(), exts.end(), [&](const VkExtensionProperties& e) {
+            return std::strcmp(e.extensionName, want) == 0;
+        });
         Appendf(report_, "  %c %s\n", have ? '+' : '-', want);
     }
 }
@@ -312,7 +310,8 @@ bool VkSmoke::CreateSwapchain() {
     vkGetPhysicalDeviceSurfaceFormatsKHR(gpu_, surface_, &n, nullptr);
     std::vector<VkSurfaceFormatKHR> formats(n);
     vkGetPhysicalDeviceSurfaceFormatsKHR(gpu_, surface_, &n, formats.data());
-    VkSurfaceFormatKHR chosen = formats.empty() ? VkSurfaceFormatKHR{VK_FORMAT_R8G8B8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR} : formats[0];
+    VkSurfaceFormatKHR chosen =
+        formats.empty() ? VkSurfaceFormatKHR{VK_FORMAT_R8G8B8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR} : formats[0];
     for (const auto& f : formats) {
         if (f.format == VK_FORMAT_R8G8B8A8_UNORM || f.format == VK_FORMAT_B8G8R8A8_UNORM) {
             chosen = f;
@@ -355,8 +354,8 @@ bool VkSmoke::CreateSwapchain() {
         VkSemaphoreCreateInfo sem{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
         vkCreateSemaphore(device_, &sem, nullptr, &s);
     }
-    LOGI("swapchain %ux%u, %u images, format %d, transform 0x%x", extent_.width, extent_.height, n,
-         format_, caps.currentTransform);
+    LOGI("swapchain %ux%u, %u images, format %d, transform 0x%x", extent_.width, extent_.height, n, format_,
+         caps.currentTransform);
     return true;
 }
 
@@ -411,8 +410,8 @@ bool VkSmoke::DrawFrame(float r, float g, float b) {
     to_dst.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     to_dst.image = images_[index];
     to_dst.subresourceRange = range;
-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
-                         nullptr, 0, nullptr, 1, &to_dst);
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr,
+                         1, &to_dst);
 
     VkClearColorValue color{};
     color.float32[0] = r;
@@ -426,8 +425,8 @@ bool VkSmoke::DrawFrame(float r, float g, float b) {
     to_present.dstAccessMask = 0;
     to_present.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     to_present.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0,
-                         0, nullptr, 0, nullptr, 1, &to_present);
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0,
+                         nullptr, 1, &to_present);
     vkEndCommandBuffer(cmd);
 
     VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;

@@ -14,7 +14,7 @@
 #include <ucontext.h>
 #include <unistd.h>
 #endif
-#if defined(__x86_64__) || defined(_M_X64) // sotc-android: x86 intrinsics
+#if defined(__x86_64__) || defined(_M_X64)  // sotc-android: x86 intrinsics
 #include <x86intrin.h>
 #endif
 
@@ -35,7 +35,7 @@ constexpr std::uint64_t Pattern = 0x0000005300000000ull;
 void Push(std::array<Entry, Size>& r, std::atomic<std::uint64_t>& h, const Entry& e) {
     r[h.fetch_add(1, std::memory_order_relaxed) % r.size()] = e;
 }
-} // namespace
+}  // namespace
 
 void Record(std::uint64_t address, const void* data, std::uint64_t size, Source source);
 
@@ -102,7 +102,7 @@ void Record(std::uint64_t address, const void* data, std::uint64_t size, Source 
         }
     }
 }
-} // namespace BbWriteLog
+}  // namespace BbWriteLog
 
 extern "C" void bbgpu_dump_guest_writes(void* ucontext) {
     using namespace BbWriteLog;
@@ -120,29 +120,25 @@ extern "C" void bbgpu_dump_guest_writes(void* ucontext) {
 #else
     const auto* uc = static_cast<const ucontext_t*>(ucontext);
     const auto* g = uc->uc_mcontext.gregs;
-    const std::uint64_t regs[] = {std::uint64_t(g[REG_RAX]), std::uint64_t(g[REG_RBX]),
-                                  std::uint64_t(g[REG_RCX]), std::uint64_t(g[REG_RDX]),
-                                  std::uint64_t(g[REG_RSI]), std::uint64_t(g[REG_RDI]),
+    const std::uint64_t regs[] = {std::uint64_t(g[REG_RAX]), std::uint64_t(g[REG_RBX]), std::uint64_t(g[REG_RCX]),
+                                  std::uint64_t(g[REG_RDX]), std::uint64_t(g[REG_RSI]), std::uint64_t(g[REG_RDI]),
                                   std::uint64_t(g[REG_R14]), std::uint64_t(g[REG_R15])};
 #endif
     const char* names[] = {"rax", "rbx", "rcx", "rdx", "rsi", "rdi", "r14", "r15"};
     for (int i = 0; i < 8; ++i) {
         std::fprintf(stderr, "Write log: %s=%#llx\n", names[i], (unsigned long long)regs[i]);
     }
-    const char* sources[] = {"backing",      "WriteData",           "fence",
-                             "EOP (decoded)", "WriteData (decoded)", "EOS (decoded)"};
+    const char* sources[] = {"backing", "WriteData", "fence", "EOP (decoded)", "WriteData (decoded)", "EOS (decoded)"};
     const std::uint64_t now = __rdtsc();
     const auto print = [&](const Entry& e, const char* what) {
-        std::fprintf(stderr,
-                     "Write log: %s %s %#llx +%llu first %#llx tid %u, %.3f s before the fault\n",
-                     what, e.source < 6 ? sources[e.source]
-                           : e.source == 11 ? "buffer readback"
-                           : e.source == 12 ? "fence/label"
-                           : e.source == 13 ? "image download"
-                           : e.source == 20 ? "replace from CPU"
-                           : "backing (other)",
-                     (unsigned long long)e.address,
-                     (unsigned long long)e.size, (unsigned long long)e.first, e.tid,
+        std::fprintf(stderr, "Write log: %s %s %#llx +%llu first %#llx tid %u, %.3f s before the fault\n", what,
+                     e.source < 6     ? sources[e.source]
+                     : e.source == 11 ? "buffer readback"
+                     : e.source == 12 ? "fence/label"
+                     : e.source == 13 ? "image download"
+                     : e.source == 20 ? "replace from CPU"
+                                      : "backing (other)",
+                     (unsigned long long)e.address, (unsigned long long)e.size, (unsigned long long)e.first, e.tid,
                      double(now - e.tsc) / 3.0e9);
     };
     const std::uint64_t nh = hits_head.load();
@@ -154,8 +150,7 @@ extern "C" void bbgpu_dump_guest_writes(void* ucontext) {
     for (std::uint64_t at = block - 0x30; at < block + 0x60; at += 8) {
         std::uint64_t value = 0;
         std::memcpy(&value, reinterpret_cast<const void*>(at), 8);
-        std::fprintf(stderr, "Write log: [%#llx] = %#llx\n", (unsigned long long)at,
-                     (unsigned long long)value);
+        std::fprintf(stderr, "Write log: [%#llx] = %#llx\n", (unsigned long long)at, (unsigned long long)value);
     }
     {
         const std::uint64_t n = head.load();

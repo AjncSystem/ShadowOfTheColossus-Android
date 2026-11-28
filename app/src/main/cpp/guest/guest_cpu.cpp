@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "guest_cpu.h"
 
-#include "Common/Config.h"
-#include "Common/HostFeatures.h"
 #include <FEXCore/Config/Config.h>
 #include <FEXCore/Core/Context.h>
 #include <FEXCore/Core/CoreState.h>
@@ -12,6 +10,8 @@
 #include <FEXCore/HLE/SyscallHandler.h>
 #include <FEXCore/Utils/ArchHelpers/Arm64.h>
 #include <FEXCore/Utils/LogManager.h>
+#include "Common/Config.h"
+#include "Common/HostFeatures.h"
 
 #include <signal.h>
 #include <sys/mman.h>
@@ -20,16 +20,16 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
+#include <cstdlib>
+#include <cstring>
 #include <functional>
+#include <limits>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
-#include <cerrno>
-#include <cstdlib>
-#include <cstring>
-#include <limits>
-#include <mutex>
 
 #include "../log.h"
 #include "sotc_guest.h"
@@ -104,9 +104,9 @@ struct SavedRegs {
 };
 
 void FexLog(LogMan::DebugLevels level, const char* message) {
-    const int prio = level <= LogMan::ERROR ? ANDROID_LOG_ERROR
-                   : level == LogMan::INFO  ? ANDROID_LOG_INFO
-                                            : ANDROID_LOG_DEBUG;
+    const int prio = level <= LogMan::ERROR  ? ANDROID_LOG_ERROR
+                     : level == LogMan::INFO ? ANDROID_LOG_INFO
+                                             : ANDROID_LOG_DEBUG;
     __android_log_print(prio, "SotC-FEX", "%s", message);
 }
 
@@ -154,7 +154,7 @@ void SigbusHandler(int sig, siginfo_t* info, void* raw) {
 
 // SIGSEGV: the GPU library write/read-protects guest pages it tracks (page_manager.cpp); a fault
 // there is handled by unprotecting and re-running the instruction, as SotC-PC's probe.c does.
-std::atomic<uint64_t> g_tracked_faults{0}; // SOTC_HLE_STATS: page-tracking faults handled
+std::atomic<uint64_t> g_tracked_faults{0};  // SOTC_HLE_STATS: page-tracking faults handled
 
 void SigsegvHandler(int sig, siginfo_t* info, void* raw) {
     if (auto* hook = g_fault_hook.load(std::memory_order_acquire); hook && info) {
@@ -185,7 +185,7 @@ private:
     uintptr_t callback_ret_;
 };
 
-} // namespace
+}  // namespace
 
 struct GuestThread::Gdt {
     std::array<FEXCore::Core::CPUState::gdt_segment, 32> entries{};
@@ -224,13 +224,14 @@ struct GuestCpu::Impl {
             return result;
         }
 
-        FEXCore::HLE::ExecutableRangeInfo QueryGuestExecutableRange(FEXCore::Core::InternalThreadState*, uint64_t) override {
+        FEXCore::HLE::ExecutableRangeInfo QueryGuestExecutableRange(FEXCore::Core::InternalThreadState*,
+                                                                    uint64_t) override {
             // M1: everything is executable. The loader (M2) will answer from the guest image map.
             return {0, std::numeric_limits<uint64_t>::max(), true};
         }
 
-        std::optional<FEXCore::ExecutableFileSectionInfo> LookupExecutableFileSection(FEXCore::Core::InternalThreadState*,
-                                                                                       uint64_t) override {
+        std::optional<FEXCore::ExecutableFileSectionInfo> LookupExecutableFileSection(
+            FEXCore::Core::InternalThreadState*, uint64_t) override {
             return std::nullopt;
         }
 
@@ -319,7 +320,8 @@ enum class XmmLayout { Unknown, Sse, Avx };
 std::atomic<XmmLayout> g_xmm_layout{XmmLayout::Unknown};
 
 uint64_t* XmmSlot(FEXCore::Core::CPUState& s, int i) {
-    return g_xmm_layout.load(std::memory_order_relaxed) == XmmLayout::Avx ? &s.xmm.avx.data[i][0] : &s.xmm.sse.data[i][0];
+    return g_xmm_layout.load(std::memory_order_relaxed) == XmmLayout::Avx ? &s.xmm.avx.data[i][0]
+                                                                          : &s.xmm.sse.data[i][0];
 }
 }  // namespace
 
@@ -468,9 +470,8 @@ bool GuestCpu::Init(const std::string& home, std::string* error) {
                 const uint64_t total = impl->calls.load(std::memory_order_relaxed);
                 std::sort(rows.begin(), rows.end(), std::greater<>());
                 const uint64_t faults = g_tracked_faults.load(std::memory_order_relaxed);
-                std::string line = "SOTC HLE " + std::to_string((total - last_total) / 5) +
-                                   " calls/s, " + std::to_string((faults - last_faults) / 5) +
-                                   " page-tracking faults/s:";
+                std::string line = "SOTC HLE " + std::to_string((total - last_total) / 5) + " calls/s, " +
+                                   std::to_string((faults - last_faults) / 5) + " page-tracking faults/s:";
                 last_total = total;
                 last_faults = faults;
                 for (size_t r = 0; r < rows.size() && r < 15; ++r) {
@@ -515,10 +516,21 @@ const char* GuestCpu::HleName(uint32_t index) const {
 void GuestCpu::WriteHleStub(uint8_t* dst, uint32_t index, bool halt) {
     const uint64_t rax = kHleMagic | index;
     uint8_t stub[kStubSize] = {
-        0x4c, 0x8b, 0xd1,  // mov r10, rcx   (rcx is clobbered by syscall)
-        0x48, 0xb8,        // mov rax, imm64
-        0, 0, 0, 0, 0, 0, 0, 0,
-        0x0f, 0x05,        // syscall
+        0x4c,
+        0x8b,
+        0xd1,  // mov r10, rcx   (rcx is clobbered by syscall)
+        0x48,
+        0xb8,  // mov rax, imm64
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0x0f,
+        0x05,                                      // syscall
         static_cast<uint8_t>(halt ? 0xf4 : 0xc3),  // hlt / ret
     };
     std::memcpy(stub + 5, &rax, sizeof(rax));
@@ -534,7 +546,8 @@ std::unique_ptr<GuestThread> GuestCpu::CreateThread(uint64_t rip, uint64_t rsp, 
     }
     // Guard page on each side of FEX's call/return prediction stack.
     void* base = static_cast<uint8_t*>(t->callret_reservation_) + kPage;
-    if (mprotect(base, FEXCore::Core::InternalThreadState::CALLRET_STACK_SIZE, PROT_READ | PROT_WRITE) != 0) return nullptr;
+    if (mprotect(base, FEXCore::Core::InternalThreadState::CALLRET_STACK_SIZE, PROT_READ | PROT_WRITE) != 0)
+        return nullptr;
 
     t->native_ = impl_->ctx->CreateThread(rip, rsp);
     if (!t->native_) return nullptr;
@@ -561,12 +574,16 @@ std::unique_ptr<GuestThread> GuestCpu::CreateThread(uint64_t rip, uint64_t rsp, 
         probe[1] = mark;
         impl_->ctx->SetXMMRegistersFromState(t->native_, probe.data(), nullptr);
         XmmLayout found = XmmLayout::Unknown;
-        if (s.xmm.sse.data[1][0] == mark) found = XmmLayout::Sse;
-        else if (s.xmm.avx.data[1][0] == mark) found = XmmLayout::Avx;
+        if (s.xmm.sse.data[1][0] == mark)
+            found = XmmLayout::Sse;
+        else if (s.xmm.avx.data[1][0] == mark)
+            found = XmmLayout::Avx;
         probe[1] = 0;
         impl_->ctx->SetXMMRegistersFromState(t->native_, probe.data(), nullptr);
-        if (found == XmmLayout::Unknown) LOGE("cannot locate XMM registers in FEX CPUState");
-        else LOGI("FEX keeps XMM registers in the %s layout", found == XmmLayout::Sse ? "SSE" : "AVX");
+        if (found == XmmLayout::Unknown)
+            LOGE("cannot locate XMM registers in FEX CPUState");
+        else
+            LOGI("FEX keeps XMM registers in the %s layout", found == XmmLayout::Sse ? "SSE" : "AVX");
         g_xmm_layout.store(found, std::memory_order_relaxed);
     }
 
@@ -694,7 +711,7 @@ void GuestCpu::SetFaultHook(int (*hook)(void* ucontext, void* address)) {
     g_fault_hook.store(hook, std::memory_order_release);
 }
 
-} // namespace sotc::guest
+}  // namespace sotc::guest
 
 // ---- C interface for the runtime (sotc_guest.h) ------------------------------------------------
 

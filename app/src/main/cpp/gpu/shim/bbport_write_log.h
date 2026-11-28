@@ -14,6 +14,6 @@ void Note(std::uint64_t address, const void* data, std::uint64_t size, Source so
 /// BB_WRITE_LOG=2: where the GPU command thread decodes a fence or WriteData, off the write
 /// path (the address and value it will write later).
 void NoteIntent(std::uint64_t address, const void* data, std::uint64_t size, Source source);
-}
+}  // namespace BbWriteLog
 
 extern "C" void bbgpu_dump_guest_writes(void* ucontext);

@@ -32,8 +32,10 @@ public:
     void Join() {
         if (!thread.joinable()) return;
         try {
-            if (thread.get_id() == std::this_thread::get_id()) thread.detach();
-            else thread.join();
+            if (thread.get_id() == std::this_thread::get_id())
+                thread.detach();
+            else
+                thread.join();
         } catch (const std::system_error& error) {
             // Windows (libc++ on Win32 threads): the join can fail although the thread is fine.
             // Wait for its function to return, so nothing it uses is freed under it, then let go.
@@ -58,4 +60,4 @@ private:
     std::jthread thread;
     std::shared_ptr<std::atomic<bool>> finished;
 };
-} // namespace Libraries::Kernel
+}  // namespace Libraries::Kernel

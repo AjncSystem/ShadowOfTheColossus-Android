@@ -18,9 +18,9 @@
 #include "gpu_driver.h"
 extern "C" void runtime_memory_reserve(void);
 
+#include <unistd.h>
 #include "guest/guest_cpu.h"
 #include "guest/m1_selftest.h"
-#include <unistd.h>
 
 #include "loader/m3_run.h"
 #include "log.h"
@@ -40,14 +40,22 @@ Args ParseArgs(int argc, char** argv) {
     for (int i = 1; i + 1 < argc; i += 2) {
         std::string k = argv[i];
         std::string v = argv[i + 1];
-        if (k == "--native-lib-dir") a.gpu.native_lib_dir = v;
-        else if (k == "--driver-dir") a.gpu.driver_dir = v;
-        else if (k == "--driver-lib") a.gpu.driver_lib = v;
-        else if (k == "--driver-name") a.gpu.driver_name = v;
-        else if (k == "--files-dir") a.files_dir = v;
-        else if (k == "--external-dir") a.external_dir = v;
-        else if (k == "--app0") a.app0 = v;
-        else LOGW("unknown argument %s", k.c_str());
+        if (k == "--native-lib-dir")
+            a.gpu.native_lib_dir = v;
+        else if (k == "--driver-dir")
+            a.gpu.driver_dir = v;
+        else if (k == "--driver-lib")
+            a.gpu.driver_lib = v;
+        else if (k == "--driver-name")
+            a.gpu.driver_name = v;
+        else if (k == "--files-dir")
+            a.files_dir = v;
+        else if (k == "--external-dir")
+            a.external_dir = v;
+        else if (k == "--app0")
+            a.app0 = v;
+        else
+            LOGW("unknown argument %s", k.c_str());
     }
     return a;
 }
@@ -139,7 +147,8 @@ void StartGame(const std::string& external_dir, const std::string& app0) {
                             external_dir + "/m3-report.txt"};
     struct stat st;
     if (stat(job->paths.boot_image.c_str(), &st) != 0) {
-        LOGI("game skipped: %s not found (adb push SotC-PC's out/boot-linked.bin there)", job->paths.boot_image.c_str());
+        LOGI("game skipped: %s not found (adb push SotC-PC's out/boot-linked.bin there)",
+             job->paths.boot_image.c_str());
         delete job;
         return;
     }
@@ -163,8 +172,8 @@ void StartGame(const std::string& external_dir, const std::string& app0) {
 }
 
 ANativeWindow* CurrentNativeWindow(SDL_Window* window) {
-    return static_cast<ANativeWindow*>(SDL_GetPointerProperty(
-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr));
+    return static_cast<ANativeWindow*>(
+        SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr));
 }
 
 }  // namespace
@@ -238,55 +247,57 @@ int main(int argc, char* argv[]) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             switch (e.type) {
-            case SDL_EVENT_QUIT:
-            case SDL_EVENT_TERMINATING:
-                running = false;
-                break;
-            case SDL_EVENT_WILL_ENTER_BACKGROUND:
-                paused = true;
-                vk.DestroySurface();
-                LOGI("paused (surface released)");
-                break;
-            case SDL_EVENT_DID_ENTER_FOREGROUND:
-                paused = false;
-                if (!game_owns_window && !vk.HasSurface()) vk.CreateSurface(CurrentNativeWindow(window));
-                LOGI("resumed");
-                break;
-            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-                if (!game_owns_window && vk.HasSurface()) vk.RecreateSwapchain();
-                break;
-            case SDL_EVENT_GAMEPAD_ADDED: {
-                SDL_Gamepad* pad = SDL_OpenGamepad(e.gdevice.which);
-                LOGI("gamepad added: %s (type %d)", pad ? SDL_GetGamepadName(pad) : "?",
-                     pad ? SDL_GetGamepadType(pad) : -1);
-                break;
-            }
-            case SDL_EVENT_GAMEPAD_REMOVED:
-                LOGI("gamepad removed");
-                break;
-            case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
-                const auto b = static_cast<SDL_GamepadButton>(e.gbutton.button);
-                LOGI("button %s", SDL_GetGamepadStringForButton(b));
-                if (b == SDL_GAMEPAD_BUTTON_SOUTH) boost[2] = 1.0f;
-                if (b == SDL_GAMEPAD_BUTTON_EAST) boost[0] = 1.0f;
-                if (b == SDL_GAMEPAD_BUTTON_NORTH) boost[1] = 1.0f;
-                if (b == SDL_GAMEPAD_BUTTON_WEST) boost[0] = boost[2] = 1.0f;
-                break;
-            }
-            case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
-                const float v = e.gaxis.value / 32767.0f;
-                if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX) stick_x = v;
-                if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY) stick_y = v;
-                if ((e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER || e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) && v > 0.5f)
-                    LOGI("trigger %s", SDL_GetGamepadStringForAxis(static_cast<SDL_GamepadAxis>(e.gaxis.axis)));
-                break;
-            }
-            case SDL_EVENT_KEY_DOWN:
-                LOGI("key %s", SDL_GetKeyName(e.key.key));
-                if (e.key.key == SDLK_AC_BACK) running = false;
-                break;
-            default:
-                break;
+                case SDL_EVENT_QUIT:
+                case SDL_EVENT_TERMINATING:
+                    running = false;
+                    break;
+                case SDL_EVENT_WILL_ENTER_BACKGROUND:
+                    paused = true;
+                    vk.DestroySurface();
+                    LOGI("paused (surface released)");
+                    break;
+                case SDL_EVENT_DID_ENTER_FOREGROUND:
+                    paused = false;
+                    if (!game_owns_window && !vk.HasSurface()) vk.CreateSurface(CurrentNativeWindow(window));
+                    LOGI("resumed");
+                    break;
+                case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+                    if (!game_owns_window && vk.HasSurface()) vk.RecreateSwapchain();
+                    break;
+                case SDL_EVENT_GAMEPAD_ADDED: {
+                    SDL_Gamepad* pad = SDL_OpenGamepad(e.gdevice.which);
+                    LOGI("gamepad added: %s (type %d)", pad ? SDL_GetGamepadName(pad) : "?",
+                         pad ? SDL_GetGamepadType(pad) : -1);
+                    break;
+                }
+                case SDL_EVENT_GAMEPAD_REMOVED:
+                    LOGI("gamepad removed");
+                    break;
+                case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
+                    const auto b = static_cast<SDL_GamepadButton>(e.gbutton.button);
+                    LOGI("button %s", SDL_GetGamepadStringForButton(b));
+                    if (b == SDL_GAMEPAD_BUTTON_SOUTH) boost[2] = 1.0f;
+                    if (b == SDL_GAMEPAD_BUTTON_EAST) boost[0] = 1.0f;
+                    if (b == SDL_GAMEPAD_BUTTON_NORTH) boost[1] = 1.0f;
+                    if (b == SDL_GAMEPAD_BUTTON_WEST) boost[0] = boost[2] = 1.0f;
+                    break;
+                }
+                case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+                    const float v = e.gaxis.value / 32767.0f;
+                    if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX) stick_x = v;
+                    if (e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY) stick_y = v;
+                    if ((e.gaxis.axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ||
+                         e.gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) &&
+                        v > 0.5f)
+                        LOGI("trigger %s", SDL_GetGamepadStringForAxis(static_cast<SDL_GamepadAxis>(e.gaxis.axis)));
+                    break;
+                }
+                case SDL_EVENT_KEY_DOWN:
+                    LOGI("key %s", SDL_GetKeyName(e.key.key));
+                    if (e.key.key == SDLK_AC_BACK) running = false;
+                    break;
+                default:
+                    break;
             }
         }
         if (!running) break;

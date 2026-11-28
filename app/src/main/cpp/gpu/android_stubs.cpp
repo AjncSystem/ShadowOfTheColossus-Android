@@ -18,7 +18,7 @@ class SymbolsResolver;
 namespace Libraries::AvPlayer {
 // No FFmpeg yet: the AvPlayer symbols are not registered, so its imports stop the guest.
 void RegisterLib(Core::Loader::SymbolsResolver*) {}
-} // namespace Libraries::AvPlayer
+}  // namespace Libraries::AvPlayer
 
 namespace Vulkan::Dlssg {
 PFN_vkGetInstanceProcAddr LoadInterposer() {
@@ -32,8 +32,8 @@ bool CameraLogOnly() {
     return false;
 }
 void NoteCamera(const AmdGpu::Regs&, u32) {}
-void NoteDraw(const AmdGpu::Regs&, u32, VideoCore::ImageId, VideoCore::ImageId,
-              VideoCore::TextureCache&, Runtime&, Scheduler&) {}
+void NoteDraw(const AmdGpu::Regs&, u32, VideoCore::ImageId, VideoCore::ImageId, VideoCore::TextureCache&, Runtime&,
+              Scheduler&) {}
 bool SuperResolution() {
     return false;
 }
@@ -80,7 +80,7 @@ void FrameSubmitted(u32) {}
 void NoInputs(u32) {}
 void BeforePresent(u32, vk::Rect2D, vk::Extent2D) {}
 void Suspend() {}
-} // namespace Vulkan::Dlssg
+}  // namespace Vulkan::Dlssg
 
 namespace Vulkan::FsrFg {
 void Init(const Instance&) {}
@@ -96,4 +96,4 @@ vk::Image Generate(vk::CommandBuffer, u32, vk::Image, u32, u32, vk::Image) {
 void Submitted(Scheduler&, u64) {}
 void WaitForGameFrame() {}
 void NotePresent() {}
-} // namespace Vulkan::FsrFg
+}  // namespace Vulkan::FsrFg

@@ -42,4 +42,4 @@ void WaitAsync();
 /// Callbacks run in the order they were registered.
 void AfterCopies(std::function<void()> callback);
 
-} // namespace BbCopy
+}  // namespace BbCopy

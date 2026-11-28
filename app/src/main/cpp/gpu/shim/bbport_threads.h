@@ -8,8 +8,8 @@
 #include <algorithm>
 #include <thread>
 #ifdef _WIN32
-#include <bit>
 #include <windows.h>
+#include <bit>
 #else
 #include <sched.h>
 #include <sys/resource.h>
@@ -52,4 +52,4 @@ inline void MakeBackground() {
 }
 #endif
 
-} // namespace BbThreads
+}  // namespace BbThreads

@@ -1,40 +1,40 @@
 #include "bbport_write_log.h"
 // bbport: glue between the C loader and the vendored shadPS4 video core.
-#include "bbport_overlay.h"
-#include "bbport_settings.h"
 #include "bbport_copy.h"
 #include "bbport_mem_report.h"
+#include "bbport_overlay.h"
+#include "bbport_settings.h"
 #ifndef _WIN32
 #include <sys/resource.h>
 #endif
-#include "bbport_toggles.h"
-#include "video_core/sotc_fps_cap.h"
-#include "video_core/sotc_stats.h"
+#include <boost/asio/io_context.hpp>
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
-#include <boost/asio/io_context.hpp>
+#include "bbport_toggles.h"
 #include "common/polyfill_thread.h"
 #include "video_core/renderdoc.h"
+#include "video_core/sotc_fps_cap.h"
+#include "video_core/sotc_stats.h"
 #ifdef _WIN32
 #include <windows.h>
 #include "../third_party/renderdoc/renderdoc_app.h"
 #endif
+#include <SDL3/SDL.h>
+#include <chrono>
 #include <cstring>
 #include <mutex>
 #include <string>
-#include <chrono>
 #include <thread>
 #include <vector>
-#include <SDL3/SDL.h>
 #include "../bbgpu.h"
 #include "common/elf_info.h"
 #include "common/logging/log.h"
 #include "common/rdtsc.h"
+#include "core/emulator_settings.h"
 #include "core/libraries/kernel/orbis_error.h"
 #include "core/libraries/libs.h"
 #include "core/memory.h"
-#include "core/emulator_settings.h"
 #include "core/signals.h"
 #include "sdl_window.h"
 #include "video_core/cache_storage.h"
@@ -62,10 +62,18 @@ void runtime_memory_set_gpu_hooks(RuntimeGpuRange map, RuntimeGpuRange unmap, Ru
 
 Frontend::WindowSDL* g_window = nullptr;
 
-namespace Libraries::GnmDriver { void RegisterLib(Core::Loader::SymbolsResolver* sym); }
-namespace Libraries::AvPlayer { void RegisterLib(Core::Loader::SymbolsResolver* sym); }
-namespace Libraries::VideoOut { void RegisterLib(Core::Loader::SymbolsResolver* sym); }
-namespace Libraries::Kernel { void RegisterEventQueue(Core::Loader::SymbolsResolver* sym); }
+namespace Libraries::GnmDriver {
+void RegisterLib(Core::Loader::SymbolsResolver* sym);
+}
+namespace Libraries::AvPlayer {
+void RegisterLib(Core::Loader::SymbolsResolver* sym);
+}
+namespace Libraries::VideoOut {
+void RegisterLib(Core::Loader::SymbolsResolver* sym);
+}
+namespace Libraries::Kernel {
+void RegisterEventQueue(Core::Loader::SymbolsResolver* sym);
+}
 
 namespace {
 struct Symbol {
@@ -74,14 +82,13 @@ struct Symbol {
 };
 std::vector<Symbol> g_symbols;
 u32 g_sdk_version;
-} // namespace
+}  // namespace
 
 namespace Core::Loader {
-void SymbolsResolver::AddSymbol(const char* nid, const char* library, const char* module, SymbolType,
-                                u64 address) {
+void SymbolsResolver::AddSymbol(const char* nid, const char* library, const char* module, SymbolType, u64 address) {
     g_symbols.push_back({nid, library, module, address});
 }
-} // namespace Core::Loader
+}  // namespace Core::Loader
 
 // ElfInfo's fields are private to Core::Emulator; the port fills them here.
 namespace Core {
@@ -209,17 +216,15 @@ static void CopySparseSerial(VAddr source, u8* dest, u64 size) {
         }();
         if (backing && prefetch && n >= 256 * 1024) {
             // The copy reads the guest address with kCopyGuestView (fork): those PTEs matter.
-            void* const read_from = kCopyGuestView ? reinterpret_cast<void*>(source)
-                                                   : const_cast<u8*>(backing);
+            void* const read_from = kCopyGuestView ? reinterpret_cast<void*>(source) : const_cast<u8*>(backing);
             WIN32_MEMORY_RANGE_ENTRY range{read_from, static_cast<SIZE_T>(n)};
             PrefetchVirtualMemory(GetCurrentProcess(), 1, &range, 0);
         }
 #endif
         if (backing && BbMemReport::WsDiagEnabled()) {
-            const uint64_t before = static_cast<uint64_t>(
-                std::chrono::duration_cast<std::chrono::nanoseconds>(
-                    std::chrono::steady_clock::now().time_since_epoch())
-                    .count());
+            const uint64_t before = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                                              std::chrono::steady_clock::now().time_since_epoch())
+                                                              .count());
             BbMemReport::WsDiagCopy(backing, reinterpret_cast<const void*>(source), dest, n);
             std::memcpy(dest, backing, n);
             BbMemReport::WsDiagCopyDone(before, n);
@@ -228,10 +233,15 @@ static void CopySparseSerial(VAddr source, u8* dest, u64 size) {
                 SotcStats::copy_guest_fallbacks.fetch_add(1, std::memory_order_relaxed);
                 std::memcpy(dest, backing, n);
             }
-        } else if (backing) std::memcpy(dest, backing, n);
-        else if (mapped) std::memcpy(dest, reinterpret_cast<const void*>(source), n);
-        else std::memset(dest, 0, n);
-        source += n; dest += n; size -= n;
+        } else if (backing)
+            std::memcpy(dest, backing, n);
+        else if (mapped)
+            std::memcpy(dest, reinterpret_cast<const void*>(source), n);
+        else
+            std::memset(dest, 0, n);
+        source += n;
+        dest += n;
+        size -= n;
     }
 }
 void MemoryManager::CopySparseMemory(VAddr source, u8* dest, u64 size) {
@@ -289,8 +299,7 @@ const u8* MemoryManager::GetBackingPointer(VAddr address) const {
     return runtime_memory_backing_pointer(address);
 }
 bool MemoryManager::TryWriteBacking(void* address, const void* data, u64 size, u32 source) {
-    BbWriteLog::Note(reinterpret_cast<uintptr_t>(address), data, size,
-                     static_cast<BbWriteLog::Source>(10 + source));
+    BbWriteLog::Note(reinterpret_cast<uintptr_t>(address), data, size, static_cast<BbWriteLog::Source>(10 + source));
     return runtime_memory_write_backing(reinterpret_cast<uintptr_t>(address), data, size) != 0;
 }
 void AddressSpace::Protect(VAddr virtual_addr, u64 size, MemoryPermission perms) {
@@ -314,18 +323,28 @@ boost::icl::interval_set<VAddr> AddressSpace::GetUsableRegions() {
     set += boost::icl::interval<VAddr>::right_open(0x10'0000'0000ULL, 0xfc'0000'0000ULL);
     return set;
 }
-} // namespace Core
+}  // namespace Core
 
-extern "C" int runtime_savedata_mounted(void); // src/runtime_savedata.c
+extern "C" int runtime_savedata_mounted(void);  // src/runtime_savedata.c
 
 // Kernel services the vendored libraries call directly.
 namespace Libraries::Kernel {
-u64 PS4_SYSV_ABI sceKernelGetTscFrequency() { return runtime_tsc_frequency(); }
+u64 PS4_SYSV_ABI sceKernelGetTscFrequency() {
+    return runtime_tsc_frequency();
+}
 // bbport: the runtime's TSC, which is QPC when the cores disagree on the TSC.
-u64 PS4_SYSV_ABI sceKernelReadTsc() { return runtime_read_tsc(); }
-u64 PS4_SYSV_ABI sceKernelGetProcessTime() { return runtime_process_time_us(); }
-u64 PS4_SYSV_ABI sceKernelGetProcessTimeCounter() { return runtime_process_time_counter(); }
-u64 PS4_SYSV_ABI sceKernelGetProcessTimeCounterFrequency() { return 1'000'000'000; }
+u64 PS4_SYSV_ABI sceKernelReadTsc() {
+    return runtime_read_tsc();
+}
+u64 PS4_SYSV_ABI sceKernelGetProcessTime() {
+    return runtime_process_time_us();
+}
+u64 PS4_SYSV_ABI sceKernelGetProcessTimeCounter() {
+    return runtime_process_time_counter();
+}
+u64 PS4_SYSV_ABI sceKernelGetProcessTimeCounterFrequency() {
+    return 1'000'000'000;
+}
 extern "C" int runtime_sotc_neo(void);
 extern "C" int bbgpu_warmup_finished(void) {
     return SotcStats::warmup_finished.load(std::memory_order_relaxed) ? 1 : 0;
@@ -338,7 +357,9 @@ extern "C" void bbgpu_request_texture_flush(void) {
 extern "C" uint64_t bbgpu_flip_count(void) {
     return SotcStats::flip_count.load(std::memory_order_relaxed);
 }
-s32 PS4_SYSV_ABI sceKernelIsNeoMode() { return runtime_sotc_neo(); } // sotc: SOTC_NEO=1, a PS4 Pro
+s32 PS4_SYSV_ABI sceKernelIsNeoMode() {
+    return runtime_sotc_neo();
+}  // sotc: SOTC_NEO=1, a PS4 Pro
 s32 PS4_SYSV_ABI sceKernelGetCompiledSdkVersion(s32* ver) {
     if (!ver) return ORBIS_KERNEL_ERROR_EINVAL;
     *ver = s32(g_sdk_version);
@@ -348,7 +369,7 @@ s32 PS4_SYSV_ABI sceKernelUsleep(u32 microseconds) {
     std::this_thread::sleep_for(std::chrono::microseconds(microseconds));
     return ORBIS_OK;
 }
-} // namespace Libraries::Kernel
+}  // namespace Libraries::Kernel
 
 namespace {
 // SDL video must be driven from one thread: the window lives on its own host thread.
@@ -356,7 +377,7 @@ std::thread g_window_thread;
 std::mutex g_window_mutex;
 std::condition_variable g_window_cv;
 bool g_window_ready;
-} // namespace
+}  // namespace
 
 u32 BbDisplayRefreshHz() {
     static const u32 hz = [] {
@@ -381,8 +402,12 @@ u32 BbDisplayRefreshHz() {
 // and reset, so the file sums the intervals like the GCC path below.
 extern "C" int __llvm_profile_write_file(void);
 extern "C" void __llvm_profile_reset_counters(void);
-static void __gcov_dump(void) { __llvm_profile_write_file(); }
-static void __gcov_reset(void) { __llvm_profile_reset_counters(); }
+static void __gcov_dump(void) {
+    __llvm_profile_write_file();
+}
+static void __gcov_reset(void) {
+    __llvm_profile_reset_counters();
+}
 #elif defined(BB_PGO_GENERATE)
 extern "C" void __gcov_dump(void);
 extern "C" void __gcov_reset(void);
@@ -427,32 +452,32 @@ extern "C" int bbgpu_init(const BbGpuConfig* config) {
     }
     if (false)
 #endif
-    g_window_thread = std::thread([title, width, height] {
-        Common::SetCurrentThreadName("sotc:window");
-        auto* window = new Frontend::WindowSDL(width, height, title.c_str());
-        {
-            std::scoped_lock lock{g_window_mutex};
-            g_window = window;
-            g_window_ready = true;
-        }
-        g_window_cv.notify_all();
-        while (window->PollEvents()) {
-            SDL_Delay(2);
-        }
-        LOG_INFO(Frontend, "Window closed by user");
-        // sotc: a save being written (a save directory mounted for writing) gets up to 5 s to
-        // finish: quitting mid-write left a truncated save behind.
-        if (runtime_savedata_mounted() > 0) {
-            std::fprintf(stderr, "Runtime: waiting for the save to finish before quitting\n");
-            for (int i = 0; i < 100 && runtime_savedata_mounted() > 0; ++i) {
-                SDL_Delay(50);
+        g_window_thread = std::thread([title, width, height] {
+            Common::SetCurrentThreadName("sotc:window");
+            auto* window = new Frontend::WindowSDL(width, height, title.c_str());
+            {
+                std::scoped_lock lock{g_window_mutex};
+                g_window = window;
+                g_window_ready = true;
             }
-        }
-        // sotc: write the pipelines still queued for the cache before leaving.
-        Storage::DataBase::Instance().Close();
-        std::fflush(stdout);
-        std::_Exit(0);
-    });
+            g_window_cv.notify_all();
+            while (window->PollEvents()) {
+                SDL_Delay(2);
+            }
+            LOG_INFO(Frontend, "Window closed by user");
+            // sotc: a save being written (a save directory mounted for writing) gets up to 5 s to
+            // finish: quitting mid-write left a truncated save behind.
+            if (runtime_savedata_mounted() > 0) {
+                std::fprintf(stderr, "Runtime: waiting for the save to finish before quitting\n");
+                for (int i = 0; i < 100 && runtime_savedata_mounted() > 0; ++i) {
+                    SDL_Delay(50);
+                }
+            }
+            // sotc: write the pipelines still queued for the cache before leaving.
+            Storage::DataBase::Instance().Close();
+            std::fflush(stdout);
+            std::_Exit(0);
+        });
     if (g_window_thread.joinable()) g_window_thread.detach();
     {
         std::unique_lock lock{g_window_mutex};
@@ -465,7 +490,9 @@ extern "C" int bbgpu_init(const BbGpuConfig* config) {
     return 0;
 }
 
-namespace Libraries::Kernel { void StartKernelService(); }
+namespace Libraries::Kernel {
+void StartKernelService();
+}
 extern "C" void bbgpu_register_kernel(void) {
     Libraries::Kernel::StartKernelService();
     Core::Loader::SymbolsResolver resolver;
@@ -546,7 +573,7 @@ void StartKernelService() {
 int* PS4_SYSV_ABI __Error() {
     return runtime_errno();
 }
-} // namespace Libraries::Kernel
+}  // namespace Libraries::Kernel
 
 // sotc port: RenderDoc captures of one GPU submission when the game runs under RenderDoc
 // (renderdoccmd capture ...): SOTC_RDOC_TRIGGER=<file> appears -> the next submission the
@@ -554,7 +581,7 @@ int* PS4_SYSV_ABI __Error() {
 namespace VideoCore {
 #ifdef _WIN32
 static RENDERDOC_API_1_6_0* rdoc_api;
-static int rdoc_state; // 0 idle, 1 triggered, 2 capturing
+static int rdoc_state;  // 0 idle, 1 triggered, 2 capturing
 void LoadRenderDoc() {
     static bool tried;
     if (std::exchange(tried, true)) return;
@@ -599,14 +626,18 @@ void TriggerCapture() {
     }
 }
 void SetOutputDir(const std::filesystem::path&, const std::string&) {}
-bool IsRenderDocLoaded() { return rdoc_api != nullptr; }
+bool IsRenderDocLoaded() {
+    return rdoc_api != nullptr;
+}
 #else
 void LoadRenderDoc() {}
 void StartCapture() {}
 void EndCapture() {}
 void TriggerCapture() {}
 void SetOutputDir(const std::filesystem::path&, const std::string&) {}
-bool IsRenderDocLoaded() { return false; }
+bool IsRenderDocLoaded() {
+    return false;
+}
 #endif
 void RequestScreenshot(ScreenshotRequest) {}
 // sotc port: BB_FRAME_DUMP_TRIGGER=<file>: when the file appears it is removed and the next
@@ -634,21 +665,25 @@ u32 ConsumeGameOnlyScreenshotRequests() {
     }
     return 0;
 }
-bool ConsumeImageDumpRequest() { return false; } // sotc: SOTC_DUMP needs RenderDoc hooks
+bool ConsumeImageDumpRequest() {
+    return false;
+}  // sotc: SOTC_DUMP needs RenderDoc hooks
 u32 ConsumeWithOverlaysScreenshotRequests() {
     static const char* trigger = std::getenv("BB_FRAME_DUMP_TRIGGER");
     return ShotWithOverlay() && trigger && std::remove(trigger) == 0 ? 1 : 0;
 }
-ScreenshotRequests ConsumeScreenshotRequests() { return {}; }
-} // namespace VideoCore
+ScreenshotRequests ConsumeScreenshotRequests() {
+    return {};
+}
+}  // namespace VideoCore
 
 extern "C" int bbgpu_overlay_captures_input(void) {
     return BbOverlay::CapturesInput() ? 1 : 0;
 }
 
 // sotc: the game's save/load slot list (sceSaveDataDialog LIST, runtime_services.c).
-extern "C" int bbgpu_save_list_open(const char* title, const char* const* items, int count,
-                                     int focus, int first_deletable) {
+extern "C" int bbgpu_save_list_open(const char* title, const char* const* items, int count, int focus,
+                                    int first_deletable) {
     std::vector<std::string> list;
     for (int i = 0; i < count; ++i) {
         list.emplace_back(items[i] ? items[i] : "");

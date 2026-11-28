@@ -2,6 +2,10 @@
 // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <Zydis/Zydis.h>
+#include <fmt/format.h>
+#include <xbyak/xbyak.h>
+#include <xbyak/xbyak_util.h>
 #include <array>
 #include <atomic>
 #include <bitset>
@@ -15,10 +19,6 @@
 #include <set>
 #include <unordered_set>
 #include <vector>
-#include <Zydis/Zydis.h>
-#include <fmt/format.h>
-#include <xbyak/xbyak.h>
-#include <xbyak/xbyak_util.h>
 #include "common/alignment.h"
 #include "common/arch.h"
 #include "common/assert.h"
@@ -26,8 +26,8 @@
 #include "common/signal_context.h"
 #include "common/types.h"
 #include "core/signals.h"
-#include "sotc_tls.h" // sotc: the port rewrites guest TCB loads itself
 #include "cpu_patches.h"
+#include "sotc_tls.h"  // sotc: the port rewrites guest TCB loads itself
 
 #ifdef _WIN32
 #include <windows.h>
@@ -44,7 +44,7 @@ using namespace Xbyak::util;
 namespace Core {
 
 static Xbyak::Reg ZydisToXbyakRegister(const ZydisRegister reg) {
-    if (reg >= ZYDIS_REGISTER_AX && reg <= ZYDIS_REGISTER_R15W) { // sotc: MOVBE, TZCNT, LZCNT
+    if (reg >= ZYDIS_REGISTER_AX && reg <= ZYDIS_REGISTER_R15W) {  // sotc: MOVBE, TZCNT, LZCNT
         return Xbyak::Reg16(reg - ZYDIS_REGISTER_AX + Xbyak::Operand::AX);
     }
     if (reg >= ZYDIS_REGISTER_EAX && reg <= ZYDIS_REGISTER_R15D) {
@@ -63,8 +63,8 @@ static Xbyak::Reg ZydisToXbyakRegister(const ZydisRegister reg) {
 }
 
 static Xbyak::Reg ZydisToXbyakRegisterOperand(const ZydisDecodedOperand& operand) {
-    ASSERT_MSG(operand.type == ZYDIS_OPERAND_TYPE_REGISTER,
-               "Expected register operand, got type: {}", static_cast<u32>(operand.type));
+    ASSERT_MSG(operand.type == ZYDIS_OPERAND_TYPE_REGISTER, "Expected register operand, got type: {}",
+               static_cast<u32>(operand.type));
 
     return ZydisToXbyakRegister(operand.reg.value);
 }
@@ -135,8 +135,7 @@ static void RetrieveTcbPointer(Xbyak::Reg dst, Xbyak::CodeGenerator& c, ZyanI64 
 }
 #endif
 
-static void GenerateTcbAccess(void* /* address */, const ZydisDecodedOperand* operands,
-                              Xbyak::CodeGenerator& c) {
+static void GenerateTcbAccess(void* /* address */, const ZydisDecodedOperand* operands, Xbyak::CodeGenerator& c) {
     const auto dst = ZydisToXbyakRegisterOperand(operands[0]);
 
 #if defined(_WIN32)
@@ -150,8 +149,7 @@ static void GenerateTcbAccess(void* /* address */, const ZydisDecodedOperand* op
 #endif
 }
 
-static void GenerateTcbCompare(void* /* address */, const ZydisDecodedOperand* operands,
-                               Xbyak::CodeGenerator& c) {
+static void GenerateTcbCompare(void* /* address */, const ZydisDecodedOperand* operands, Xbyak::CodeGenerator& c) {
     const auto dst = ZydisToXbyakRegisterOperand(operands[0]);
 
 #if defined(_WIN32)
@@ -182,8 +180,7 @@ static void GenerateTcbCompare(void* /* address */, const ZydisDecodedOperand* o
 #endif
 }
 
-static void GenerateTcbExclusiveOr(void* /* address */, const ZydisDecodedOperand* operands,
-                                   Xbyak::CodeGenerator& c) {
+static void GenerateTcbExclusiveOr(void* /* address */, const ZydisDecodedOperand* operands, Xbyak::CodeGenerator& c) {
     const auto dst = ZydisToXbyakRegisterOperand(operands[0]);
 
 #if defined(_WIN32)
@@ -219,10 +216,9 @@ static bool FilterNoSSE4a(const ZydisDecodedOperand*) {
     return !cpu.has(Cpu::tSSE4a);
 }
 
-static void GenerateEXTRQ(void* /* address */, const ZydisDecodedOperand* operands,
-                          Xbyak::CodeGenerator& c) {
-    bool immediateForm = operands[1].type == ZYDIS_OPERAND_TYPE_IMMEDIATE &&
-                         operands[2].type == ZYDIS_OPERAND_TYPE_IMMEDIATE;
+static void GenerateEXTRQ(void* /* address */, const ZydisDecodedOperand* operands, Xbyak::CodeGenerator& c) {
+    bool immediateForm =
+        operands[1].type == ZYDIS_OPERAND_TYPE_IMMEDIATE && operands[2].type == ZYDIS_OPERAND_TYPE_IMMEDIATE;
 
     ASSERT_MSG(operands[0].type == ZYDIS_OPERAND_TYPE_REGISTER, "operand 0 must be a register");
 
@@ -249,7 +245,7 @@ static void GenerateEXTRQ(void* /* address */, const ZydisDecodedOperand* operan
 
         u64 mask;
         if (length == 0) {
-            length = 64; // for the check below
+            length = 64;  // for the check below
             mask = 0xFFFF'FFFF'FFFF'FFFF;
         } else {
             mask = (1ULL << length) - 1;
@@ -280,12 +276,9 @@ static void GenerateEXTRQ(void* /* address */, const ZydisDecodedOperand* operan
         c.popfq();
         c.lea(rsp, ptr[rsp + 128]);
     } else {
-        ASSERT_MSG(operands[0].type == ZYDIS_OPERAND_TYPE_REGISTER &&
-                       operands[1].type == ZYDIS_OPERAND_TYPE_REGISTER &&
-                       operands[0].reg.value >= ZYDIS_REGISTER_XMM0 &&
-                       operands[0].reg.value <= ZYDIS_REGISTER_XMM15 &&
-                       operands[1].reg.value >= ZYDIS_REGISTER_XMM0 &&
-                       operands[1].reg.value <= ZYDIS_REGISTER_XMM15,
+        ASSERT_MSG(operands[0].type == ZYDIS_OPERAND_TYPE_REGISTER && operands[1].type == ZYDIS_OPERAND_TYPE_REGISTER &&
+                       operands[0].reg.value >= ZYDIS_REGISTER_XMM0 && operands[0].reg.value <= ZYDIS_REGISTER_XMM15 &&
+                       operands[1].reg.value >= ZYDIS_REGISTER_XMM0 && operands[1].reg.value <= ZYDIS_REGISTER_XMM15,
                    "Unexpected operand types for EXTRQ instruction");
 
         const auto src = ZydisToXbyakRegisterOperand(operands[1]);
@@ -326,7 +319,7 @@ static void GenerateEXTRQ(void* /* address */, const ZydisDecodedOperand* operan
         // Get the shift amount and store it in scratch2
         c.shr(scratch1, 8);
         c.and_(scratch1, 0x3F);
-        c.mov(scratch2, scratch1); // cl now contains the shift amount
+        c.mov(scratch2, scratch1);  // cl now contains the shift amount
 
         c.vmovq(scratch1, xmm_dst);
         c.shr(scratch1, cl);
@@ -341,13 +334,11 @@ static void GenerateEXTRQ(void* /* address */, const ZydisDecodedOperand* operan
     }
 }
 
-static void GenerateINSERTQ(void* /* address */, const ZydisDecodedOperand* operands,
-                            Xbyak::CodeGenerator& c) {
-    bool immediateForm = operands[2].type == ZYDIS_OPERAND_TYPE_IMMEDIATE &&
-                         operands[3].type == ZYDIS_OPERAND_TYPE_IMMEDIATE;
+static void GenerateINSERTQ(void* /* address */, const ZydisDecodedOperand* operands, Xbyak::CodeGenerator& c) {
+    bool immediateForm =
+        operands[2].type == ZYDIS_OPERAND_TYPE_IMMEDIATE && operands[3].type == ZYDIS_OPERAND_TYPE_IMMEDIATE;
 
-    ASSERT_MSG(operands[0].type == ZYDIS_OPERAND_TYPE_REGISTER &&
-                   operands[1].type == ZYDIS_OPERAND_TYPE_REGISTER,
+    ASSERT_MSG(operands[0].type == ZYDIS_OPERAND_TYPE_REGISTER && operands[1].type == ZYDIS_OPERAND_TYPE_REGISTER,
                "operands 0 and 1 must be registers.");
 
     const auto dst = ZydisToXbyakRegisterOperand(operands[0]);
@@ -375,7 +366,7 @@ static void GenerateINSERTQ(void* /* address */, const ZydisDecodedOperand* oper
 
         u64 mask_value;
         if (length == 0) {
-            length = 64; // for the check below
+            length = 64;  // for the check below
             mask_value = 0xFFFF'FFFF'FFFF'FFFF;
         } else {
             mask_value = (1ULL << length) - 1;
@@ -413,8 +404,7 @@ static void GenerateINSERTQ(void* /* address */, const ZydisDecodedOperand* oper
         c.popfq();
         c.lea(rsp, ptr[rsp + 128]);
     } else {
-        ASSERT_MSG(operands[2].type == ZYDIS_OPERAND_TYPE_UNUSED &&
-                       operands[3].type == ZYDIS_OPERAND_TYPE_UNUSED,
+        ASSERT_MSG(operands[2].type == ZYDIS_OPERAND_TYPE_UNUSED && operands[3].type == ZYDIS_OPERAND_TYPE_UNUSED,
                    "operands 2 and 3 must be unused for register form.");
 
         const Xbyak::Reg64 scratch1 = rax;
@@ -436,8 +426,8 @@ static void GenerateINSERTQ(void* /* address */, const ZydisDecodedOperand* oper
         c.mov(mask, index);
 
         // When length is 0, set it to 64
-        c.and_(mask, 0x3F); // mask now holds the length
-        c.jz(length_zero);  // Check if length is 0 and set mask to all 1s if it is
+        c.and_(mask, 0x3F);  // mask now holds the length
+        c.jz(length_zero);   // Check if length is 0 and set mask to all 1s if it is
 
         // Create a mask out of the length
         c.mov(cl, mask.cvt8());
@@ -564,7 +554,7 @@ static const std::unordered_map<ZydisMnemonic, std::vector<PatchInfo>> Patches =
     {ZYDIS_MNEMONIC_LZCNT, {{FilterNoLZCNT, GenerateLZCNT, true}}},
     {ZYDIS_MNEMONIC_MOVBE, {{FilterNoMOVBE, GenerateMOVBE, true}}},
 
-#if 0 // sotc: the loader already redirects `mov reg, fs:[0]` to the TEB TLS slot
+#if 0  // sotc: the loader already redirects `mov reg, fs:[0]` to the TEB TLS slot
     // FS segment patches
     // For most of these, Windows needs a trampoline while other platforms do not.
     {ZYDIS_MNEMONIC_XOR, {{FilterTcbAccess, GenerateTcbExclusiveOr, need_tcb_trampoline}}},
@@ -576,8 +566,7 @@ static const std::unordered_map<ZydisMnemonic, std::vector<PatchInfo>> Patches =
 bool EmitCpuEmulationForTest(void* code, Xbyak::CodeGenerator& c) {
     ZydisDecodedInstruction instruction;
     ZydisDecodedOperand operands[ZYDIS_MAX_OPERAND_COUNT];
-    if (!ZYAN_SUCCESS(
-            Common::Decoder::Instance()->decodeInstruction(instruction, operands, code))) {
+    if (!ZYAN_SUCCESS(Common::Decoder::Instance()->decodeInstruction(instruction, operands, code))) {
         return false;
     }
     const auto patches = Patches.find(instruction.mnemonic);
@@ -612,9 +601,10 @@ struct PatchModule {
     /// Prevents repeated generation attempts after the fixed trampoline area is exhausted.
     bool trampoline_exhausted{};
 
-    PatchModule(u8* module_ptr, const u64 module_size, u8* trampoline_ptr,
-                const u64 trampoline_size)
-        : start(module_ptr), end(module_ptr + module_size), patch_gen(module_size, module_ptr),
+    PatchModule(u8* module_ptr, const u64 module_size, u8* trampoline_ptr, const u64 trampoline_size)
+        : start(module_ptr),
+          end(module_ptr + module_size),
+          patch_gen(module_size, module_ptr),
           trampoline_gen(trampoline_size, trampoline_ptr) {}
 };
 static std::map<u64, PatchModule> modules;
@@ -624,8 +614,7 @@ static bool HandleTrampolineError(PatchModule* module, const Xbyak::Error& error
         return false;
     }
     if (!module->trampoline_exhausted) {
-        LOG_WARNING(Core, "Patch trampoline space exhausted for module at {}",
-                    fmt::ptr(module->start));
+        LOG_WARNING(Core, "Patch trampoline space exhausted for module at {}", fmt::ptr(module->start));
         module->trampoline_exhausted = true;
     }
     return true;
@@ -651,8 +640,7 @@ static PatchModule* GetContainingModule(const void* ptr) {
 static std::pair<bool, u64> TryPatch(u8* code, PatchModule* module, bool allow_bmi = true) {
     ZydisDecodedInstruction instruction;
     ZydisDecodedOperand operands[ZYDIS_MAX_OPERAND_COUNT];
-    const auto status = Common::Decoder::Instance()->decodeInstruction(instruction, operands, code,
-                                                                       module->end - code);
+    const auto status = Common::Decoder::Instance()->decodeInstruction(instruction, operands, code, module->end - code);
     if (!ZYAN_SUCCESS(status)) {
         return std::make_pair(false, 1);
     }
@@ -711,15 +699,14 @@ static std::pair<bool, u64> TryPatch(u8* code, PatchModule* module, bool allow_b
                 if (patch_size > 0) {
                     ASSERT_MSG(instruction.length >= patch_size,
                                "Instruction {} with length {} is too short to replace at: {}",
-                               ZydisMnemonicGetString(instruction.mnemonic), instruction.length,
-                               fmt::ptr(code));
+                               ZydisMnemonicGetString(instruction.mnemonic), instruction.length, fmt::ptr(code));
 
                     // Fill remaining space with nops.
                     patch_gen.nop(instruction.length - patch_size);
 
                     module->patched.insert(code);
-                    LOG_DEBUG(Core, "Patched instruction '{}' at: {}",
-                              ZydisMnemonicGetString(instruction.mnemonic), fmt::ptr(code));
+                    LOG_DEBUG(Core, "Patched instruction '{}' at: {}", ZydisMnemonicGetString(instruction.mnemonic),
+                              fmt::ptr(code));
                     return std::make_pair(true, instruction.length);
                 }
             }
@@ -732,9 +719,9 @@ static std::pair<bool, u64> TryPatch(u8* code, PatchModule* module, bool allow_b
 static bool Is4ByteExtrqOrInsertq(void* code_address) {
     u8* bytes = (u8*)code_address;
     if (bytes[0] == 0x66 && bytes[1] == 0x0F && bytes[2] == 0x79) {
-        return true; // extrq
+        return true;  // extrq
     } else if (bytes[0] == 0xF2 && bytes[1] == 0x0F && bytes[2] == 0x79) {
-        return true; // insertq
+        return true;  // insertq
     } else {
         return false;
     }
@@ -742,26 +729,26 @@ static bool Is4ByteExtrqOrInsertq(void* code_address) {
 
 static void* GetXmmPointer(void* ctx, u8 index) {
 #if defined(_WIN32)
-#define CASE(index)                                                                                \
-    case index:                                                                                    \
+#define CASE(index) \
+    case index:     \
         return (void*)(&((EXCEPTION_POINTERS*)ctx)->ContextRecord->Xmm##index.Low)
 #elif defined(__APPLE__)
-#define CASE(index)                                                                                \
-    case index:                                                                                    \
+#define CASE(index) \
+    case index:     \
         return (void*)(&((ucontext_t*)ctx)->uc_mcontext->__fs.__fpu_xmm##index);
 #elif defined(__FreeBSD__)
     // In mc_fpstate
     // See <machine/npx.h> for the internals of mc_fpstate[].
-#define CASE(index)                                                                                \
-    case index: {                                                                                  \
-        auto& mctx = ((ucontext_t*)ctx)->uc_mcontext;                                              \
-        ASSERT(mctx.mc_fpformat == _MC_FPFMT_XMM);                                                 \
-        auto* s_fpu = (struct savefpu*)(&mctx.mc_fpstate[0]);                                      \
-        return (void*)(&(s_fpu->sv_xmm[0]));                                                       \
+#define CASE(index)                                           \
+    case index: {                                             \
+        auto& mctx = ((ucontext_t*)ctx)->uc_mcontext;         \
+        ASSERT(mctx.mc_fpformat == _MC_FPFMT_XMM);            \
+        auto* s_fpu = (struct savefpu*)(&mctx.mc_fpstate[0]); \
+        return (void*)(&(s_fpu->sv_xmm[0]));                  \
     }
 #else
-#define CASE(index)                                                                                \
-    case index:                                                                                    \
+#define CASE(index) \
+    case index:     \
         return (void*)(&((ucontext_t*)ctx)->uc_mcontext.fpregs->_xmm[index].element[0])
 #endif
     switch (index) {
@@ -781,10 +768,10 @@ static void* GetXmmPointer(void* ctx, u8 index) {
         CASE(13);
         CASE(14);
         CASE(15);
-    default: {
-        UNREACHABLE_MSG("Invalid XMM register index: {}", index);
-        return nullptr;
-    }
+        default: {
+            UNREACHABLE_MSG("Invalid XMM register index: {}", index);
+            return nullptr;
+        }
     }
 #undef CASE
 }
@@ -804,13 +791,10 @@ static void IncrementRip(void* ctx, u64 length) {
 #if defined(_WIN32)
 /// sotc: a MOVBE the patchers could not rewrite (a short form whose following instructions
 /// cannot move), on a CPU without MOVBE: done here from the exception.
-static bool TryEmulateMovbe(void* ctx, void* code_address,
-                            const ZydisDecodedInstruction& instruction,
+static bool TryEmulateMovbe(void* ctx, void* code_address, const ZydisDecodedInstruction& instruction,
                             const ZydisDecodedOperand* operands) {
     auto* context = static_cast<EXCEPTION_POINTERS*>(ctx)->ContextRecord;
-    const auto gpr = [context](ZydisRegister reg) -> DWORD64& {
-        return (&context->Rax)[GprIndex(reg)];
-    };
+    const auto gpr = [context](ZydisRegister reg) -> DWORD64& { return (&context->Rax)[GprIndex(reg)]; };
     const bool load = operands[0].type == ZYDIS_OPERAND_TYPE_REGISTER;
     const auto& mem = operands[load ? 1 : 0].mem;
     const auto& reg = operands[load ? 0 : 1];
@@ -827,39 +811,39 @@ static bool TryEmulateMovbe(void* ctx, void* code_address,
     auto* memory = reinterpret_cast<void*>(address);
     DWORD64& value = gpr(reg.reg.value);
     switch (reg.size) {
-    case 16: {
-        u16 data;
-        if (load) {
-            std::memcpy(&data, memory, sizeof(data));
-            value = (value & ~u64{0xFFFF}) | __builtin_bswap16(data);
-        } else {
-            data = __builtin_bswap16(static_cast<u16>(value));
-            std::memcpy(memory, &data, sizeof(data));
+        case 16: {
+            u16 data;
+            if (load) {
+                std::memcpy(&data, memory, sizeof(data));
+                value = (value & ~u64{0xFFFF}) | __builtin_bswap16(data);
+            } else {
+                data = __builtin_bswap16(static_cast<u16>(value));
+                std::memcpy(memory, &data, sizeof(data));
+            }
+            break;
         }
-        break;
-    }
-    case 32: {
-        u32 data;
-        if (load) {
-            std::memcpy(&data, memory, sizeof(data));
-            value = __builtin_bswap32(data);
-        } else {
-            data = __builtin_bswap32(static_cast<u32>(value));
-            std::memcpy(memory, &data, sizeof(data));
+        case 32: {
+            u32 data;
+            if (load) {
+                std::memcpy(&data, memory, sizeof(data));
+                value = __builtin_bswap32(data);
+            } else {
+                data = __builtin_bswap32(static_cast<u32>(value));
+                std::memcpy(memory, &data, sizeof(data));
+            }
+            break;
         }
-        break;
-    }
-    default: {
-        u64 data;
-        if (load) {
-            std::memcpy(&data, memory, sizeof(data));
-            value = __builtin_bswap64(data);
-        } else {
-            data = __builtin_bswap64(value);
-            std::memcpy(memory, &data, sizeof(data));
+        default: {
+            u64 data;
+            if (load) {
+                std::memcpy(&data, memory, sizeof(data));
+                value = __builtin_bswap64(data);
+            } else {
+                data = __builtin_bswap64(value);
+                std::memcpy(memory, &data, sizeof(data));
+            }
+            break;
         }
-        break;
-    }
     }
     IncrementRip(ctx, instruction.length);
     return true;
@@ -877,9 +861,7 @@ static bool EmulateBmiTrapSite(void* ctx, void* code_address) {
         return TryEmulateMovbe(ctx, code_address, site.instruction, operands);
     }
     auto* context = static_cast<EXCEPTION_POINTERS*>(ctx)->ContextRecord;
-    const auto gpr = [context](ZydisRegister reg) -> DWORD64& {
-        return (&context->Rax)[GprIndex(reg)];
-    };
+    const auto gpr = [context](ZydisRegister reg) -> DWORD64& { return (&context->Rax)[GprIndex(reg)]; };
     const u32 bits = operands[0].size;
     const u64 mask = bits == 64 ? ~u64{0} : (u64{1} << bits) - 1;
     u64 source = 0;
@@ -887,9 +869,8 @@ static bool EmulateBmiTrapSite(void* ctx, void* code_address) {
         source = gpr(operands[1].reg.value);
     } else {
         const auto& mem = operands[1].mem;
-        u64 address = mem.base == ZYDIS_REGISTER_RIP
-                          ? reinterpret_cast<u64>(code_address) + site.instruction.length
-                          : (mem.base != ZYDIS_REGISTER_NONE ? gpr(mem.base) : 0);
+        u64 address = mem.base == ZYDIS_REGISTER_RIP ? reinterpret_cast<u64>(code_address) + site.instruction.length
+                                                     : (mem.base != ZYDIS_REGISTER_NONE ? gpr(mem.base) : 0);
         if (mem.index != ZYDIS_REGISTER_NONE) {
             address += gpr(mem.index) * (mem.scale != 0 ? mem.scale : 1);
         }
@@ -905,8 +886,7 @@ static bool EmulateBmiTrapSite(void* ctx, void* code_address) {
     }
     DWORD64& dst = gpr(operands[0].reg.value);
     dst = bits == 16 ? (dst & ~u64{0xFFFF}) | result : result;
-    context->EFlags = (context->EFlags & ~DWORD{0x41}) | (source == 0 ? 0x1 : 0) |
-                      (result == 0 ? 0x40 : 0); // CF, ZF
+    context->EFlags = (context->EFlags & ~DWORD{0x41}) | (source == 0 ? 0x1 : 0) | (result == 0 ? 0x40 : 0);  // CF, ZF
     IncrementRip(ctx, site.instruction.length);
     return true;
 }
@@ -928,12 +908,9 @@ static bool TryExecuteIllegalInstruction(void* ctx, void* code_address) {
     } else {
         ZydisDecodedInstruction instruction;
         ZydisDecodedOperand operands[ZYDIS_MAX_OPERAND_COUNT];
-        const auto status =
-            Common::Decoder::Instance()->decodeInstruction(instruction, operands, code_address);
-        LOG_ERROR(Core, "Unhandled illegal instruction at code address {}: {}",
-                  fmt::ptr(code_address),
-                  ZYAN_SUCCESS(status) ? ZydisMnemonicGetString(instruction.mnemonic)
-                                       : "Failed to decode");
+        const auto status = Common::Decoder::Instance()->decodeInstruction(instruction, operands, code_address);
+        LOG_ERROR(Core, "Unhandled illegal instruction at code address {}: {}", fmt::ptr(code_address),
+                  ZYAN_SUCCESS(status) ? ZydisMnemonicGetString(instruction.mnemonic) : "Failed to decode");
         return false;
     }
 
@@ -946,95 +923,95 @@ static bool TryExecuteIllegalInstruction(void* ctx, void* code_address) {
     u8 reg = (modrm >> 3) & 0b111;
     u8 mod = (modrm >> 6) & 0b11;
 
-    ASSERT(mod == 0b11); // Any instruction we interpret here uses reg/reg addressing only
+    ASSERT(mod == 0b11);  // Any instruction we interpret here uses reg/reg addressing only
 
     int dstIndex = reg;
     int srcIndex = rm;
 
     switch (mnemonic) {
-    case ZYDIS_MNEMONIC_EXTRQ: {
-        const auto dst = GetXmmPointer(ctx, dstIndex);
-        const auto src = GetXmmPointer(ctx, srcIndex);
+        case ZYDIS_MNEMONIC_EXTRQ: {
+            const auto dst = GetXmmPointer(ctx, dstIndex);
+            const auto src = GetXmmPointer(ctx, srcIndex);
 
-        u64 lowQWordSrc;
-        memcpy(&lowQWordSrc, src, sizeof(lowQWordSrc));
+            u64 lowQWordSrc;
+            memcpy(&lowQWordSrc, src, sizeof(lowQWordSrc));
 
-        u64 lowQWordDst;
-        memcpy(&lowQWordDst, dst, sizeof(lowQWordDst));
+            u64 lowQWordDst;
+            memcpy(&lowQWordDst, dst, sizeof(lowQWordDst));
 
-        u64 length = lowQWordSrc & 0x3F;
-        u64 mask;
-        if (length == 0) {
-            length = 64; // for the check below
-            mask = 0xFFFF'FFFF'FFFF'FFFF;
-        } else {
-            mask = (1ULL << length) - 1;
+            u64 length = lowQWordSrc & 0x3F;
+            u64 mask;
+            if (length == 0) {
+                length = 64;  // for the check below
+                mask = 0xFFFF'FFFF'FFFF'FFFF;
+            } else {
+                mask = (1ULL << length) - 1;
+            }
+
+            u64 index = (lowQWordSrc >> 8) & 0x3F;
+            if (length + index > 64) {
+                // Undefined behavior if length + index is bigger than 64 according to the spec,
+                // we'll warn and continue execution.
+                LOG_TRACE(Core,
+                          "extrq at {} with length {} and index {} is bigger than 64, "
+                          "undefined behavior",
+                          fmt::ptr(code_address), length, index);
+            }
+
+            lowQWordDst >>= index;
+            lowQWordDst &= mask;
+
+            memset((u8*)dst + sizeof(u64), 0, sizeof(u64));
+            memcpy(dst, &lowQWordDst, sizeof(lowQWordDst));
+
+            IncrementRip(ctx, 4);
+
+            return true;
         }
+        case ZYDIS_MNEMONIC_INSERTQ: {
+            const auto dst = GetXmmPointer(ctx, dstIndex);
+            const auto src = GetXmmPointer(ctx, srcIndex);
 
-        u64 index = (lowQWordSrc >> 8) & 0x3F;
-        if (length + index > 64) {
-            // Undefined behavior if length + index is bigger than 64 according to the spec,
-            // we'll warn and continue execution.
-            LOG_TRACE(Core,
-                      "extrq at {} with length {} and index {} is bigger than 64, "
-                      "undefined behavior",
-                      fmt::ptr(code_address), length, index);
+            u64 lowQWordSrc, highQWordSrc;
+            memcpy(&lowQWordSrc, src, sizeof(lowQWordSrc));
+            memcpy(&highQWordSrc, (u8*)src + 8, sizeof(highQWordSrc));
+
+            u64 lowQWordDst;
+            memcpy(&lowQWordDst, dst, sizeof(lowQWordDst));
+
+            u64 length = highQWordSrc & 0x3F;
+            u64 mask;
+            if (length == 0) {
+                length = 64;  // for the check below
+                mask = 0xFFFF'FFFF'FFFF'FFFF;
+            } else {
+                mask = (1ULL << length) - 1;
+            }
+
+            u64 index = (highQWordSrc >> 8) & 0x3F;
+            if (length + index > 64) {
+                // Undefined behavior if length + index is bigger than 64 according to the spec,
+                // we'll warn and continue execution.
+                LOG_TRACE(Core,
+                          "insertq at {} with length {} and index {} is bigger than 64, "
+                          "undefined behavior",
+                          fmt::ptr(code_address), length, index);
+            }
+
+            lowQWordSrc &= mask;
+            lowQWordDst &= ~(mask << index);
+            lowQWordDst |= lowQWordSrc << index;
+
+            memset((u8*)dst + sizeof(u64), 0, sizeof(u64));
+            memcpy(dst, &lowQWordDst, sizeof(lowQWordDst));
+
+            IncrementRip(ctx, 4);
+
+            return true;
         }
-
-        lowQWordDst >>= index;
-        lowQWordDst &= mask;
-
-        memset((u8*)dst + sizeof(u64), 0, sizeof(u64));
-        memcpy(dst, &lowQWordDst, sizeof(lowQWordDst));
-
-        IncrementRip(ctx, 4);
-
-        return true;
-    }
-    case ZYDIS_MNEMONIC_INSERTQ: {
-        const auto dst = GetXmmPointer(ctx, dstIndex);
-        const auto src = GetXmmPointer(ctx, srcIndex);
-
-        u64 lowQWordSrc, highQWordSrc;
-        memcpy(&lowQWordSrc, src, sizeof(lowQWordSrc));
-        memcpy(&highQWordSrc, (u8*)src + 8, sizeof(highQWordSrc));
-
-        u64 lowQWordDst;
-        memcpy(&lowQWordDst, dst, sizeof(lowQWordDst));
-
-        u64 length = highQWordSrc & 0x3F;
-        u64 mask;
-        if (length == 0) {
-            length = 64; // for the check below
-            mask = 0xFFFF'FFFF'FFFF'FFFF;
-        } else {
-            mask = (1ULL << length) - 1;
+        default: {
+            UNREACHABLE();
         }
-
-        u64 index = (highQWordSrc >> 8) & 0x3F;
-        if (length + index > 64) {
-            // Undefined behavior if length + index is bigger than 64 according to the spec,
-            // we'll warn and continue execution.
-            LOG_TRACE(Core,
-                      "insertq at {} with length {} and index {} is bigger than 64, "
-                      "undefined behavior",
-                      fmt::ptr(code_address), length, index);
-        }
-
-        lowQWordSrc &= mask;
-        lowQWordDst &= ~(mask << index);
-        lowQWordDst |= lowQWordSrc << index;
-
-        memset((u8*)dst + sizeof(u64), 0, sizeof(u64));
-        memcpy(dst, &lowQWordDst, sizeof(lowQWordDst));
-
-        IncrementRip(ctx, 4);
-
-        return true;
-    }
-    default: {
-        UNREACHABLE();
-    }
     }
 
     UNREACHABLE();
@@ -1093,7 +1070,7 @@ namespace {
 
 std::atomic active_mode{WindowsGuestRedZoneProtectionMode::Disabled};
 
-} // namespace
+}  // namespace
 
 void SetActiveMode(WindowsGuestRedZoneProtectionMode mode) noexcept {
     active_mode.store(mode, std::memory_order_release);
@@ -1107,7 +1084,7 @@ bool IsStaticPatchingEnabled() noexcept {
     return GetActiveMode() == WindowsGuestRedZoneProtectionMode::StaticPatching;
 }
 
-} // namespace WindowsGuestRedZoneProtection
+}  // namespace WindowsGuestRedZoneProtection
 
 #if defined(_WIN32)
 
@@ -1153,11 +1130,9 @@ bool IsStackPointerRegister(ZydisRegister reg) {
 }
 
 bool IsControlFlowTerminator(const ZydisDecodedInstruction& instruction) {
-    return instruction.meta.category == ZYDIS_CATEGORY_UNCOND_BR ||
-           instruction.meta.category == ZYDIS_CATEGORY_RET ||
+    return instruction.meta.category == ZYDIS_CATEGORY_UNCOND_BR || instruction.meta.category == ZYDIS_CATEGORY_RET ||
            instruction.meta.category == ZYDIS_CATEGORY_INTERRUPT ||
-           instruction.meta.category == ZYDIS_CATEGORY_SYSRET ||
-           instruction.mnemonic == ZYDIS_MNEMONIC_UD2;
+           instruction.meta.category == ZYDIS_CATEGORY_SYSRET || instruction.mnemonic == ZYDIS_MNEMONIC_UD2;
 }
 
 uintptr_t GetRelativeTarget(const DecodedCodeInstruction& decoded) {
@@ -1168,8 +1143,7 @@ uintptr_t GetRelativeTarget(const DecodedCodeInstruction& decoded) {
         }
 
         ZyanU64 target{};
-        if (ZYAN_SUCCESS(ZydisCalcAbsoluteAddress(&decoded.instruction, &operand, decoded.address,
-                                                  &target))) {
+        if (ZYAN_SUCCESS(ZydisCalcAbsoluteAddress(&decoded.instruction, &operand, decoded.address, &target))) {
             return target;
         }
     }
@@ -1178,9 +1152,8 @@ uintptr_t GetRelativeTarget(const DecodedCodeInstruction& decoded) {
 
 DecodedCodeInstruction DecodeCodeInstruction(uintptr_t address, uintptr_t end) {
     DecodedCodeInstruction decoded{.address = address};
-    const auto status = Common::Decoder::Instance()->decodeInstruction(
-        decoded.instruction, decoded.operands.data(), reinterpret_cast<void*>(address),
-        end - address);
+    const auto status = Common::Decoder::Instance()->decodeInstruction(decoded.instruction, decoded.operands.data(),
+                                                                       reinterpret_cast<void*>(address), end - address);
     if (!ZYAN_SUCCESS(status)) {
         decoded.instruction.length = 0;
         return decoded;
@@ -1190,8 +1163,7 @@ DecodedCodeInstruction DecodeCodeInstruction(uintptr_t address, uintptr_t end) {
         const auto& operand = decoded.operands[index];
         if (operand.type == ZYDIS_OPERAND_TYPE_REGISTER) {
             decoded.uses_stack_pointer |= IsStackPointerRegister(operand.reg.value);
-            if (IsStackPointerRegister(operand.reg.value) &&
-                (operand.actions & ZYDIS_OPERAND_ACTION_MASK_WRITE) != 0 &&
+            if (IsStackPointerRegister(operand.reg.value) && (operand.actions & ZYDIS_OPERAND_ACTION_MASK_WRITE) != 0 &&
                 decoded.instruction.meta.category != ZYDIS_CATEGORY_CALL &&
                 decoded.instruction.meta.category != ZYDIS_CATEGORY_RET) {
                 decoded.changes_stack_pointer = true;
@@ -1207,35 +1179,27 @@ DecodedCodeInstruction DecodeCodeInstruction(uintptr_t address, uintptr_t end) {
         decoded.uses_stack_pointer |= stack_relative;
         constexpr ZydisOperandActions MemoryAccessMask =
             ZYDIS_OPERAND_ACTION_MASK_READ | ZYDIS_OPERAND_ACTION_MASK_WRITE;
-        if (decoded.instruction.mnemonic != ZYDIS_MNEMONIC_LEA &&
-            decoded.instruction.mnemonic != ZYDIS_MNEMONIC_NOP && !stack_relative &&
-            (operand.actions & MemoryAccessMask) != 0) {
+        if (decoded.instruction.mnemonic != ZYDIS_MNEMONIC_LEA && decoded.instruction.mnemonic != ZYDIS_MNEMONIC_NOP &&
+            !stack_relative && (operand.actions & MemoryAccessMask) != 0) {
             decoded.accesses_memory = true;
         }
     }
 
     if (decoded.changes_stack_pointer) {
         const auto& operands = decoded.operands;
-        if (decoded.instruction.mnemonic == ZYDIS_MNEMONIC_MOV &&
-            operands[0].type == ZYDIS_OPERAND_TYPE_REGISTER &&
-            IsStackPointerRegister(operands[0].reg.value) &&
-            operands[1].type == ZYDIS_OPERAND_TYPE_MEMORY) {
+        if (decoded.instruction.mnemonic == ZYDIS_MNEMONIC_MOV && operands[0].type == ZYDIS_OPERAND_TYPE_REGISTER &&
+            IsStackPointerRegister(operands[0].reg.value) && operands[1].type == ZYDIS_OPERAND_TYPE_MEMORY) {
             decoded.replaces_stack_pointer = true;
         } else if ((decoded.instruction.mnemonic == ZYDIS_MNEMONIC_ADD ||
                     decoded.instruction.mnemonic == ZYDIS_MNEMONIC_SUB) &&
-                   operands[0].type == ZYDIS_OPERAND_TYPE_REGISTER &&
-                   IsStackPointerRegister(operands[0].reg.value) &&
+                   operands[0].type == ZYDIS_OPERAND_TYPE_REGISTER && IsStackPointerRegister(operands[0].reg.value) &&
                    operands[1].type == ZYDIS_OPERAND_TYPE_IMMEDIATE) {
-            const s64 immediate = operands[1].imm.is_signed
-                                      ? operands[1].imm.value.s
-                                      : static_cast<s64>(operands[1].imm.value.u);
-            decoded.stack_pointer_delta =
-                decoded.instruction.mnemonic == ZYDIS_MNEMONIC_ADD ? immediate : -immediate;
+            const s64 immediate =
+                operands[1].imm.is_signed ? operands[1].imm.value.s : static_cast<s64>(operands[1].imm.value.u);
+            decoded.stack_pointer_delta = decoded.instruction.mnemonic == ZYDIS_MNEMONIC_ADD ? immediate : -immediate;
         } else if (decoded.instruction.mnemonic == ZYDIS_MNEMONIC_LEA &&
-                   operands[0].type == ZYDIS_OPERAND_TYPE_REGISTER &&
-                   IsStackPointerRegister(operands[0].reg.value) &&
-                   operands[1].type == ZYDIS_OPERAND_TYPE_MEMORY &&
-                   IsStackPointerRegister(operands[1].mem.base) &&
+                   operands[0].type == ZYDIS_OPERAND_TYPE_REGISTER && IsStackPointerRegister(operands[0].reg.value) &&
+                   operands[1].type == ZYDIS_OPERAND_TYPE_MEMORY && IsStackPointerRegister(operands[1].mem.base) &&
                    operands[1].mem.index == ZYDIS_REGISTER_NONE) {
             decoded.stack_pointer_delta = operands[1].mem.disp.value;
         } else if (decoded.instruction.mnemonic == ZYDIS_MNEMONIC_PUSH ||
@@ -1253,9 +1217,8 @@ DecodedCodeInstruction DecodeCodeInstruction(uintptr_t address, uintptr_t end) {
 
     for (u8 index = 0; index < decoded.instruction.operand_count_visible; ++index) {
         const auto& operand = decoded.operands[index];
-        if (operand.type != ZYDIS_OPERAND_TYPE_MEMORY ||
-            !IsStackPointerRegister(operand.mem.base) || !operand.mem.disp.has_displacement ||
-            operand.mem.disp.value >= 0) {
+        if (operand.type != ZYDIS_OPERAND_TYPE_MEMORY || !IsStackPointerRegister(operand.mem.base) ||
+            !operand.mem.disp.has_displacement || operand.mem.disp.value >= 0) {
             continue;
         }
 
@@ -1296,18 +1259,16 @@ bool WritesRegister(const DecodedCodeInstruction& decoded, ZydisRegister reg) {
     return std::ranges::any_of(std::span{decoded.operands}.first(decoded.instruction.operand_count),
                                [reg](const ZydisDecodedOperand& operand) {
                                    return operand.type == ZYDIS_OPERAND_TYPE_REGISTER &&
-                                          (operand.actions & ZYDIS_OPERAND_ACTION_MASK_WRITE) !=
-                                              0 &&
+                                          (operand.actions & ZYDIS_OPERAND_ACTION_MASK_WRITE) != 0 &&
                                           IsSameRegister(operand.reg.value, reg);
                                });
 }
 
-std::optional<std::vector<uintptr_t>> ResolveBoundedJumpTable(
-    const DecodedFunction& function, uintptr_t branch_address, uintptr_t function_start,
-    uintptr_t function_end, uintptr_t segment_start, uintptr_t segment_end) {
+std::optional<std::vector<uintptr_t>> ResolveBoundedJumpTable(const DecodedFunction& function, uintptr_t branch_address,
+                                                              uintptr_t function_start, uintptr_t function_end,
+                                                              uintptr_t segment_start, uintptr_t segment_end) {
     const auto branch = function.instructions.find(branch_address);
-    if (branch == function.instructions.end() ||
-        branch->second.instruction.mnemonic != ZYDIS_MNEMONIC_JMP ||
+    if (branch == function.instructions.end() || branch->second.instruction.mnemonic != ZYDIS_MNEMONIC_JMP ||
         branch->second.operands[0].type != ZYDIS_OPERAND_TYPE_REGISTER) {
         return std::nullopt;
     }
@@ -1350,8 +1311,7 @@ std::optional<std::vector<uintptr_t>> ResolveBoundedJumpTable(
     const ZydisRegister table_reg = add->second.operands[1].reg.value;
 
     const auto load = previous_contiguous(add);
-    if (load == function.instructions.end() ||
-        load->second.instruction.mnemonic != ZYDIS_MNEMONIC_MOVSXD ||
+    if (load == function.instructions.end() || load->second.instruction.mnemonic != ZYDIS_MNEMONIC_MOVSXD ||
         load->second.operands[0].type != ZYDIS_OPERAND_TYPE_REGISTER ||
         !IsSameRegister(load->second.operands[0].reg.value, target_reg) ||
         load->second.operands[1].type != ZYDIS_OPERAND_TYPE_MEMORY ||
@@ -1381,9 +1341,8 @@ std::optional<std::vector<uintptr_t>> ResolveBoundedJumpTable(
             if (bounds_branch == function.instructions.end()) {
                 return std::nullopt;
             }
-            const s64 bound = decoded.operands[1].imm.is_signed
-                                  ? decoded.operands[1].imm.value.s
-                                  : static_cast<s64>(decoded.operands[1].imm.value.u);
+            const s64 bound = decoded.operands[1].imm.is_signed ? decoded.operands[1].imm.value.s
+                                                                : static_cast<s64>(decoded.operands[1].imm.value.u);
             if (bound < 0) {
                 return std::nullopt;
             }
@@ -1410,8 +1369,7 @@ std::optional<std::vector<uintptr_t>> ResolveBoundedJumpTable(
         return std::nullopt;
     }
 
-    const auto decode_table_address =
-        [table_reg](const DecodedCodeInstruction& decoded) -> std::optional<uintptr_t> {
+    const auto decode_table_address = [table_reg](const DecodedCodeInstruction& decoded) -> std::optional<uintptr_t> {
         if (decoded.instruction.mnemonic != ZYDIS_MNEMONIC_LEA ||
             decoded.operands[0].type != ZYDIS_OPERAND_TYPE_REGISTER ||
             !IsSameRegister(decoded.operands[0].reg.value, table_reg) ||
@@ -1419,8 +1377,8 @@ std::optional<std::vector<uintptr_t>> ResolveBoundedJumpTable(
             return std::nullopt;
         }
         ZyanU64 absolute_address{};
-        if (!ZYAN_SUCCESS(ZydisCalcAbsoluteAddress(&decoded.instruction, &decoded.operands[1],
-                                                   decoded.address, &absolute_address))) {
+        if (!ZYAN_SUCCESS(ZydisCalcAbsoluteAddress(&decoded.instruction, &decoded.operands[1], decoded.address,
+                                                   &absolute_address))) {
             return std::nullopt;
         }
         return absolute_address;
@@ -1468,12 +1426,9 @@ std::optional<std::vector<uintptr_t>> ResolveBoundedJumpTable(
         bool valid = true;
         for (size_t index = 0; index < *table_size; ++index) {
             s32 offset;
-            std::memcpy(&offset,
-                        reinterpret_cast<const void*>(table_address + index * sizeof(offset)),
-                        sizeof(offset));
+            std::memcpy(&offset, reinterpret_cast<const void*>(table_address + index * sizeof(offset)), sizeof(offset));
             const s64 target = static_cast<s64>(table_address) + offset;
-            if (target < static_cast<s64>(function_start) ||
-                target >= static_cast<s64>(function_end)) {
+            if (target < static_cast<s64>(function_start) || target >= static_cast<s64>(function_end)) {
                 valid = false;
                 break;
             }
@@ -1492,8 +1447,8 @@ std::optional<std::vector<uintptr_t>> ResolveBoundedJumpTable(
     return resolved_targets;
 }
 
-DecodedFunction DecodeFunction(uintptr_t function_start, uintptr_t function_end,
-                               uintptr_t segment_start, uintptr_t segment_end) {
+DecodedFunction DecodeFunction(uintptr_t function_start, uintptr_t function_end, uintptr_t segment_start,
+                               uintptr_t segment_end) {
     DecodedFunction function;
     std::vector<uintptr_t> blocks{function_start};
     std::unordered_set<uintptr_t> visited;
@@ -1505,8 +1460,7 @@ DecodedFunction DecodeFunction(uintptr_t function_start, uintptr_t function_end,
             uintptr_t address = blocks.back();
             blocks.pop_back();
 
-            while (address >= function_start && address < function_end &&
-                   !visited.contains(address)) {
+            while (address >= function_start && address < function_end && !visited.contains(address)) {
                 visited.insert(address);
                 auto decoded = DecodeCodeInstruction(address, function_end);
                 if (decoded.instruction.length == 0) {
@@ -1533,8 +1487,7 @@ DecodedFunction DecodeFunction(uintptr_t function_start, uintptr_t function_end,
                     if (decoded.instruction.meta.category == ZYDIS_CATEGORY_UNCOND_BR &&
                         branch_target >= function_start && branch_target < function_end) {
                         blocks.push_back(branch_target);
-                    } else if (decoded.instruction.meta.category == ZYDIS_CATEGORY_UNCOND_BR &&
-                               branch_target == 0) {
+                    } else if (decoded.instruction.meta.category == ZYDIS_CATEGORY_UNCOND_BR && branch_target == 0) {
                         indirect_branches.insert(address);
                     }
                     break;
@@ -1548,8 +1501,8 @@ DecodedFunction DecodeFunction(uintptr_t function_start, uintptr_t function_end,
             if (resolved_indirect_branches.contains(branch_address)) {
                 continue;
             }
-            const auto targets = ResolveBoundedJumpTable(function, branch_address, function_start,
-                                                         function_end, segment_start, segment_end);
+            const auto targets = ResolveBoundedJumpTable(function, branch_address, function_start, function_end,
+                                                         segment_start, segment_end);
             if (!targets) {
                 continue;
             }
@@ -1591,9 +1544,8 @@ void AnalyzeRedZoneLiveness(DecodedFunction& function) {
     }
 
     if (function.has_indirect_branch || function.requires_conservative_red_zone_tracking ||
-        std::ranges::any_of(function.branch_targets, [&function](uintptr_t target) {
-            return !function.instructions.contains(target);
-        })) {
+        std::ranges::any_of(function.branch_targets,
+                            [&function](uintptr_t target) { return !function.instructions.contains(target); })) {
         for (auto& [_, decoded] : function.instructions) {
             decoded.red_zone_live.set();
         }
@@ -1633,12 +1585,10 @@ void AnalyzeRedZoneLiveness(DecodedFunction& function) {
                 add_successor(next_address);
             }
 
-            const RedZoneMask translated_live_out =
-                decoded.stack_pointer_delta.has_value()
-                    ? TranslateRedZoneMask(live_out, *decoded.stack_pointer_delta)
-                    : live_out;
-            const RedZoneMask new_live_in =
-                decoded.red_zone_use | (translated_live_out & ~decoded.red_zone_def);
+            const RedZoneMask translated_live_out = decoded.stack_pointer_delta.has_value()
+                                                        ? TranslateRedZoneMask(live_out, *decoded.stack_pointer_delta)
+                                                        : live_out;
+            const RedZoneMask new_live_in = decoded.red_zone_use | (translated_live_out & ~decoded.red_zone_def);
             if (new_live_in != live_in[reverse_index]) {
                 live_in[reverse_index] = new_live_in;
                 changed = true;
@@ -1651,12 +1601,10 @@ void AnalyzeRedZoneLiveness(DecodedFunction& function) {
     }
 }
 
-bool EncodeRelocatedInstruction(const DecodedCodeInstruction& decoded,
-                                Xbyak::CodeGenerator& generator) {
+bool EncodeRelocatedInstruction(const DecodedCodeInstruction& decoded, Xbyak::CodeGenerator& generator) {
     ZydisEncoderRequest request;
     if (!ZYAN_SUCCESS(ZydisEncoderDecodedInstructionToEncoderRequest(
-            &decoded.instruction, decoded.operands.data(),
-            decoded.instruction.operand_count_visible, &request))) {
+            &decoded.instruction, decoded.operands.data(), decoded.instruction.operand_count_visible, &request))) {
         return false;
     }
 
@@ -1664,19 +1612,18 @@ bool EncodeRelocatedInstruction(const DecodedCodeInstruction& decoded,
         const auto& operand = decoded.operands[index];
         if (operand.type == ZYDIS_OPERAND_TYPE_IMMEDIATE && operand.imm.is_relative) {
             ZyanU64 absolute_address{};
-            if (!ZYAN_SUCCESS(ZydisCalcAbsoluteAddress(&decoded.instruction, &operand,
-                                                       decoded.address, &absolute_address))) {
+            if (!ZYAN_SUCCESS(
+                    ZydisCalcAbsoluteAddress(&decoded.instruction, &operand, decoded.address, &absolute_address))) {
                 return false;
             }
             request.operands[index].imm.u = absolute_address;
             // sotc: a short branch moved into the trampoline area needs a near one.
             request.branch_width = ZYDIS_BRANCH_WIDTH_NONE;
         } else if (operand.type == ZYDIS_OPERAND_TYPE_MEMORY &&
-                   (operand.mem.base == ZYDIS_REGISTER_RIP ||
-                    operand.mem.base == ZYDIS_REGISTER_EIP)) {
+                   (operand.mem.base == ZYDIS_REGISTER_RIP || operand.mem.base == ZYDIS_REGISTER_EIP)) {
             ZyanU64 absolute_address{};
-            if (!ZYAN_SUCCESS(ZydisCalcAbsoluteAddress(&decoded.instruction, &operand,
-                                                       decoded.address, &absolute_address))) {
+            if (!ZYAN_SUCCESS(
+                    ZydisCalcAbsoluteAddress(&decoded.instruction, &operand, decoded.address, &absolute_address))) {
                 return false;
             }
             request.operands[index].mem.displacement = static_cast<ZyanI64>(absolute_address);
@@ -1685,17 +1632,15 @@ bool EncodeRelocatedInstruction(const DecodedCodeInstruction& decoded,
 
     std::array<u8, ZYDIS_MAX_INSTRUCTION_LENGTH> encoded{};
     ZyanUSize encoded_size = encoded.size();
-    if (!ZYAN_SUCCESS(ZydisEncoderEncodeInstructionAbsolute(
-            &request, encoded.data(), &encoded_size,
-            reinterpret_cast<ZyanU64>(generator.getCurr())))) {
+    if (!ZYAN_SUCCESS(ZydisEncoderEncodeInstructionAbsolute(&request, encoded.data(), &encoded_size,
+                                                            reinterpret_cast<ZyanU64>(generator.getCurr())))) {
         return false;
     }
     generator.db(encoded.data(), encoded_size);
     return true;
 }
 
-bool GenerateProtectedIndirectCall(const DecodedCodeInstruction& decoded,
-                                   Xbyak::CodeGenerator& generator) {
+bool GenerateProtectedIndirectCall(const DecodedCodeInstruction& decoded, Xbyak::CodeGenerator& generator) {
     ASSERT(decoded.instruction.meta.category == ZYDIS_CATEGORY_CALL);
     const auto& target = decoded.operands[0];
     ASSERT(target.type == ZYDIS_OPERAND_TYPE_MEMORY && target.size == sizeof(uintptr_t) * CHAR_BIT);
@@ -1708,9 +1653,9 @@ bool GenerateProtectedIndirectCall(const DecodedCodeInstruction& decoded,
     request.operands[0].reg.value = ZYDIS_REGISTER_R11;
 
     ZydisEncoderRequest original_request{};
-    if (!ZYAN_SUCCESS(ZydisEncoderDecodedInstructionToEncoderRequest(
-            &decoded.instruction, decoded.operands.data(),
-            decoded.instruction.operand_count_visible, &original_request))) {
+    if (!ZYAN_SUCCESS(ZydisEncoderDecodedInstructionToEncoderRequest(&decoded.instruction, decoded.operands.data(),
+                                                                     decoded.instruction.operand_count_visible,
+                                                                     &original_request))) {
         return false;
     }
     request.prefixes = original_request.prefixes & ZYDIS_ATTRIB_HAS_SEGMENT;
@@ -1720,8 +1665,8 @@ bool GenerateProtectedIndirectCall(const DecodedCodeInstruction& decoded,
 
     if (target.mem.base == ZYDIS_REGISTER_RIP || target.mem.base == ZYDIS_REGISTER_EIP) {
         ZyanU64 absolute_address{};
-        if (!ZYAN_SUCCESS(ZydisCalcAbsoluteAddress(&decoded.instruction, &target, decoded.address,
-                                                   &absolute_address))) {
+        if (!ZYAN_SUCCESS(
+                ZydisCalcAbsoluteAddress(&decoded.instruction, &target, decoded.address, &absolute_address))) {
             return false;
         }
         request.operands[1].mem.displacement = static_cast<ZyanI64>(absolute_address);
@@ -1732,9 +1677,8 @@ bool GenerateProtectedIndirectCall(const DecodedCodeInstruction& decoded,
 
     std::array<u8, ZYDIS_MAX_INSTRUCTION_LENGTH> encoded{};
     ZyanUSize encoded_size = encoded.size();
-    if (!ZYAN_SUCCESS(ZydisEncoderEncodeInstructionAbsolute(
-            &request, encoded.data(), &encoded_size,
-            reinterpret_cast<ZyanU64>(generator.getCurr())))) {
+    if (!ZYAN_SUCCESS(ZydisEncoderEncodeInstructionAbsolute(&request, encoded.data(), &encoded_size,
+                                                            reinterpret_cast<ZyanU64>(generator.getCurr())))) {
         return false;
     }
     generator.db(encoded.data(), encoded_size);
@@ -1754,14 +1698,12 @@ const PatchInfo* FindMatchingPatch(const DecodedCodeInstruction& decoded) {
     if (patches == Patches.end()) {
         return nullptr;
     }
-    const auto patch =
-        std::ranges::find_if(patches->second, [&decoded](const PatchInfo& candidate) {
-            return candidate.filter(decoded.operands.data());
-        });
+    const auto patch = std::ranges::find_if(
+        patches->second, [&decoded](const PatchInfo& candidate) { return candidate.filter(decoded.operands.data()); });
     return patch != patches->second.end() ? &*patch : nullptr;
 }
 
-} // namespace
+}  // namespace
 
 RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_size,
                                                   std::span<const uintptr_t> function_starts,
@@ -1787,14 +1729,12 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
     std::unique_lock lock{module->mutex};
     for (size_t function_index = 0; function_index < starts.size(); ++function_index) {
         const uintptr_t function_start = starts[function_index];
-        const uintptr_t function_end =
-            function_index + 1 < starts.size() ? starts[function_index + 1] : segment_end;
+        const uintptr_t function_end = function_index + 1 < starts.size() ? starts[function_index + 1] : segment_end;
         if (function_end <= function_start) {
             continue;
         }
         // Selective mode: only protect functions containing one of the requested addresses.
-        if (!selected_addresses.empty() &&
-            std::ranges::none_of(selected_addresses, [&](uintptr_t addr) {
+        if (!selected_addresses.empty() && std::ranges::none_of(selected_addresses, [&](uintptr_t addr) {
                 return addr >= function_start && addr < function_end;
             })) {
             continue;
@@ -1830,8 +1770,7 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
             ++result.red_zone_function_count;
             result.indirect_red_zone_function_count += function.has_indirect_branch;
             for (const auto& [address, decoded] : function.instructions) {
-                if (!decoded.accesses_memory || !decoded.red_zone_live.any() ||
-                    rewrite_sites.contains(address)) {
+                if (!decoded.accesses_memory || !decoded.red_zone_live.any() || rewrite_sites.contains(address)) {
                     continue;
                 }
                 ++result.memory_instruction_count;
@@ -1882,9 +1821,8 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
                     const auto rewrite = rewrite_sites.find(decoded->address);
                     const bool protected_indirect_call =
                         rewrite != rewrite_sites.end() && rewrite->second.protected_indirect_call;
-                    const bool protect_red_zone = rewrite != rewrite_sites.end() &&
-                                                  rewrite->second.protect_red_zone &&
-                                                  !protected_indirect_call;
+                    const bool protect_red_zone =
+                        rewrite != rewrite_sites.end() && rewrite->second.protect_red_zone && !protected_indirect_call;
                     if (protect_red_zone) {
                         module->trampoline_gen.lea(rsp, ptr[rsp - GuestRedZoneSize]);
                     }
@@ -1893,11 +1831,9 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
                             module->trampoline_gen.setSize(trampoline_offset);
                             return std::nullopt;
                         }
-                    } else if (rewrite != rewrite_sites.end() &&
-                               rewrite->second.cpu_patch != nullptr) {
-                        rewrite->second.cpu_patch->generator(
-                            reinterpret_cast<void*>(decoded->address), decoded->operands.data(),
-                            module->trampoline_gen);
+                    } else if (rewrite != rewrite_sites.end() && rewrite->second.cpu_patch != nullptr) {
+                        rewrite->second.cpu_patch->generator(reinterpret_cast<void*>(decoded->address),
+                                                             decoded->operands.data(), module->trampoline_gen);
                     } else if (!EncodeRelocatedInstruction(*decoded, module->trampoline_gen)) {
                         module->trampoline_gen.setSize(trampoline_offset);
                         return std::nullopt;
@@ -1949,8 +1885,7 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
                 while (span.patch_size < NearJumpSize) {
                     const auto decoded_it = function.instructions.find(span.continuation);
                     if (decoded_it == function.instructions.end() ||
-                        (span.continuation != site &&
-                         function.branch_targets.contains(span.continuation))) {
+                        (span.continuation != site && function.branch_targets.contains(span.continuation))) {
                         return std::nullopt;
                     }
 
@@ -1958,8 +1893,7 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
                     span.instructions.push_back(&decoded);
                     span.patch_size += decoded.instruction.length;
                     span.continuation += decoded.instruction.length;
-                    if (span.patch_size < NearJumpSize &&
-                        IsControlFlowTerminator(decoded.instruction)) {
+                    if (span.patch_size < NearJumpSize && IsControlFlowTerminator(decoded.instruction)) {
                         return std::nullopt;
                     }
                 }
@@ -1986,8 +1920,7 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
                     const auto previous = std::prev(previous_end);
                     const auto& decoded = previous->second;
                     if (previous->first + decoded.instruction.length != span.patch_start ||
-                        previous->first < covered_until ||
-                        IsControlFlowTerminator(decoded.instruction)) {
+                        previous->first < covered_until || IsControlFlowTerminator(decoded.instruction)) {
                         return std::nullopt;
                     }
 
@@ -2066,8 +1999,7 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
 
             const auto site_instruction = function.instructions.find(site);
             ASSERT(site_instruction != function.instructions.end());
-            if (function.has_indirect_branch ||
-                site_instruction->second.instruction.length < ShortJumpSize) {
+            if (function.has_indirect_branch || site_instruction->second.instruction.length < ShortJumpSize) {
                 record_unsupported(site);
                 continue;
             }
@@ -2088,13 +2020,11 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
             constexpr s64 ShortJumpMin = std::numeric_limits<s8>::min();
             constexpr s64 ShortJumpMax = std::numeric_limits<s8>::max();
             const auto relay_slot = std::ranges::find_if(relay_slots, [site](uintptr_t address) {
-                const s64 displacement =
-                    static_cast<s64>(address) - static_cast<s64>(site + ShortJumpSize);
+                const s64 displacement = static_cast<s64>(address) - static_cast<s64>(site + ShortJumpSize);
                 return displacement >= ShortJumpMin && displacement <= ShortJumpMax;
             });
             if (relay_slot != relay_slots.end()) {
-                const auto* site_trampoline =
-                    module->trampoline_gen.getCode() + *site_trampoline_offset;
+                const auto* site_trampoline = module->trampoline_gen.getCode() + *site_trampoline_offset;
 
                 auto& patch_gen = module->patch_gen;
                 patch_gen.reset();
@@ -2103,8 +2033,7 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
 
                 patch_gen.reset();
                 patch_gen.setSize(site - reinterpret_cast<uintptr_t>(patch_gen.getCode()));
-                patch_gen.jmp(reinterpret_cast<void*>(*relay_slot),
-                              Xbyak::CodeGenerator::LabelType::T_SHORT);
+                patch_gen.jmp(reinterpret_cast<void*>(*relay_slot), Xbyak::CodeGenerator::LabelType::T_SHORT);
                 patch_gen.nop(site_span.patch_size - ShortJumpSize);
 
                 record_rewrites(site_span);
@@ -2116,20 +2045,16 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
 
             const auto find_host = [&](uintptr_t short_jump_address) {
                 std::pair<std::optional<RelocationSpan>, std::optional<size_t>> result;
-                const s64 minimum_host = static_cast<s64>(short_jump_address) +
-                                         static_cast<s64>(ShortJumpSize) -
+                const s64 minimum_host = static_cast<s64>(short_jump_address) + static_cast<s64>(ShortJumpSize) -
                                          static_cast<s64>(NearJumpSize) + ShortJumpMin;
-                const s64 maximum_host = static_cast<s64>(short_jump_address) +
-                                         static_cast<s64>(ShortJumpSize) -
+                const s64 maximum_host = static_cast<s64>(short_jump_address) + static_cast<s64>(ShortJumpSize) -
                                          static_cast<s64>(NearJumpSize) + ShortJumpMax;
 
-                auto candidate = function.instructions.lower_bound(
-                    static_cast<uintptr_t>(std::max<s64>(minimum_host, 0)));
-                for (; candidate != function.instructions.end() &&
-                       static_cast<s64>(candidate->first) <= maximum_host;
+                auto candidate =
+                    function.instructions.lower_bound(static_cast<uintptr_t>(std::max<s64>(minimum_host, 0)));
+                for (; candidate != function.instructions.end() && static_cast<s64>(candidate->first) <= maximum_host;
                      ++candidate) {
-                    RelocationSpan span{.patch_start = candidate->first,
-                                        .continuation = candidate->first};
+                    RelocationSpan span{.patch_start = candidate->first, .continuation = candidate->first};
                     while (span.patch_size < NearJumpSize * 2) {
                         const auto instruction = function.instructions.find(span.continuation);
                         if (instruction == function.instructions.end() ||
@@ -2148,15 +2073,14 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
                         }
                     }
                     if (span.instructions.empty() ||
-                        !(span.continuation <= site ||
-                          span.patch_start >= site_span.continuation) ||
+                        !(span.continuation <= site || span.patch_start >= site_span.continuation) ||
                         overlaps_patched_span(span.patch_start, span.continuation)) {
                         continue;
                     }
 
                     const uintptr_t relay_address = span.patch_start + NearJumpSize;
-                    const s64 displacement = static_cast<s64>(relay_address) -
-                                             static_cast<s64>(short_jump_address + ShortJumpSize);
+                    const s64 displacement =
+                        static_cast<s64>(relay_address) - static_cast<s64>(short_jump_address + ShortJumpSize);
                     if (displacement < ShortJumpMin || displacement > ShortJumpMax) {
                         continue;
                     }
@@ -2177,8 +2101,7 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
             uintptr_t final_short_jump = site;
             std::map<uintptr_t, uintptr_t> relay_parent{{site, site}};
             std::vector<uintptr_t> relay_queue{site};
-            for (size_t queue_index = 0;
-                 !host_span && !final_relay_slot && queue_index < relay_queue.size();
+            for (size_t queue_index = 0; !host_span && !final_relay_slot && queue_index < relay_queue.size();
                  ++queue_index) {
                 const uintptr_t current = relay_queue[queue_index];
                 if (current != site) {
@@ -2187,13 +2110,10 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
                         final_short_jump = relay_parent.at(current);
                         break;
                     }
-                    const auto near_slot =
-                        std::ranges::find_if(relay_slots, [current](uintptr_t address) {
-                            const s64 displacement = static_cast<s64>(address) -
-                                                     static_cast<s64>(current + ShortJumpSize);
-                            return address != current && displacement >= ShortJumpMin &&
-                                   displacement <= ShortJumpMax;
-                        });
+                    const auto near_slot = std::ranges::find_if(relay_slots, [current](uintptr_t address) {
+                        const s64 displacement = static_cast<s64>(address) - static_cast<s64>(current + ShortJumpSize);
+                        return address != current && displacement >= ShortJumpMin && displacement <= ShortJumpMax;
+                    });
                     if (near_slot != relay_slots.end()) {
                         final_relay_slot = *near_slot;
                         final_short_jump = current;
@@ -2213,8 +2133,7 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
                     if (relay_parent.contains(slot)) {
                         continue;
                     }
-                    const s64 displacement =
-                        static_cast<s64>(slot) - static_cast<s64>(current + ShortJumpSize);
+                    const s64 displacement = static_cast<s64>(slot) - static_cast<s64>(current + ShortJumpSize);
                     if (displacement < ShortJumpMin || displacement > ShortJumpMax) {
                         continue;
                     }
@@ -2229,8 +2148,7 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
                 continue;
             }
 
-            const auto* site_trampoline =
-                module->trampoline_gen.getCode() + *site_trampoline_offset;
+            const auto* site_trampoline = module->trampoline_gen.getCode() + *site_trampoline_offset;
             auto& patch_gen = module->patch_gen;
             uintptr_t relay_address{};
             if (final_relay_slot) {
@@ -2242,13 +2160,11 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
                 std::erase(short_relay_slots, relay_address);
             } else {
                 ASSERT(host_span && host_trampoline_offset);
-                const auto* host_trampoline =
-                    module->trampoline_gen.getCode() + *host_trampoline_offset;
+                const auto* host_trampoline = module->trampoline_gen.getCode() + *host_trampoline_offset;
                 relay_address = host_span->patch_start + NearJumpSize;
 
                 patch_gen.reset();
-                patch_gen.setSize(host_span->patch_start -
-                                  reinterpret_cast<uintptr_t>(patch_gen.getCode()));
+                patch_gen.setSize(host_span->patch_start - reinterpret_cast<uintptr_t>(patch_gen.getCode()));
                 patch_gen.jmp(host_trampoline, Xbyak::CodeGenerator::LabelType::T_NEAR);
                 patch_gen.jmp(site_trampoline, Xbyak::CodeGenerator::LabelType::T_NEAR);
                 patch_gen.nop(host_span->patch_size - NearJumpSize * 2);
@@ -2257,10 +2173,8 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
             uintptr_t jump_target = relay_address;
             while (final_short_jump != site) {
                 patch_gen.reset();
-                patch_gen.setSize(final_short_jump -
-                                  reinterpret_cast<uintptr_t>(patch_gen.getCode()));
-                patch_gen.jmp(reinterpret_cast<void*>(jump_target),
-                              Xbyak::CodeGenerator::LabelType::T_SHORT);
+                patch_gen.setSize(final_short_jump - reinterpret_cast<uintptr_t>(patch_gen.getCode()));
+                patch_gen.jmp(reinterpret_cast<void*>(jump_target), Xbyak::CodeGenerator::LabelType::T_SHORT);
                 jump_target = final_short_jump;
                 const auto parent = relay_parent.find(final_short_jump);
                 ASSERT(parent != relay_parent.end());
@@ -2271,8 +2185,7 @@ RedZonePatchResult PatchRedZoneMemoryInstructions(u64 segment_addr, u64 segment_
 
             patch_gen.reset();
             patch_gen.setSize(site - reinterpret_cast<uintptr_t>(patch_gen.getCode()));
-            patch_gen.jmp(reinterpret_cast<void*>(jump_target),
-                          Xbyak::CodeGenerator::LabelType::T_SHORT);
+            patch_gen.jmp(reinterpret_cast<void*>(jump_target), Xbyak::CodeGenerator::LabelType::T_SHORT);
             patch_gen.nop(site_span.patch_size - ShortJumpSize);
 
             if (host_span) {
@@ -2298,12 +2211,10 @@ bool NeedsSse4aEmulation() {
 }
 
 bool NeedsBmiEmulation() {
-    return EmulatesCpuFeature(Cpu::tBMI1) || EmulatesCpuFeature(Cpu::tLZCNT) ||
-           EmulatesCpuFeature(Cpu::tMOVBE);
+    return EmulatesCpuFeature(Cpu::tBMI1) || EmulatesCpuFeature(Cpu::tLZCNT) || EmulatesCpuFeature(Cpu::tMOVBE);
 }
 
-u64 PatchShortSse4aInstructions(u64 segment_addr, u64 segment_size,
-                                std::span<const uintptr_t> function_starts) {
+u64 PatchShortSse4aInstructions(u64 segment_addr, u64 segment_size, std::span<const uintptr_t> function_starts) {
     auto* module = GetContainingModule(reinterpret_cast<void*>(segment_addr));
     const bool sse4a = NeedsSse4aEmulation();
     const bool bmi = NeedsBmiEmulation();
@@ -2327,15 +2238,14 @@ u64 PatchShortSse4aInstructions(u64 segment_addr, u64 segment_size,
     const auto contains_short_sse4a = [sse4a, bmi](uintptr_t begin, uintptr_t end) {
         const u8* bytes = reinterpret_cast<const u8*>(begin);
         for (uintptr_t i = 0; i + 4 <= end - begin; ++i) {
-            if (sse4a && (bytes[i] == 0x66 || bytes[i] == 0xF2) && bytes[i + 1] == 0x0F &&
-                bytes[i + 2] == 0x79 && (bytes[i + 3] & 0xC0) == 0xC0) {
+            if (sse4a && (bytes[i] == 0x66 || bytes[i] == 0xF2) && bytes[i + 1] == 0x0F && bytes[i + 2] == 0x79 &&
+                (bytes[i + 3] & 0xC0) == 0xC0) {
                 return true;
             }
             if (bmi && ((bytes[i] == 0xC4 && (bytes[i + 1] & 0x1F) == 0x02 &&
                          (bytes[i + 3] == 0xF2 || bytes[i + 3] == 0xF3 || bytes[i + 3] == 0xF7)) ||
                         (bytes[i] == 0x0F && (bytes[i + 1] == 0xBC || bytes[i + 1] == 0xBD)) ||
-                        (bytes[i] == 0x0F && bytes[i + 1] == 0x38 &&
-                         (bytes[i + 2] == 0xF0 || bytes[i + 2] == 0xF1)))) {
+                        (bytes[i] == 0x0F && bytes[i + 1] == 0x38 && (bytes[i + 2] == 0xF0 || bytes[i + 2] == 0xF1)))) {
                 return true;
             }
         }
@@ -2346,17 +2256,17 @@ u64 PatchShortSse4aInstructions(u64 segment_addr, u64 segment_size,
             return false;
         }
         switch (decoded.instruction.mnemonic) {
-        case ZYDIS_MNEMONIC_ANDN:
-        case ZYDIS_MNEMONIC_BEXTR:
-        case ZYDIS_MNEMONIC_BLSI:
-        case ZYDIS_MNEMONIC_BLSMSK:
-        case ZYDIS_MNEMONIC_BLSR:
-        case ZYDIS_MNEMONIC_TZCNT:
-        case ZYDIS_MNEMONIC_LZCNT:
-        case ZYDIS_MNEMONIC_MOVBE:
-            return FindMatchingPatch(decoded) != nullptr;
-        default:
-            return false;
+            case ZYDIS_MNEMONIC_ANDN:
+            case ZYDIS_MNEMONIC_BEXTR:
+            case ZYDIS_MNEMONIC_BLSI:
+            case ZYDIS_MNEMONIC_BLSMSK:
+            case ZYDIS_MNEMONIC_BLSR:
+            case ZYDIS_MNEMONIC_TZCNT:
+            case ZYDIS_MNEMONIC_LZCNT:
+            case ZYDIS_MNEMONIC_MOVBE:
+                return FindMatchingPatch(decoded) != nullptr;
+            default:
+                return false;
         }
     };
     const auto is_short_sse4a = [sse4a, &is_bmi](const DecodedCodeInstruction& decoded) {
@@ -2379,8 +2289,7 @@ u64 PatchShortSse4aInstructions(u64 segment_addr, u64 segment_size,
             continue;
         }
 
-        const auto function =
-            DecodeFunction(function_start, function_end, segment_addr, segment_end);
+        const auto function = DecodeFunction(function_start, function_end, segment_addr, segment_end);
         uintptr_t covered_until = 0;
         for (const auto& [site, site_decoded] : function.instructions) {
             if (site < covered_until || module->patched.contains(reinterpret_cast<u8*>(site))) {
@@ -2402,8 +2311,7 @@ u64 PatchShortSse4aInstructions(u64 segment_addr, u64 segment_size,
             // run as BSF/BSR without a fault on these CPUs.
             const auto trap_site = [&](const char* why) {
                 BmiTrapSite trap{site_decoded.instruction, {}};
-                std::copy_n(site_decoded.operands.begin(), trap.operands.size(),
-                            trap.operands.begin());
+                std::copy_n(site_decoded.operands.begin(), trap.operands.size(), trap.operands.begin());
                 g_bmi_trap_sites.emplace(site, trap);
                 auto* bytes = reinterpret_cast<u8*>(site);
                 bytes[0] = 0x0F;
@@ -2431,8 +2339,7 @@ u64 PatchShortSse4aInstructions(u64 segment_addr, u64 segment_size,
                 bool ends_span = false;
                 if (it == function.instructions.end()) {
                     reason = "not decoded";
-                } else if (continuation != site &&
-                           function.branch_targets.contains(continuation)) {
+                } else if (continuation != site && function.branch_targets.contains(continuation)) {
                     reason = "branch target inside span";
                 } else if (it->second.instruction.meta.category == ZYDIS_CATEGORY_CALL) {
                     reason = "call inside span";
@@ -2466,8 +2373,7 @@ u64 PatchShortSse4aInstructions(u64 segment_addr, u64 segment_size,
                     continue;
                 }
                 LOG_WARNING(Core, "Short {} at {:#x} left to the trap handler: {}",
-                            ZydisMnemonicGetString(site_decoded.instruction.mnemonic), site,
-                            reason);
+                            ZydisMnemonicGetString(site_decoded.instruction.mnemonic), site, reason);
                 continue;
             }
 
@@ -2487,8 +2393,8 @@ u64 PatchShortSse4aInstructions(u64 segment_addr, u64 segment_size,
                     }
                     if (patch != nullptr && patch->trampoline) {
                         // CPU patch generators preserve the guest red zone themselves.
-                        patch->generator(reinterpret_cast<void*>(decoded->address),
-                                         decoded->operands.data(), trampoline_gen);
+                        patch->generator(reinterpret_cast<void*>(decoded->address), decoded->operands.data(),
+                                         trampoline_gen);
                     } else if (!EncodeRelocatedInstruction(*decoded, trampoline_gen)) {
                         valid = false;
                         break;
@@ -2540,7 +2446,7 @@ u64 PatchShortSse4aInstructions(u64 segment_addr, u64 segment_size,
             while (at < end) {
                 const auto decoded = DecodeCodeInstruction(at, end);
                 if (decoded.instruction.length == 0) {
-                    return; // data, or not an instruction boundary
+                    return;  // data, or not an instruction boundary
                 }
                 if (is_bmi(decoded)) {
                     sites.push_back(decoded);
@@ -2554,8 +2460,8 @@ u64 PatchShortSse4aInstructions(u64 segment_addr, u64 segment_size,
                 }
                 if (gap_count < 8) {
                     LOG_WARNING(Core, "{} at {:#x} (segment +{:#x}) in code no decoded path reaches",
-                                ZydisMnemonicGetString(decoded.instruction.mnemonic),
-                                decoded.address, decoded.address - segment_addr);
+                                ZydisMnemonicGetString(decoded.instruction.mnemonic), decoded.address,
+                                decoded.address - segment_addr);
                 }
                 if (decoded.instruction.length >= NearJumpSize) {
                     if (TryPatch(bytes, module).first) {
@@ -2586,12 +2492,13 @@ u64 PatchShortSse4aInstructions(u64 segment_addr, u64 segment_size,
         }
     }
     if (trap_count) {
-        LOG_WARNING(Core, "{} short BMI1/LZCNT/MOVBE sites run from the illegal instruction "
-                    "handler (not relocatable)", trap_count);
+        LOG_WARNING(Core,
+                    "{} short BMI1/LZCNT/MOVBE sites run from the illegal instruction "
+                    "handler (not relocatable)",
+                    trap_count);
     }
     if (gap_count) {
-        LOG_WARNING(Core, "{} BMI1/LZCNT/MOVBE sites patched in code no decoded path reaches",
-                    gap_count);
+        LOG_WARNING(Core, "{} BMI1/LZCNT/MOVBE sites patched in code no decoded path reaches", gap_count);
     }
     return patched_count;
 }
@@ -2633,8 +2540,7 @@ static void GenerateClockCall(Xbyak::CodeGenerator& c, void* clock) {
     c.lea(rsp, ptr[rsp + GuestRedZoneSize]);
 }
 
-u64 PatchRdtscInstructions(u64 segment_addr, u64 segment_size,
-                           std::span<const uintptr_t> function_starts, void* clock,
+u64 PatchRdtscInstructions(u64 segment_addr, u64 segment_size, std::span<const uintptr_t> function_starts, void* clock,
                            u64* unpatched) {
     *unpatched = 0;
     auto* module = GetContainingModule(reinterpret_cast<void*>(segment_addr));
@@ -2671,8 +2577,7 @@ u64 PatchRdtscInstructions(u64 segment_addr, u64 segment_size,
             continue;
         }
 
-        const auto function =
-            DecodeFunction(function_start, function_end, segment_addr, segment_end);
+        const auto function = DecodeFunction(function_start, function_end, segment_addr, segment_end);
         uintptr_t covered_until = 0;
         for (const auto& [site, site_decoded] : function.instructions) {
             if (site < covered_until || site_decoded.instruction.mnemonic != ZYDIS_MNEMONIC_RDTSC ||
@@ -2689,16 +2594,14 @@ u64 PatchRdtscInstructions(u64 segment_addr, u64 segment_size,
                 const auto it = function.instructions.find(continuation);
                 if (it == function.instructions.end()) {
                     reason = "not decoded";
-                } else if (continuation != site &&
-                           function.branch_targets.contains(continuation)) {
+                } else if (continuation != site && function.branch_targets.contains(continuation)) {
                     reason = "branch target inside span";
                 } else if (it->second.instruction.meta.category == ZYDIS_CATEGORY_CALL ||
                            IsControlFlowTerminator(it->second.instruction) ||
                            it->second.instruction.meta.category == ZYDIS_CATEGORY_COND_BR) {
                     reason = "control flow inside span";
-                } else if (continuation != site &&
-                           (it->second.instruction.mnemonic == ZYDIS_MNEMONIC_RDTSC ||
-                            FindMatchingPatch(it->second) != nullptr)) {
+                } else if (continuation != site && (it->second.instruction.mnemonic == ZYDIS_MNEMONIC_RDTSC ||
+                                                    FindMatchingPatch(it->second) != nullptr)) {
                     reason = "another patched instruction inside span";
                 } else if (module->patched.contains(reinterpret_cast<u8*>(continuation))) {
                     reason = "already patched";
@@ -2763,8 +2666,7 @@ u64 PatchRdtscInstructions(u64 segment_addr, u64 segment_size,
 
 #else
 
-RedZonePatchResult PatchRedZoneMemoryInstructions(u64, u64, std::span<const uintptr_t>,
-                                                  std::span<const uintptr_t>) {
+RedZonePatchResult PatchRedZoneMemoryInstructions(u64, u64, std::span<const uintptr_t>, std::span<const uintptr_t>) {
     return {};
 }
 
@@ -2805,12 +2707,11 @@ static bool PatchesIllegalInstructionHandler(void* context) {
 #if defined(_WIN32)
     // Windows static guest red-zone protection
     const bool inspect_short_cpu_patch =
-        !WindowsGuestRedZoneProtection::IsStaticPatchingEnabled() ||
-        GetContainingModule(code_address) != nullptr;
+        !WindowsGuestRedZoneProtection::IsStaticPatchingEnabled() || GetContainingModule(code_address) != nullptr;
 #else
     constexpr bool inspect_short_cpu_patch = true;
 #endif
-    if (inspect_short_cpu_patch && // Windows static guest red-zone protection
+    if (inspect_short_cpu_patch &&  // Windows static guest red-zone protection
         Is4ByteExtrqOrInsertq(code_address)) {
         // The instruction is not big enough for a relative jump, don't try to patch it and pass it
         // to our illegal instruction interpreter directly
@@ -2819,11 +2720,9 @@ static bool PatchesIllegalInstructionHandler(void* context) {
         if (!TryPatchJit(code_address)) {
             ZydisDecodedInstruction instruction;
             ZydisDecodedOperand operands[ZYDIS_MAX_OPERAND_COUNT];
-            const auto status =
-                Common::Decoder::Instance()->decodeInstruction(instruction, operands, code_address);
+            const auto status = Common::Decoder::Instance()->decodeInstruction(instruction, operands, code_address);
 #if defined(_WIN32)
-            if (ZYAN_SUCCESS(status) && instruction.mnemonic == ZYDIS_MNEMONIC_MOVBE &&
-                FilterNoMOVBE(operands)) {
+            if (ZYAN_SUCCESS(status) && instruction.mnemonic == ZYDIS_MNEMONIC_MOVBE && FilterNoMOVBE(operands)) {
                 return TryEmulateMovbe(context, code_address, instruction, operands);
             }
 #endif
@@ -2831,8 +2730,8 @@ static bool PatchesIllegalInstructionHandler(void* context) {
                 const auto disassembled = Common::Decoder::Instance()->disassembleInst(
                     instruction, operands, std::bit_cast<u64>(code_address));
                 LOG_ERROR(Core, "Failed to patch address {:x} -- mnemonic: {}, instruction: {}",
-                          reinterpret_cast<u64>(code_address),
-                          ZydisMnemonicGetString(instruction.mnemonic), disassembled);
+                          reinterpret_cast<u64>(code_address), ZydisMnemonicGetString(instruction.mnemonic),
+                          disassembled);
             } else {
                 LOG_ERROR(Core, "Failed to patch address {:x} -- mnemonic: (failed to decode)",
                           reinterpret_cast<u64>(code_address));
@@ -2854,15 +2753,13 @@ static void PatchesInit() {
     }
 }
 
-void RegisterPatchModule(void* module_ptr, u64 module_size, void* trampoline_area_ptr,
-                         u64 trampoline_area_size) {
+void RegisterPatchModule(void* module_ptr, u64 module_size, void* trampoline_area_ptr, u64 trampoline_area_size) {
     std::call_once(init_flag, PatchesInit);
 
     const auto module_addr = reinterpret_cast<u64>(module_ptr);
     modules.emplace(std::piecewise_construct, std::forward_as_tuple(module_addr),
                     std::forward_as_tuple(static_cast<u8*>(module_ptr), module_size,
-                                          static_cast<u8*>(trampoline_area_ptr),
-                                          trampoline_area_size));
+                                          static_cast<u8*>(trampoline_area_ptr), trampoline_area_size));
 }
 
 void PrePatchInstructions(u64 segment_addr, u64 segment_size) {
@@ -2876,4 +2773,4 @@ void PrePatchInstructions(u64 segment_addr, u64 segment_size) {
 #endif
 }
 
-} // namespace Core
+}  // namespace Core

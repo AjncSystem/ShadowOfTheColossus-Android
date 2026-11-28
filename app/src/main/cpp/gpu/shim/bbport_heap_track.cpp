@@ -30,7 +30,7 @@ void __real_free(void* pointer);
 namespace {
 
 constexpr int Frames = 14;
-constexpr uint32_t SampleShift = 3; // one pointer in 8
+constexpr uint32_t SampleShift = 3;  // one pointer in 8
 constexpr size_t TableSize = size_t{1} << 23;
 constexpr uint32_t StackTableSize = 1u << 16;
 
@@ -64,8 +64,7 @@ size_t Slot(uintptr_t pointer) {
 
 uint32_t InternStack(void* const* frames, uint32_t depth, uint32_t hash) {
     // Stacks are never removed; probe by hash in the same fixed table.
-    for (uint32_t i = 0, s = hash & (StackTableSize - 1); i < StackTableSize;
-         ++i, s = (s + 1) & (StackTableSize - 1)) {
+    for (uint32_t i = 0, s = hash & (StackTableSize - 1); i < StackTableSize; ++i, s = (s + 1) & (StackTableSize - 1)) {
         Stack& stack = stacks[s];
         if (stack.depth == 0) {
             if (stack_count >= StackTableSize / 2) {
@@ -95,8 +94,7 @@ void Remove(uintptr_t pointer) {
     }
     // Backward-shift deletion keeps every probe chain unbroken.
     size_t hole = s;
-    for (size_t next = (hole + 1) & (TableSize - 1); table[next].pointer != 0;
-         next = (next + 1) & (TableSize - 1)) {
+    for (size_t next = (hole + 1) & (TableSize - 1); table[next].pointer != 0; next = (next + 1) & (TableSize - 1)) {
         const size_t home = Slot(table[next].pointer);
         if (((next - home) & (TableSize - 1)) >= ((next - hole) & (TableSize - 1))) {
             table[hole] = table[next];
@@ -116,7 +114,7 @@ void Track(void* pointer, size_t size) {
     const uint32_t depth = RtlCaptureStackBackTrace(2, Frames, frames, &hash);
     AcquireSRWLockExclusive(&lock);
     const uintptr_t key = reinterpret_cast<uintptr_t>(pointer);
-    Remove(key); // a pointer freed by a path this file does not see
+    Remove(key);  // a pointer freed by a path this file does not see
     const uint32_t stack = depth ? InternStack(frames, depth, hash) : 0;
     size_t s = Slot(key);
     for (size_t i = 0; i < TableSize && table[s].pointer != 0; ++i) {
@@ -141,14 +139,13 @@ void Untrack(void* pointer) {
 void PrintFrame(FILE* out, void* frame) {
     HMODULE module = nullptr;
     char name[MAX_PATH] = "?";
-    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                            static_cast<LPCSTR>(frame), &module) &&
         GetModuleFileNameA(module, name, sizeof(name))) {
         const char* base = std::max(std::strrchr(name, '\\'), std::strrchr(name, '/'));
-        std::fprintf(out, " %s+0x%llx", base ? base + 1 : name,
-                     static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(frame) -
-                                                     reinterpret_cast<uintptr_t>(module)));
+        std::fprintf(
+            out, " %s+0x%llx", base ? base + 1 : name,
+            static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(frame) - reinterpret_cast<uintptr_t>(module)));
     } else {
         std::fprintf(out, " 0x%llx", static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(frame)));
     }
@@ -223,7 +220,7 @@ struct Init {
     }
 } init;
 
-} // namespace
+}  // namespace
 
 extern "C" {
 void* __wrap_malloc(size_t size) {

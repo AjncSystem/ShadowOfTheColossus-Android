@@ -288,9 +288,10 @@ bool RunM1SelfTest(const std::string& home, std::string* report) {
     // 2
     run_at(p.main_callback);
     snprintf(buf, sizeof(buf), "r12=%" PRIu64 " (want 113), r13 %s, rsp %s", thread->Reg(REG_R12),
-             thread->Reg(REG_R13) == kCalleeSaved ? "kept" : "CLOBBERED", thread->Reg(REG_RSP) == rsp0 ? "ok" : "MOVED");
-    check("host->guest callback", thread->Reg(REG_R12) == 49 + 64 && thread->Reg(REG_R13) == kCalleeSaved &&
-                                      thread->Reg(REG_RSP) == rsp0, buf);
+             thread->Reg(REG_R13) == kCalleeSaved ? "kept" : "CLOBBERED",
+             thread->Reg(REG_RSP) == rsp0 ? "ok" : "MOVED");
+    check("host->guest callback",
+          thread->Reg(REG_R12) == 49 + 64 && thread->Reg(REG_R13) == kCalleeSaved && thread->Reg(REG_RSP) == rsp0, buf);
 
     // 3
     run_at(p.main_float);
@@ -334,8 +335,8 @@ bool RunM1SelfTest(const std::string& home, std::string* report) {
     t0 = NowSeconds();
     const uint64_t native_result = NativeLoop(kLoopN);
     const double native_s = NowSeconds() - t0;
-    snprintf(buf, sizeof(buf), "guest %.0f ms, native %.0f ms -> guest at %.0f%% of native, results %s",
-             guest_s * 1e3, native_s * 1e3, 100.0 * native_s / guest_s, guest_result == native_result ? "match" : "DIFFER");
+    snprintf(buf, sizeof(buf), "guest %.0f ms, native %.0f ms -> guest at %.0f%% of native, results %s", guest_s * 1e3,
+             native_s * 1e3, 100.0 * native_s / guest_s, guest_result == native_result ? "match" : "DIFFER");
     check("bench int loop 200M", guest_result == native_result, buf);
 
     // 6b
@@ -344,7 +345,8 @@ bool RunM1SelfTest(const std::string& home, std::string* report) {
     run_at(p.bench_hle);
     const double hle_s = NowSeconds() - t0;
     const uint64_t calls = cpu.HleCallCount() - calls_before;
-    snprintf(buf, sizeof(buf), "%" PRIu64 " calls, %.0f ns per guest->host->guest round trip", calls, hle_s * 1e9 / kHleN);
+    snprintf(buf, sizeof(buf), "%" PRIu64 " calls, %.0f ns per guest->host->guest round trip", calls,
+             hle_s * 1e9 / kHleN);
     check("bench HLE call", calls == kHleN, buf);
 
     // 6c

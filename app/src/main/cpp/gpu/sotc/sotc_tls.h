@@ -14,4 +14,4 @@ struct Tcb {
 inline u32 GetTcbKey() {
     return 0;
 }
-} // namespace Core
+}  // namespace Core

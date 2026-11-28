@@ -44,7 +44,7 @@ private:
     bool text_requested{}, text_active{};
     int text_state{};
     std::string text, text_prompt, base_title;
-    std::string title_suffix; ///< sotc: " · v01.01 · 60 FPS" (game version and frame rate)
+    std::string title_suffix;  ///< sotc: " · v01.01 · 60 FPS" (game version and frame rate)
     u64 title_flips{};
     u64 title_ticks{};
     void UpdateTitleStats();
@@ -53,4 +53,4 @@ private:
     WindowSystemInfo window_info{};
 };
 
-} // namespace Frontend
+}  // namespace Frontend

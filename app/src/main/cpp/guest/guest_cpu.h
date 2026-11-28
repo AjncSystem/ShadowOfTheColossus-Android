@@ -16,12 +16,10 @@
 #include <string>
 #include <vector>
 
-namespace FEXCore {
-namespace Core {
+namespace FEXCore { namespace Core {
 struct CpuStateFrame;
 struct InternalThreadState;
-} // namespace Core
-} // namespace FEXCore
+}}  // namespace FEXCore::Core
 
 namespace sotc::guest {
 
@@ -70,12 +68,12 @@ class GuestThread {
 public:
     ~GuestThread();
     FEXCore::Core::InternalThreadState* Native() const { return native_; }
-    uint64_t Reg(int index) const;        // FEXCore::X86State::REG_*
+    uint64_t Reg(int index) const;  // FEXCore::X86State::REG_*
     void SetReg(int index, uint64_t v);
     uint64_t Rip() const;
     void SetRip(uint64_t rip);
-    void SetFsBase(uint64_t base);        // PS4 TLS lives at fs:0
-    void SetGsBase(uint64_t base);        // SotC-PC's linker rewrote the game's fs:[0] loads to gs:[0]
+    void SetFsBase(uint64_t base);  // PS4 TLS lives at fs:0
+    void SetGsBase(uint64_t base);  // SotC-PC's linker rewrote the game's fs:[0] loads to gs:[0]
 
 private:
     friend class GuestCpu;
@@ -145,4 +143,4 @@ private:
     GuestCpuInfo info_;
 };
 
-} // namespace sotc::guest
+}  // namespace sotc::guest

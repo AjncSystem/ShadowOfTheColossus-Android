@@ -38,6 +38,6 @@ public:
     void PauseGuestThreads() {}
     void ResumeGuestThreads() {}
 };
-} // namespace DebugStateType
+}  // namespace DebugStateType
 inline DebugStateType::DebugStateImpl DebugStateInstance;
 #define DebugState DebugStateInstance

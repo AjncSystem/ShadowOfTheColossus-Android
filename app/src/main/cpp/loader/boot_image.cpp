@@ -62,7 +62,8 @@ bool BootImage::Parse(const std::string& file, std::string* error) {
     const uint64_t ns = f.Read64(), nr = f.Read64(), import_count = f.Read64();
     capabilities = f.Read64();
     if (capabilities & ~uint64_t{1}) return Fail(error, "unknown runtime capabilities");
-    if (!size || size > 512ull * 1024 * 1024 || entry >= size || !ns || ns > 64 || nr > 1000000 || import_count > 100000)
+    if (!size || size > 512ull * 1024 * 1024 || entry >= size || !ns || ns > 64 || nr > 1000000 ||
+        import_count > 100000)
         return Fail(error, "boot file limits exceeded");
 
     procparam = f.Read64();
@@ -79,8 +80,9 @@ bool BootImage::Parse(const std::string& file, std::string* error) {
         return Fail(error, "invalid eboot TLS metadata");
     for (const auto& x : modules) {
         if (x.base >= size || !x.size || x.size > size - x.base || x.init < x.base || x.init - x.base >= x.size ||
-            (x.tls_module && (x.tls_address >= size || x.tls_memsz > size - x.tls_address || x.tls_memsz > 1024 * 1024 ||
-                              x.tls_filesz > x.tls_memsz || x.tls_module < 2 || x.tls_module > 7)))
+            (x.tls_module &&
+             (x.tls_address >= size || x.tls_memsz > size - x.tls_address || x.tls_memsz > 1024 * 1024 ||
+              x.tls_filesz > x.tls_memsz || x.tls_module < 2 || x.tls_module > 7)))
             return Fail(error, "invalid linked module metadata");
     }
     if (nb > import_count) return Fail(error, "invalid binding count");
@@ -131,12 +133,14 @@ bool BootImage::Parse(const std::string& file, std::string* error) {
     for (uint64_t i = 0; i < import_count; ++i) {
         if (!binding_address[i]) continue;
         if (!Mapped(binding_address[i], 1)) return Fail(error, "unmapped native export");
-        if (binding_kind[i] == 1 && !Executable(binding_address[i])) return Fail(error, "native function is not executable");
+        if (binding_kind[i] == 1 && !Executable(binding_address[i]))
+            return Fail(error, "native function is not executable");
     }
 
     image_file_offset = static_cast<uint64_t>(ftell(f.f));
     if (fseek(f.f, 0, SEEK_END) != 0) return Fail(error, "cannot size the boot image");
-    if (static_cast<uint64_t>(ftell(f.f)) != image_file_offset + size) return Fail(error, "incorrect memory image size");
+    if (static_cast<uint64_t>(ftell(f.f)) != image_file_offset + size)
+        return Fail(error, "incorrect memory image size");
     return true;
 }
 

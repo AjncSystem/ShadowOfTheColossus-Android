@@ -23,4 +23,4 @@ public:
     VAddr SystemReservedVirtualBase() const { return 0x7'0000'0000ULL; }
     u64 SystemReservedVirtualSize() const { return 0x1'0000'0000ULL; }
 };
-} // namespace Core
+}  // namespace Core

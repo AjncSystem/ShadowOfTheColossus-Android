@@ -11,10 +11,9 @@ class SymbolsResolver {
 public:
     void AddSymbol(const char* nid, const char* library, const char* module, SymbolType type, u64 address);
 };
-} // namespace Core::Loader
+}  // namespace Core::Loader
 
-#define LIB_FUNCTION(nid, lib, libversion, mod, function)                                          \
-    sym->AddSymbol(nid, lib, mod, Core::Loader::SymbolType::Function,                             \
-                   reinterpret_cast<u64>(function))
-#define LIB_OBJ(nid, lib, libversion, mod, obj)                                                    \
+#define LIB_FUNCTION(nid, lib, libversion, mod, function) \
+    sym->AddSymbol(nid, lib, mod, Core::Loader::SymbolType::Function, reinterpret_cast<u64>(function))
+#define LIB_OBJ(nid, lib, libversion, mod, obj) \
     sym->AddSymbol(nid, lib, mod, Core::Loader::SymbolType::Object, reinterpret_cast<u64>(obj))

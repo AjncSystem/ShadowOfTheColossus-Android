@@ -19,4 +19,4 @@ void WsDiagCopy(const void* source, const void* guest, const void* dest, size_t 
 void WsDiagCopyDone(uint64_t ns_before, size_t size);
 /// The window's line without the "SOTC WS " prefix (also resets it); empty when disabled.
 std::string WsDiagLine();
-}
+}  // namespace BbMemReport

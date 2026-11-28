@@ -26,7 +26,7 @@ void SetActiveMode(WindowsGuestRedZoneProtectionMode mode) noexcept;
 WindowsGuestRedZoneProtectionMode GetActiveMode() noexcept;
 bool IsStaticPatchingEnabled() noexcept;
 
-} // namespace Core::WindowsGuestRedZoneProtection
+}  // namespace Core::WindowsGuestRedZoneProtection
 
 // ============================================================================
 // End Windows static guest red-zone protection
@@ -52,8 +52,7 @@ struct RedZonePatchResult {
 };
 
 /// Registers a module for patching, providing an area to generate trampoline code.
-void RegisterPatchModule(void* module_ptr, u64 module_size, void* trampoline_area_ptr,
-                         u64 trampoline_area_size);
+void RegisterPatchModule(void* module_ptr, u64 module_size, void* trampoline_area_ptr, u64 trampoline_area_size);
 
 /// Applies CPU patches that need to be done before beginning executions.
 void PrePatchInstructions(u64 segment_addr, u64 segment_size);
@@ -78,14 +77,12 @@ bool NeedsBmiEmulation();
 /// instructions into trampolines, so they never reach the illegal-instruction handler. On Windows
 /// exception dispatch writes below RSP and clobbers the guest red zone, which corrupts leaf
 /// functions that keep temporaries there. Returns the number of instructions patched.
-u64 PatchShortSse4aInstructions(u64 segment_addr, u64 segment_size,
-                                std::span<const uintptr_t> function_starts);
+u64 PatchShortSse4aInstructions(u64 segment_addr, u64 segment_size, std::span<const uintptr_t> function_starts);
 
 /// sotc: points every rdtsc at `clock` (a host function returning the TSC replacement), for
 /// systems whose cores disagree on the TSC. Returns the number of sites patched; `unpatched`
 /// counts the sites that could not be (they keep reading the host TSC). Windows only.
-u64 PatchRdtscInstructions(u64 segment_addr, u64 segment_size,
-                           std::span<const uintptr_t> function_starts, void* clock,
+u64 PatchRdtscInstructions(u64 segment_addr, u64 segment_size, std::span<const uintptr_t> function_starts, void* clock,
                            u64* unpatched);
 
-} // namespace Core
+}  // namespace Core

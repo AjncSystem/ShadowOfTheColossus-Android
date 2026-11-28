@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include <vector> // Windows static guest red-zone protection
+#include <vector>  // Windows static guest red-zone protection
 
 #include "common/types.h"
 
@@ -35,16 +35,15 @@ enum {
 
 /// Information encoded in the EH frame header.
 struct EHHeaderInfo {
-    uintptr_t eh_frame_ptr{};    // Windows static guest red-zone protection
-    size_t fde_count{};          // Windows static guest red-zone protection
-    uintptr_t table{};           // Windows static guest red-zone protection
-    uintptr_t datarel_base{};    // Windows static guest red-zone protection
-    u8 table_enc{DW_EH_PE_omit}; // Windows static guest red-zone protection
+    uintptr_t eh_frame_ptr{};     // Windows static guest red-zone protection
+    size_t fde_count{};           // Windows static guest red-zone protection
+    uintptr_t table{};            // Windows static guest red-zone protection
+    uintptr_t datarel_base{};     // Windows static guest red-zone protection
+    u8 table_enc{DW_EH_PE_omit};  // Windows static guest red-zone protection
 };
 
 bool DecodeEHHdr(uintptr_t ehHdrStart, uintptr_t ehHdrEnd, EHHeaderInfo& ehHdrInfo);
 // Windows static guest red-zone protection
-bool DecodeEHHdrTable(const EHHeaderInfo& ehHdrInfo, uintptr_t ehHdrEnd,
-                      std::vector<uintptr_t>& functionStarts);
+bool DecodeEHHdrTable(const EHHeaderInfo& ehHdrInfo, uintptr_t ehHdrEnd, std::vector<uintptr_t>& functionStarts);
 
-} // namespace Dwarf
+}  // namespace Dwarf

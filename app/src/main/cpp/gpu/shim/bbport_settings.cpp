@@ -83,7 +83,7 @@ void Set(Values& v, const std::string& key, const std::string& value) {
     }
 }
 
-} // namespace
+}  // namespace
 
 Values& Get() {
     static Values values;
@@ -117,12 +117,18 @@ void Load() {
         }
     }
     const std::pair<const char*, const char*> env_keys[] = {
-        {"BB_FSR_SHARPNESS", "sharpness"},        {"BB_JITTER", "jitter"},
-        {"BB_REACTIVE", "reactive"},              {"BB_REACTIVE_SCALE", "reactive_scale"},
-        {"BB_REACTIVE_THRESHOLD", "reactive_threshold"}, {"BB_REACTIVE_MAX", "reactive_max"},
-        {"BB_UPSCALE_PRESET", "preset"},            {"BB_OBJECT_MOTION", "object_motion"},
-        {"SOTC_MOUSE", "mouse_enabled"},             {"SOTC_MOUSE_SENS", "mouse_sens"},
-        {"SOTC_MOUSE_INVERT", "mouse_invert"},       {"BB_FULLSCREEN", "fullscreen"},
+        {"BB_FSR_SHARPNESS", "sharpness"},
+        {"BB_JITTER", "jitter"},
+        {"BB_REACTIVE", "reactive"},
+        {"BB_REACTIVE_SCALE", "reactive_scale"},
+        {"BB_REACTIVE_THRESHOLD", "reactive_threshold"},
+        {"BB_REACTIVE_MAX", "reactive_max"},
+        {"BB_UPSCALE_PRESET", "preset"},
+        {"BB_OBJECT_MOTION", "object_motion"},
+        {"SOTC_MOUSE", "mouse_enabled"},
+        {"SOTC_MOUSE_SENS", "mouse_sens"},
+        {"SOTC_MOUSE_INVERT", "mouse_invert"},
+        {"BB_FULLSCREEN", "fullscreen"},
     };
     for (const auto& [env, key] : env_keys) {
         if (const char* value = std::getenv(env)) {
@@ -145,8 +151,7 @@ void ConfigureUpscalerSupport(bool fsr4, bool fsr411) {
     v.fsr4_supported = fsr4;
     v.fsr411_supported = fsr4 && fsr411;
     const int requested = v.upscaler;
-    if ((requested == UpscalerFsr4 && !v.fsr4_supported) ||
-        (requested == UpscalerFsr411 && !v.fsr411_supported)) {
+    if ((requested == UpscalerFsr4 && !v.fsr4_supported) || (requested == UpscalerFsr411 && !v.fsr411_supported)) {
         v.fsr4_problem = "GPU does not support the selected FSR 4 shaders; using FSR 3.1";
         std::printf("Upscaler: %s unsupported on this GPU; falling back to FSR 3.1 before the first frame\n",
                     UpscalerName(requested));
@@ -174,17 +179,15 @@ bool FixedRenderSession() {
 
 int RenderPreset() {
     const auto& v = Get();
-    return FixedRenderSession() ? v.startup_preset :
-        v.upscaler == UpscalerTaa ? NativeAA : v.preset.load();
+    return FixedRenderSession() ? v.startup_preset : v.upscaler == UpscalerTaa ? NativeAA : v.preset.load();
 }
 
 bool ResolutionNeedsRestart() {
     const auto& v = Get();
     // TAA needs the live path (native guest targets): run.sh selects it on restart.
-    return FixedRenderSession() &&
-        (v.preset != v.startup_preset || v.output_res != v.startup_output_res ||
-         (v.upscaler == UpscalerOff) != (v.startup_upscaler == UpscalerOff) ||
-         (v.upscaler == UpscalerTaa) != (v.startup_upscaler == UpscalerTaa));
+    return FixedRenderSession() && (v.preset != v.startup_preset || v.output_res != v.startup_output_res ||
+                                    (v.upscaler == UpscalerOff) != (v.startup_upscaler == UpscalerOff) ||
+                                    (v.upscaler == UpscalerTaa) != (v.startup_upscaler == UpscalerTaa));
 }
 
 void Save() {
@@ -199,24 +202,20 @@ void Save() {
                  "upscaler=%s\npreset=%d\nsharpen=%d\nsharpness=%.2f\njitter=%d\n"
                  "reactive=%d\nobject_motion=%d\nreactive_scale=%.2f\nreactive_threshold=%.2f\nreactive_max=%.2f\n"
                  "debug_view=%d\nshow_fps=%d\nfsr4_auto_exposure=%d\nfsr4_invert_jitter=%d\n",
-                 UpscalerName(v.upscaler), v.preset.load(), int(v.sharpen.load()),
-                 v.sharpness.load(), int(v.jitter.load()), int(v.reactive.load()),
-                 int(v.object_motion.load()),
-                 v.reactive_scale.load(), v.reactive_threshold.load(), v.reactive_max.load(),
-                 v.debug_view.load(), int(v.show_fps.load()),
+                 UpscalerName(v.upscaler), v.preset.load(), int(v.sharpen.load()), v.sharpness.load(),
+                 int(v.jitter.load()), int(v.reactive.load()), int(v.object_motion.load()), v.reactive_scale.load(),
+                 v.reactive_threshold.load(), v.reactive_max.load(), v.debug_view.load(), int(v.show_fps.load()),
                  int(v.fsr4_auto_exposure.load()), int(v.fsr4_invert_jitter.load()));
     // Read by patches.py at start.
     for (int e = 0; e < EffectCount; ++e) {
         std::fprintf(file, "%s=%d\n", Effects[e].key, int(v.effects[e].load()));
     }
-    std::fprintf(file, "model_lod=%d\noutput_res=%dx%d\n", v.model_lod.load(),
-                 OutputWidths[v.output_res], OutputHeights[v.output_res]);
-    std::fprintf(file, "mouse=%d\nmouse_sens=%.2f\nmouse_invert=%d\nfullscreen=%d\n",
-                 int(v.mouse_enabled.load()), v.mouse_sens.load(),
-                 int(v.mouse_invert.load()), int(v.fullscreen.load()));
+    std::fprintf(file, "model_lod=%d\noutput_res=%dx%d\n", v.model_lod.load(), OutputWidths[v.output_res],
+                 OutputHeights[v.output_res]);
+    std::fprintf(file, "mouse=%d\nmouse_sens=%.2f\nmouse_invert=%d\nfullscreen=%d\n", int(v.mouse_enabled.load()),
+                 v.mouse_sens.load(), int(v.mouse_invert.load()), int(v.fullscreen.load()));
     // Read by run.sh at start.
-    std::fprintf(file, "live_resolution=%s\n", v.live_resolution < 0 ? "auto"
-                                                  : v.live_resolution ? "1" : "0");
+    std::fprintf(file, "live_resolution=%s\n", v.live_resolution < 0 ? "auto" : v.live_resolution ? "1" : "0");
     std::fclose(file);
 }
 
@@ -226,8 +225,8 @@ float PresetScale(int preset) {
 }
 
 const char* PresetName(int preset) {
-    static constexpr const char* names[PresetCount] = {"Native AA", "Quality", "Balanced",
-                                                       "Performance", "Ultra Performance"};
+    static constexpr const char* names[PresetCount] = {"Native AA", "Quality", "Balanced", "Performance",
+                                                       "Ultra Performance"};
     return names[std::clamp(preset, 0, PresetCount - 1)];
 }
 
@@ -236,4 +235,4 @@ const char* UpscalerName(int upscaler) {
     return names[std::clamp(upscaler, 0, UpscalerCount - 1)];
 }
 
-} // namespace BbSettings
+}  // namespace BbSettings

@@ -92,9 +92,7 @@ public:
         return stubs.Make(cpu.RegisterHostFunction(name, reinterpret_cast<const void*>(fn)), halt);
     }
 
-    uint64_t Data(uint32_t, const std::string& nid) override {
-        return runtime_resolve(nid.c_str(), 1);
-    }
+    uint64_t Data(uint32_t, const std::string& nid) override { return runtime_resolve(nid.c_str(), 1); }
 
     // M4: window, Vulkan device (Turnip), presenter and GPU command processor, between reading
     // the image and binding the imports, as probe.c does.
@@ -174,7 +172,8 @@ void RunM3(const M3Paths& paths, std::string* report) {
     if (SfoValue(sfo, "INSTALL_DIR_SAVEDATA", id, sizeof(id)) || SfoValue(sfo, "TITLE_ID", id, sizeof(id)))
         runtime_savedata_configure(id);
     if (SfoValue(sfo, "TITLE_ID", title_id, sizeof(title_id))) runtime_content_title(title_id);
-    Appendf(*report, "app0 %s (title %s), user %s\n", paths.app0.c_str(), title_id[0] ? title_id : "?", paths.user_dir.c_str());
+    Appendf(*report, "app0 %s (title %s), user %s\n", paths.app0.c_str(), title_id[0] ? title_id : "?",
+            paths.user_dir.c_str());
     imports.sfo_path = sfo;
     if (title_id[0]) imports.serial = title_id;
     imports.user_dir = paths.user_dir;

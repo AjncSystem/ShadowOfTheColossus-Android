@@ -46,9 +46,7 @@ public:
         }
     }
 
-    bool Enabled() const {
-        return !threads.empty();
-    }
+    bool Enabled() const { return !threads.empty(); }
 
     void Async(std::function<void()> task) {
         {
@@ -189,9 +187,7 @@ private:
         u64 seen = 0;
         std::unique_lock lk{mutex};
         while (true) {
-            cv.wait(lk, [&] {
-                return stop || !async_tasks.empty() || (generation != seen && current);
-            });
+            cv.wait(lk, [&] { return stop || !async_tasks.empty() || (generation != seen && current); });
             if (stop) {
                 return;
             }
@@ -218,8 +214,8 @@ private:
     u64 generation = 0;
     bool stop = false;
     std::deque<Task> async_tasks;
-    std::deque<Epoch> epochs; ///< back() is open for new copies
-    u64 epoch_base = 0;       ///< epoch number of epochs.front()
+    std::deque<Epoch> epochs;  ///< back() is open for new copies
+    u64 epoch_base = 0;        ///< epoch number of epochs.front()
     std::size_t pending = 0;
     bool draining = false;
 };
@@ -235,7 +231,7 @@ struct Batch {
 };
 thread_local Batch batch;
 
-} // namespace
+}  // namespace
 
 bool Enabled() {
     return GetPool().Enabled() && !BbToggle::Disabled(BbToggle::ParallelCopies);
@@ -304,4 +300,4 @@ void ParallelFor(std::size_t count, const std::function<void(std::size_t)>& task
     GetPool().Run(count, task);
 }
 
-} // namespace BbCopy
+}  // namespace BbCopy

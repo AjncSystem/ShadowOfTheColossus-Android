@@ -19,8 +19,7 @@ extern "C" int sotc_patch_eboot(const SotcPatchRequest* request, SotcPatchResult
     *result = {};
     result->needs_sse4a = Core::NeedsSse4aEmulation() ? 1 : 0;
     result->needs_bmi = Core::NeedsBmiEmulation() ? 1 : 0;
-    Core::RegisterPatchModule(request->image, request->module_size, request->trampoline,
-                              request->trampoline_size);
+    Core::RegisterPatchModule(request->image, request->module_size, request->trampoline, request->trampoline_size);
     const auto base = reinterpret_cast<uintptr_t>(request->image);
 
     std::vector<uintptr_t> function_starts;
@@ -34,8 +33,7 @@ extern "C" int sotc_patch_eboot(const SotcPatchRequest* request, SotcPatchResult
         const uintptr_t hdr_end = hdr_start + size;
         Dwarf::EHHeaderInfo info;
         std::vector<uintptr_t> starts;
-        if (!Dwarf::DecodeEHHdr(hdr_start, hdr_end, info) ||
-            !Dwarf::DecodeEHHdrTable(info, hdr_end, starts)) {
+        if (!Dwarf::DecodeEHHdr(hdr_start, hdr_end, info) || !Dwarf::DecodeEHHdrTable(info, hdr_end, starts)) {
             return false;
         }
         function_starts.insert(function_starts.end(), starts.begin(), starts.end());
@@ -48,13 +46,11 @@ extern "C" int sotc_patch_eboot(const SotcPatchRequest* request, SotcPatchResult
     // BMI1/LZCNT/MOVBE; a table that does not decode leaves that module to the linear sweep.
     for (uint32_t i = 0; i < request->module_table_count; ++i) {
         if (!add_table(request->module_tables[i].offset, request->module_tables[i].size)) {
-            LOG_WARNING(Core, "Module function table at {:#x} does not decode",
-                        request->module_tables[i].offset);
+            LOG_WARNING(Core, "Module function table at {:#x} does not decode", request->module_tables[i].offset);
         }
     }
     std::sort(function_starts.begin(), function_starts.end());
-    function_starts.erase(std::unique(function_starts.begin(), function_starts.end()),
-                          function_starts.end());
+    function_starts.erase(std::unique(function_starts.begin(), function_starts.end()), function_starts.end());
     result->function_starts = function_starts.size();
 
     std::vector<uintptr_t> selected;
@@ -78,8 +74,8 @@ extern "C" int sotc_patch_eboot(const SotcPatchRequest* request, SotcPatchResult
         }
         if (request->tsc_clock) {
             u64 unpatched = 0;
-            result->rdtsc += Core::PatchRdtscInstructions(address, size, function_starts,
-                                                          request->tsc_clock, &unpatched);
+            result->rdtsc +=
+                Core::PatchRdtscInstructions(address, size, function_starts, request->tsc_clock, &unpatched);
             result->rdtsc_unpatched += unpatched;
         }
         // Long forms last: the linear sweep sees the jumps written above as plain instructions.

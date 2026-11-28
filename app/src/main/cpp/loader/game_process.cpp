@@ -70,7 +70,8 @@ const GameProcess* g_process = nullptr;
 
 uint64_t HleStop(guest::HleCall& c) {
     const uint64_t ret = *reinterpret_cast<const uint64_t*>(c.Rsp());
-    GameProcess::NoteStop(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(c.User())), c.Arg(0), c.Arg(1), c.Arg(2), ret);
+    GameProcess::NoteStop(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(c.User())), c.Arg(0), c.Arg(1), c.Arg(2),
+                          ret);
     return 0;
 }
 
@@ -147,7 +148,9 @@ bool GameProcess::Load(const std::string& boot_path, ImportResolver* resolver, s
         Appendf(*log, "boot image: %s\n", error.c_str());
         return false;
     }
-    Appendf(*log, "boot image: %" PRIu64 " MiB, %zu segments, %zu relocations, %zu imports (%zu native exports), %zu modules\n",
+    Appendf(*log,
+            "boot image: %" PRIu64
+            " MiB, %zu segments, %zu relocations, %zu imports (%zu native exports), %zu modules\n",
             boot_.size >> 20, boot_.segments.size(), boot_.relocs.size(), boot_.names.size(),
             static_cast<size_t>(std::count_if(boot_.binding_address.begin(), boot_.binding_address.end(),
                                               [](uint64_t a) { return a != 0; })),
@@ -179,9 +182,12 @@ bool GameProcess::Load(const std::string& boot_path, ImportResolver* resolver, s
 
     for (const auto& r : boot_.relocs) {
         uint64_t value;
-        if (r.kind == 0) value = reinterpret_cast<uint64_t>(image_) + r.value;
-        else if (r.kind == 1) value = function_targets_[r.value];
-        else value = data_targets_[r.value] + r.addend;
+        if (r.kind == 0)
+            value = reinterpret_cast<uint64_t>(image_) + r.value;
+        else if (r.kind == 1)
+            value = function_targets_[r.value];
+        else
+            value = data_targets_[r.value] + r.addend;
         std::memcpy(image_ + r.target, &value, 8);
     }
     Appendf(*log, "applied %zu relocations\n", boot_.relocs.size());
@@ -241,7 +247,8 @@ bool GameProcess::BindImports(ImportResolver* resolver, std::string* log) {
             data_targets_[i] = target;
         }
     }
-    Appendf(*log, "functions: %zu host, %zu native PRX exports, %zu stop stubs; data: %zu host, %zu native, %zu trap pages\n",
+    Appendf(*log,
+            "functions: %zu host, %zu native PRX exports, %zu stop stubs; data: %zu host, %zu native, %zu trap pages\n",
             host, native, stop, data_host, data_native, data_trap);
     return true;
 }
@@ -264,7 +271,8 @@ uint64_t GameProcess::MakeTcb(uint64_t thread_handle) {
     // mmap, not malloc: Android's heap tags the top byte of its pointers, and the game packs
     // pointers into 40 bits.
     const size_t total = RoundPage(offset + 256);
-    auto* block = static_cast<uint8_t*>(mmap(nullptr, total, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
+    auto* block =
+        static_cast<uint8_t*>(mmap(nullptr, total, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
     if (block == MAP_FAILED) return 0;
     if (t.filesz) std::memcpy(block, image_ + t.vaddr, t.filesz);
     auto* tcb = reinterpret_cast<uint64_t*>(block + offset);
@@ -301,9 +309,10 @@ void GameProcess::RunMain(std::string* log) {
         const uint32_t i = g_stop.import_index;
         const std::string& nid = boot_.names[i];
         const uint64_t ret = g_stop.return_address - reinterpret_cast<uint64_t>(image_);
-        Appendf(*log, "STOP in %s: first import without implementation: %s = %s\n", phase, nid.c_str(), ImportSymbol(nid));
-        Appendf(*log, "  args 0x%" PRIx64 ", 0x%" PRIx64 ", 0x%" PRIx64 "; return address image+0x%" PRIx64, g_stop.args[0],
-                g_stop.args[1], g_stop.args[2], ret);
+        Appendf(*log, "STOP in %s: first import without implementation: %s = %s\n", phase, nid.c_str(),
+                ImportSymbol(nid));
+        Appendf(*log, "  args 0x%" PRIx64 ", 0x%" PRIx64 ", 0x%" PRIx64 "; return address image+0x%" PRIx64,
+                g_stop.args[0], g_stop.args[1], g_stop.args[2], ret);
         for (size_t m = 0; m < boot_.modules.size(); ++m)
             if (ret >= boot_.modules[m].base && ret - boot_.modules[m].base < boot_.modules[m].size)
                 Appendf(*log, " (module %zu +0x%" PRIx64 ")", m, ret - boot_.modules[m].base);
@@ -313,7 +322,8 @@ void GameProcess::RunMain(std::string* log) {
     // Module initializers in link order (libc first), as the PS4 dynamic linker does.
     for (size_t m = 0; m < boot_.modules.size(); ++m) {
         Appendf(*log, "starting linked module %zu (init image+0x%" PRIx64 ")\n", m, boot_.modules[m].init);
-        const uint64_t result = cpu.Call(reinterpret_cast<uint64_t>(image_ + boot_.modules[m].init), {0, 0, 0}, main_thread);
+        const uint64_t result =
+            cpu.Call(reinterpret_cast<uint64_t>(image_ + boot_.modules[m].init), {0, 0, 0}, main_thread);
         if (g_stop.stopped) {
             report_stop("module initializer");
             return;
@@ -333,8 +343,10 @@ void GameProcess::RunMain(std::string* log) {
     Appendf(*log, "entering the eboot at image+0x%" PRIx64 "\n", boot_.entry);
     cpu.Call(reinterpret_cast<uint64_t>(image_ + boot_.entry), {reinterpret_cast<uint64_t>(&params), exit_stub},
              main_thread);
-    if (g_stop.stopped) report_stop("eboot");
-    else Appendf(*log, "the eboot entry point returned\n");
+    if (g_stop.stopped)
+        report_stop("eboot");
+    else
+        Appendf(*log, "the eboot entry point returned\n");
 }
 
 }  // namespace sotc::loader

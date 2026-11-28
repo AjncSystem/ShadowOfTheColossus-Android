@@ -1,9 +1,9 @@
 // bbport: fault-handler registry. The C loader's SIGSEGV handler calls
 // bbgpu_handle_fault() first; registered handlers run in priority order.
 #pragma once
+#include <signal.h>
 #include <compare>
 #include <set>
-#include <signal.h>
 #include "common/singleton.h"
 #include "common/types.h"
 
@@ -13,7 +13,10 @@ using IllegalInstructionHandler = bool (*)(void* context);
 
 class SignalDispatch {
 public:
-    void RemoveHandlers() { access_violation_handlers.clear(); illegal_instruction_handlers.clear(); }
+    void RemoveHandlers() {
+        access_violation_handlers.clear();
+        illegal_instruction_handlers.clear();
+    }
     void RegisterAccessViolationHandler(const AccessViolationHandler& handler, u32 priority) {
         access_violation_handlers.emplace(handler, priority);
     }
@@ -42,4 +45,4 @@ private:
     std::set<HandlerEntry<IllegalInstructionHandler>> illegal_instruction_handlers;
 };
 using Signals = Common::Singleton<SignalDispatch>;
-} // namespace Core
+}  // namespace Core

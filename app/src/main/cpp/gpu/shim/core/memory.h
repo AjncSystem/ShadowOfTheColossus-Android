@@ -1,12 +1,14 @@
 // bbport: the MemoryManager surface used by the video core and GnmDriver.
 // Guest memory lives at identical host addresses; the C runtime owns the VMAs.
 #pragma once
-#include "common/types.h"
 #include "common/singleton.h"
+#include "common/types.h"
 #include "core/address_space.h"
 #include "video_core/sotc_stats.h"
 
-namespace Vulkan { class Rasterizer; }
+namespace Vulkan {
+class Rasterizer;
+}
 
 namespace Core {
 class MemoryManager {
@@ -32,7 +34,7 @@ public:
         return TryCopySparseMemory(address, static_cast<u8*>(out), size);
     }
     static void NoteHostWrite(VAddr, u64, u32, u64 = ~0ULL) {
-        SotcStats::mem_epoch.fetch_add(1, std::memory_order_relaxed); // reused binds (sotc_stats.h)
+        SotcStats::mem_epoch.fetch_add(1, std::memory_order_relaxed);  // reused binds (sotc_stats.h)
     }
     /// CPU wrote guest memory outside page tracking (e.g. decoded video frames).
     void InvalidateMemory(VAddr address, u64 size);
@@ -43,4 +45,4 @@ private:
     Vulkan::Rasterizer* rasterizer{};
 };
 using Memory = Common::Singleton<MemoryManager>;
-} // namespace Core
+}  // namespace Core
