@@ -5,19 +5,32 @@ Port do [Shadow of the Colossus — PC](https://github.com/AjncSystem/ShadowOfTh
 Elite, Adreno 830). Arquitetura, medições e histórico em [docs/PLANO.md](docs/PLANO.md).
 
 **Estado (v0.77): jogável no Odin 3.** O jogo roda pelo runtime e pela biblioteca de vídeo do
-SotC-PC 0.77 sobre o FEXCore, com o Turnip (Mesa) próprio do port: 26–28 FPS no campo do Santuário
-em 720p interno no modo de desempenho médio, com a imagem do PS4 (bloom, blur e TAA desligados por
-padrão; dá para ligar no launcher). Meta: 30 FPS. Outros aparelhos Adreno 8xx devem funcionar, mas
-só o Odin 3 foi testado.
+SotC-PC 0.77 sobre o FEXCore, com o Turnip (Mesa) próprio do port: 29–30 FPS no campo do Santuário
+em 540p interno com o aparelho frio (26–28 com ele quente), com a imagem do PS4 (bloom, blur e TAA
+desligados por padrão; dá para ligar no launcher). Meta: 30 FPS estável, com o limite hoje do
+lado da CPU do emulador (a thread de desenho), não da GPU. O processo do jogo usa ~7,8 GB de RAM
+no Odin 3 (11,4 GB): o consumo acompanha a RAM do aparelho (veja **Imagem e FPS**). Outros
+aparelhos Adreno 8xx devem funcionar, mas só o Odin 3 foi testado.
+
+**Memória do PC no Turnip (experimental, v0.77+):** `SOTC_PC_MEMORY=1` ativa o caminho nativo do
+Turnip via KGSL user-address import (`patches/turnip/sotc_guest_import.py`), que importa a memória
+do convidado (memfd `bb-guest-memory`) em chunks de 64 MiB (`SOTC_PC_MEMORY_CHUNK_MB`) sob demanda.
+O log mostra `SOTC PC memory: 6080 MiB ... 95 chunks ... chunk 0 in 15.6 ms`. Hoje só o caminho
+`SOTC_TEX_DIRECT` consome o import; o cache de buffers ainda aloca arenas com memória própria
+(~2,3 GB espelhados). O RSS não cai de forma estável até o cache de buffers ser ligado ao import
+(próximo passo). O caminho antigo via `adrenotools_import_user_mem` **só funciona no driver Qualcomm
+do sistema, que não roda este jogo** (falha no primeiro shader de compute).
 
 ## Instalar
 
 1. Baixe o APK da [última release](https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases)
-   e instale.
+   e instale. (A partir da release assinada com o keystore próprio, quem instalou a versão
+   anterior precisa desinstalar antes: a assinatura mudou.)
 2. Prepare a imagem do jogo com o [SotC-PC](https://github.com/AjncSystem/ShadowOfTheColossus-PC)
    (a pasta `out`) e copie o **seu** dump para o aparelho, como em [Testar no aparelho](#testar-no-aparelho).
-3. Abra o app, escolha as pastas em **Jogo e saves** e toque em JOGAR. L3 + R3 mostra/esconde a
-   barra de desempenho.
+3. Abra o app, escolha as pastas em **Jogo e saves** e toque em JOGAR. Dentro do jogo, o **menu
+   rápido** (a gaveta lateral, como a do emulador Eden) abre com um arrasto da borda esquerda da
+   tela, com a alça dourada na borda ou com **L3 + R3** no controle.
 
 ## Launcher
 
@@ -30,7 +43,9 @@ confirma, B volta):
   pasta `out` do SotC-PC, nome do jogador e idioma.
 - **Imagem e FPS**: 30/60/ilimitado e FPS dinâmico, PS4 Pro, texturas, filtro 16x, FSR 1, nitidez,
   memória de vídeo, apresentação, mostrar FPS, efeitos (vinheta, névoa, SSAO, motion blur),
-  pular logos e filme.
+  pular logos e filme. O **uso de memória de vídeo** é automático por padrão: o nível acompanha a
+  RAM do aparelho (econômico abaixo de 6 GB, médio abaixo de 9 GB, padrão acima disso) e, num
+  aparelho com menos de 9 GB, o nível escolhido à mão é limitado ao automático.
 - **Controles e som**: vibração, volume e canais.
 - **Driver de vídeo**: os pacotes adrenotools embutidos, em `Download` (até três pastas abaixo) e
   em `files/drivers`; importar um `.zip`; opções `TU_DEBUG` do Turnip.
@@ -41,6 +56,23 @@ As escolhas viram o ambiente do jogo (`SOTC_MODES`, `SOTC_CVARS`, `SOTC_FPS_*`, 
 `BB_FSR1`...), como no PC. Os patches do `scripts/sotc_modes.py` (fps60game, grassbuf, af16,
 correção do alocador de páginas) e a linha de comando do motor são aplicados na memória ao
 carregar. O jogo roda num processo próprio (`:game`): fechar o jogo libera toda a memória dele.
+
+## Menu rápido (gaveta lateral)
+
+Um painel que desliza da borda esquerda, acessível por toque (arraste da borda / toque na alça
+dourada) ou com **L3 + R3** no controle. As opções aplicam **ao vivo** durante o jogo:
+
+- **FPS**: 30 / 60 / Ilimitado
+- **Monitor de FPS**: Mostrado / Escondido (a barra de desempenho do Android)
+- **Ampliação**: FSR 1 / Bilinear
+- **Nitidez (RCAS)**: Alta / Média / Baixa / Desligada
+- **Texturas**: Desligada / Alta / Máxima
+- **Ritmo dos quadros**: Vblank / Suave
+- **Sombras distantes**: Desligado / Ligado
+- **Menu completo**: Abre o menu ImGui de tela cheia (navegável por toque)
+
+As escolhas são salvas no `files/launcher_settings.json` e voltam no próximo lançamento. A dica
+`L3 + R3 abre e fecha · toque fora fecha` aparece no rodapé da gaveta.
 
 ## Testar no aparelho
 
@@ -61,6 +93,11 @@ adb push "E:\GAMES\Shadow Of The Colossus\SotC-PC\out\content.bin" /sdcard/Andro
 
 O resultado vai para o logcat (tags `SotC` e `SotC-RT`) e para `files/m3-report.txt` (botão
 "Ver o relatório da última sessão" no launcher).
+
+Duas ferramentas medem o aparelho: `tools/bench.ps1` (a taxa de quadros) e `tools/mem_probe.ps1`
+(a taxa de quadros **e** a memória do processo do jogo, com uma captura da tela no fim). As duas
+usam o mesmo começo de partida e não medem com o aparelho quente (o `mem_probe.ps1` recusa começar
+acima de 60 °C: o Odin chega a 73 °C com três partidas seguidas).
 
 Este projeto não contém o jogo, firmware nem chaves da Sony.
 ## Compilar
@@ -92,6 +129,49 @@ O `build.ps1` usa por padrão o SDK e o cache do Gradle em `E:\Hokkaido Fork`
 .\build.ps1            # app\build\outputs\apk\debug\app-debug.apk
 .\build.ps1 -Install   # instala no aparelho, abre e segue o logcat (tag SotC)
 ```
+
+Antes de compilar, o `build.ps1` confere o SDK, o NDK, o JDK, o `glslangValidator`, o Python, o
+`gzip`, os submódulos e o keystore de release; `.\build.ps1 -PreflightOnly` roda só essa
+conferência, sem construir.
+
+### Testes e estilo
+
+Os testes de host cobrem o que nenhum compilador confere: o leitor da imagem de boot (ele mapeia
+os dados do jogo no processo), as tabelas de patches de modo (endereços e bytes escritos à mão) e
+as duas tabelas de NID -> símbolo:
+
+```powershell
+.\build.ps1 -Tests      # ou: .\tools\run_tests.ps1
+```
+
+O `run_tests.ps1` usa o CMake local; sem CMake no Windows, ele compila dentro do WSL (é onde
+esta máquina tem o g++). O CI roda a mesma suíte (`ctest`).
+
+O estilo do código próprio segue o `.clang-format` da raiz:
+
+```powershell
+.\tools\format.ps1           # formata o código próprio
+.\tools\format.ps1 -Check    # só avisa o que está fora do estilo (o CI roda este)
+```
+
+As árvores de terceiros (`gpu/shadps4`, `gpu/third_party` e o runtime que vem do SotC-PC) ficam
+de fora: formatá-las só enterraria as mudanças locais.
+
+### Assinatura de release
+
+O APK publicado é assinado com um keystore próprio, criado uma vez:
+
+```powershell
+python3 tools\make_release_keystore.py
+```
+
+O script gera `release.keystore` e `keystore.properties` (os dois fora do Git) com uma senha
+aleatória, e o `build.ps1 -Release` passa a usá-los. **Guarde os dois arquivos em outro lugar:**
+sem o keystore, o Android recusa qualquer atualização do app já instalado (a assinatura precisa
+ser a mesma) e o jogo volta a exigir instalação do zero. A impressão digital do certificado
+aparece em `gradlew :app:signingReport`.
+
+O APK de debug não precisa de nada disso.
 
 Dependências em `externals/`: SDL 3.4.20, libadrenotools e FEX (revisão
 `f2b679f6028ce1c38875233aecfcf5d3f8ebecec`, com os submódulos `External/unordered_dense`,

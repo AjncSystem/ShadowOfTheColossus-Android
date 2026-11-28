@@ -545,6 +545,102 @@ Ainda: o kgsl conta ~68 ms de GPU por quadro e as marcações ~31 ms; a diferen�
 operações (barreiras, passagens de render, cópias). E o jogo fechou no carregamento em ~1 de cada
 3 partidas em várias configurações; `bench.ps1` agora guarda o log quando isso acontece.
 
+**Por que a CPU fica em 76% e a GPU em 1% (28/11/2026).** O quadro é de ~33–40 ms e quem ocupa o
+tempo é a thread de desenho do emulador: 33,6 ms ocupados, dos quais 21,96 ms são a leitura dos
+comandos do jogo e 17,5 ms a ligação de buffers e texturas. A GPU executa os comandos depois de
+gravados, e o trabalho dela é ~13 ms: ela fica esperando a maior parte do quadro (por isso o
+contador de ocupação do Adreno mostra pouco). Para 30 FPS a thread de desenho tem que caber em
+~27 ms, e o caminho é do lado da CPU: os atalhos de montagem de comandos do port AOT que ainda não
+trouxemos e o memo da resolução dos buffers (como o `FindMemo` das texturas). Medido hoje com o
+aparelho frio, em 960x540, o jogo já fica em **29–30 FPS**; o que falta é a estabilidade com o
+aparelho quente (24–28 FPS a 70 °C).
+
+## Memória e o limite do aparelho (28/11/2026, Odin 3)
+
+O emulador guarda duas vezes os dados do jogo: a memória do próprio jogo (o *pool* do convidado,
+2,9–3,5 GB de RSS) e a cópia que a GPU lê (as arenas do cache de buffers, 2,28 GB). As texturas
+(751 MiB com o LOD leve) e o custo fixo (heap nativo 313 MB, "Gfx dev" 486 MB, EGL 53 MB) completam
+o quadro. Três medições no mesmo campo (960x540, Turnip com baricêntricas, `tools/mem_probe.ps1`):
+
+| Medida | FPS | RSS | PSS | Swap | Temperatura |
+|---|---|---|---|---|---|
+| A: padrão (automático → normal) | 27–30 | 7,77 GB | 7,80 GB | 799 MB | 39 → 43 °C (frio) |
+| B: econômico (35% / 512 MB) | 24–28 | 8,60 GB | 8,44 GB | 814 MB | 65 → 73 °C (quente) |
+| C: memória do PC (`SOTC_PC_MEMORY=1`) | 30 (na tela) | 8,41 GB | 8,28 GB | 759 MB | 70 → 73 °C (quente) |
+
+Três conclusões:
+
+1. **O consumo bate a meta de 8 GB, mas no limite.** O processo do jogo fica em 7,8 GB de RSS e o
+   sistema já troca 800 MB (com 572 MB disponíveis). Num aparelho de 8 GB isso aperta; num de 6 GB
+   não cabe.
+2. **O perfil econômico não reduz o consumo em cena viva.** `SOTC_ARENA_EVICT_MB` só devolve blocos
+   que o jogo parou de usar; no campo todos estão em uso, então o nível não muda o RSS (e o pool do
+   convidado até cresceu 0,6 GB, com mais páginas tocadas). O nível só aparece em sessões longas
+   (a demo de attract cresce ~45 MB/min) e no cache de texturas.
+3. **A memória do PC não funciona no Turnip/Android.** `SOTC_PC_MEMORY=1` não imprimiu uma linha
+   sequer: o Turnip não expõe `VK_EXT_external_memory_host`, que é o que o shim usa para importar a
+   memória do convidado. O jogo rodou normal (as arenas de 2,28 GB continuam lá).
+
+**O caminho para 4–8 GB.** A duplicação (2,28 GB) só sai se a GPU ler as páginas do próprio jogo.
+No Android isso é o import de endereço de usuário do KGSL (`IOCTL_KGSL_GPUOBJ_IMPORT`), que devolve
+uma `VkDeviceMemory` sobre as páginas do processo — sem cópia. O libadrenotools já traz esse
+import (`adrenotools_import_user_mem`, `externals/libadrenotools/src/driver.cpp:96`), mas **só
+com o driver Qualcomm do sistema**, que não roda este jogo (ver a seção "Memória do PC via Turnip
+nativo" abaixo). O caminho que funciona é o Turnip nativo, com o patch
+`patches/turnip/sotc_guest_import.py`: import por endereço de usuário no próprio driver, já
+verificado no aparelho. Falta ligar o cache de buffers a ele para eliminar a duplicação.
+
+**O launcher.** "Uso de memória de vídeo" agora tem *automático* (pela RAM do aparelho: menos de
+6 GB econômico, menos de 9 GB médio, acima disso padrão) e os níveis correspondentes; em aparelhos
+com menos de 9 GB o nível escolhido é limitado ao automático (o sistema mata o jogo antes de o
+jogo reclamar). O perfil leve (texturas em LOD menor, staging fora da VRAM) acompanha o nível
+econômico.
+
+**Medir é quente.** O Odin sobe a 70–73 °C com três partidas seguidas e o FPS cai de 29 para 24–28
+com o aparelho quente: as medidas só valem entre si com o aparelho frio. O `mem_probe.ps1` recusa
+começar acima de 60 °C.
+
+## Memória do PC via Turnip nativo (28/11/2026): caminho implementado e verificado no aparelho
+
+A duplicação de 2,28 GB (arenas do cache de buffers) só desaparece se a GPU ler as páginas do
+próprio jogo. No Android, o caminho de importação nativo do Turnip via KGSL funciona:
+
+1. **Turnip** (`patches/turnip/sotc_guest_import.py`): implementa `VK_EXT_external_memory_host`
+   com importação de endereço de usuário do KGSL (`KGSL_USER_MEM_TYPE_ADDR`,
+   `IOCTL_KGSL_GPUOBJ_IMPORT`, flags `WRITEBACK | IOCOHERENT`). A extensão é anunciada e o
+   `vkGetMemoryHostPointerPropertiesEXT`/`vkAllocateMemory` com `VkImportMemoryHostPointerInfoEXT`
+   roteiam para `tu_bo_init_useraddr` → KGSL user-address import. Patch local, não enviado ao Mesa.
+2. **shim do SotC** (`app/src/main/cpp/gpu/shadps4/video_core/renderer_vulkan/sotc_guest_memory.cpp`):
+   reserva a view de backing do pool do convidado (memfd `bb-guest-memory`, 5056 MB + 1 GiB flex),
+   importa em chunks de 64 MiB (ajustável por `SOTC_PC_MEMORY_CHUNK_MB`, potência de 2, 1–128 MiB)
+   sob demanda; o primeiro chunk importa na inicialização (~16 ms). Opcional: `SOTC_PC_MEMORY_PREIMPORT=1`
+   importa todos no boot, numa thread à parte (evita o stall do primeiro uso).
+3. **Consumidor atual:** `SOTC_TEX_DIRECT=1` usa `SotcGuestMemory::GetBuffer` para texturas
+   (`GatherImageFromGuest`, `ObtainBufferForImage`); o resto do cache de buffers ainda aloca
+   `MemoryType::Backed` (arenas com memória própria, ~2,28 GB espelhados).
+4. **Resultado no Odin 3:** o log mostra `SOTC PC memory: 6080 MiB of game memory, 95 chunks of 64 MiB
+   imported on use (memory type 0); chunk 0 in 15.6 ms` — a extensão é exposta, o import KGSL
+   funciona, o jogo renderiza corretamente, FPS 30 estável (o stall do primeiro chunk é imperceptível
+   porque o chunk 0 já está importado antes do primeiro draw).
+5. **Memória medida:** com o import ligado, a contabilidade do Android move as páginas importadas de
+   "Other mmap" para "GL mtrack" (o driver as pina). O RSS total **não cai de forma estável** porque
+   a duplicação das arenas permanece (~2,3 GB). O ganho real exige ligar o cache de buffers ao
+   import (próximo passo).
+
+**Correção importante sobre o adrenotools.** A seção anterior ("O caminho para 4–8 GB") citava o
+`adrenotools_import_user_mem` do libadrenotools como o caminho. **Isso só funciona com o driver
+Qualcomm do sistema** (que abre o KGSL com a flag `GPU_MAPPING_IMPORT`); o driver Qualcomm **não roda
+este jogo**: o compilador recusa o primeiro shader de compute (código 23, sem
+`extended_dynamic_state3`, `attachment_feedback_loop`, `memory_budget`, `shader_atomic_float2`,
+`shaderFloat64`). O caminho viável é o Turnip nativo, implementado acima.
+
+**Próximo passo (cache de buffers → import):** `GetBackedArena` (`buffer_cache.cpp:2608`) deve criar
+arenas cujo `BackingMemory` seja o chunk importado correspondente (via
+`SotcGuestMemory::GetBuffer`/`Get`), e `EnsureResident` deve fazer `vkCmdBindBufferMemory` por bloco
+no chunk certo (tradução VAddr → backing via `runtime_memory_backing_pointer` ou a lógica de VMA do
+runtime). Isso elimina a duplicação de ~2,3 GB e faz a GPU ler/escrever a memória do jogo in-place
+(modelo PC real, `docs/sotc/MODELO-MEMORIA-PC.md`).
+
 ## Referências
 
 - SotC-PC: carregador (`src/probe.c`), runtime (`src/runtime_*.c`), vídeo (`gpu/`).

@@ -2,6 +2,25 @@ plugins {
     id 'com.android.application'
 }
 
+def testRunnerVersion = '1.6.1'
+def junitVersion = '1.2.1'
+def espressoVersion = '3.6.1'
+def truthVersion = '1.4.5'
+
+// Release signing: "keystore.properties" in the repository root (gitignored) or the equivalent
+// SOTC_KEYSTORE_* environment variables. See keystore.properties.example.
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file('keystore.properties')
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+def keystoreStoreFile = keystoreProps.getProperty('storeFile') ?: System.getenv('SOTC_KEYSTORE_FILE')
+def keystoreStorePassword = keystoreProps.getProperty('storePassword') ?: System.getenv('SOTC_KEYSTORE_PASSWORD')
+def keystoreKeyAlias = keystoreProps.getProperty('keyAlias') ?: System.getenv('SOTC_KEY_ALIAS')
+def keystoreKeyPassword = keystoreProps.getProperty('keyPassword') ?: System.getenv('SOTC_KEY_PASSWORD')
+def hasReleaseKeystore = [keystoreStoreFile, keystoreStorePassword, keystoreKeyAlias, keystoreKeyPassword]
+        .every { it != null && !it.isEmpty() }
+
 android {
     namespace 'io.github.ajncsystem.sotc'
     compileSdk 36
@@ -53,18 +72,60 @@ android {
         noCompress 'zip'
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            release {
+                storeFile rootProject.file(keystoreStoreFile)
+                storePassword keystoreStorePassword
+                keyAlias keystoreKeyAlias
+                keyPassword keystoreKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         debug {
             jniDebuggable true
         }
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            // Without a keystore of its own, the release falls back to the debug key.
+            signingConfig hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
         }
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        // The instrumentation test runs on a real device (Firebase Test Lab) to check that the
+        // launcher opens and the bundled Turnip package is there on another Adreno.
+        execution 'ANDROIDX_TEST_ORCHESTRATOR'
+    }
+}
+
+dependencies {
+    androidTestImplementation "androidx.test:runner:$testRunnerVersion"
+    androidTestImplementation "androidx.test:rules:$testRunnerVersion"
+    androidTestImplementation "androidx.test.ext:junit:$junitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$espressoVersion"
+    androidTestImplementation "com.google.truth:truth:$truthVersion"
+    androidTestUtil "androidx.test:orchestrator:$testRunnerVersion"
+}
+
+// A release APK signed with the debug key can be replaced by anyone holding that public key:
+// the debug keystore is the same on every machine. Say so whenever a release is assembled.
+if (!hasReleaseKeystore) {
+    gradle.taskGraph.whenReady { graph ->
+        def assemblingRelease = graph.allTasks.any { task ->
+            task.path.toLowerCase().contains('assemblerelease')
+        }
+        if (assemblingRelease) {
+            logger.warn('WARNING: no release keystore configured (keystore.properties or the ' +
+                    'SOTC_KEYSTORE_* variables): this release APK is signed with the DEBUG key ' +
+                    'and must not be published. See keystore.properties.example.')
+        }
     }
 }
