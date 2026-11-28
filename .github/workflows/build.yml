@@ -17,6 +17,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Install clang-format 18.1.8 (matches local pip version)
+        run: |
+          pip install clang-format==18.1.8
+          echo "SOTC_CLANG_FORMAT=$(python3 -c 'import clang_format, os; print(os.path.join(os.path.dirname(clang_format.__file__), \"data\", \"bin\", \"clang-format\")')')" >> "$GITHUB_ENV"
       - name: Check the formatting
         run: pwsh tools/format.ps1 -Check
 
@@ -58,13 +62,18 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      # Use the pre-installed Android SDK on ubuntu-latest runner (at /usr/local/lib/android/sdk)
+      # and install only the packages we need. Avoids setup-android action's deprecated 'tools' package bug.
+      - name: Configure Android SDK
+        run: |
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "/usr/local/lib/android/sdk/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
 
-      - name: Install the SDK packages
+      - name: Install SDK packages
         run: |
           yes | sdkmanager --licenses > /dev/null
-          sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" \
-                    "ndk;28.2.13676358" "cmake;3.31.5"
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5"
 
       - name: Install the host tools
         run: |
