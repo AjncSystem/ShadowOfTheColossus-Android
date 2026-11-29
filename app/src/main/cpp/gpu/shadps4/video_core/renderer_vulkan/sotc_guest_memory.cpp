@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // sotc: the game's memory for the GPU in place (sotc_guest_memory.h).
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -35,7 +36,7 @@ u64 g_chunk_size{};       ///< set in Resolve() from SOTC_PC_MEMORY_CHUNK_MB (de
 u32 g_memory_type{};
 std::mutex g_mutex;
 std::vector<Chunk> g_chunks;
-u64 g_imported_bytes{};
+std::atomic<u64> g_imported_bytes{0};
 bool g_enabled{};
 
 bool Import(Chunk& chunk, u64 index) {
@@ -76,7 +77,7 @@ bool Import(Chunk& chunk, u64 index) {
     }
     chunk.memory = memory;
     chunk.buffer = buffer;
-    g_imported_bytes += size;
+    g_imported_bytes.fetch_add(size, std::memory_order_relaxed);
     return true;
 }
 
@@ -233,7 +234,7 @@ void ImporterLoop() {
         std::unique_lock queue_lock{g_queue_mutex};
         if (g_queue.empty() && g_preimport_start.time_since_epoch().count()) {
             std::fprintf(stderr, "SOTC PC memory: %llu MiB imported in %.1f s\n",
-                         static_cast<unsigned long long>(g_imported_bytes >> 20),
+                         static_cast<unsigned long long>(g_imported_bytes.load(std::memory_order_relaxed) >> 20),
                          std::chrono::duration<double>(std::chrono::steady_clock::now() -
                                                        g_preimport_start).count());
             g_preimport_start = {};
@@ -321,6 +322,10 @@ u64 BytesToChunkEnd(const u8* host) {
         return 0;
     }
     return std::min((host_offset / g_chunk_size + 1) * g_chunk_size, g_size) - host_offset;
+}
+
+u64 ImportedBytes() {
+    return g_imported_bytes.load(std::memory_order_relaxed);
 }
 
 } // namespace Vulkan::SotcGuestMemory

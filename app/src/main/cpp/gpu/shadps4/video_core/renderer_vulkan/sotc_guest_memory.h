@@ -59,4 +59,9 @@ bool GetChunk(const u8* host, u64 size, vk::DeviceMemory* memory, u64* byte_offs
 /// a range across chunks can be asked for one chunk at a time (SOTC_TEX_GATHER).
 u64 BytesToChunkEnd(const u8* host);
 
+/// sotc: bytes imported so far. They count in the device memory usage the driver reports, but
+/// they are the game's own RAM pinned for the GPU, not video memory a budget has to reserve:
+/// callers that budget video memory (the texture cache's GC) subtract them from that usage.
+u64 ImportedBytes();
+
 } // namespace Vulkan::SotcGuestMemory

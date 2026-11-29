@@ -23,6 +23,7 @@
 #include "core/memory.h"
 #include "video_core/buffer_cache/buffer_cache.h"
 #include "video_core/page_manager.h"
+#include "video_core/renderer_vulkan/sotc_guest_memory.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_runtime.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
@@ -1948,7 +1949,14 @@ void TextureCache::GarbageCollectImages() {
     if (instance.CanReportMemoryUsage() &&
         (SotcStats::OptOff() || now - last_usage_query >= std::chrono::milliseconds{20})) {
         last_usage_query = now;
-        total_used_memory = instance.GetDeviceMemoryUsage();
+        // sotc: the game memory imported in place (SOTC_PC_MEMORY) counts in the device usage
+        // the driver reports, but it is the game's own RAM pinned for the GPU, not video memory
+        // this budget has to reserve: with ~6 GB imported the usage sat past the critical GC
+        // point on every submit, so every frame ran an aggressive collection (128 frees plus
+        // readbacks), thrashing textures and costing the FPS. Subtract it.
+        const u64 device_usage = instance.GetDeviceMemoryUsage();
+        const u64 imported = Vulkan::SotcGuestMemory::ImportedBytes();
+        total_used_memory = device_usage > imported ? device_usage - imported : 0;
         // sotc: shown with the frame rate (SOTC_FPS=1).
         SotcStats::vram_used.store(total_used_memory, std::memory_order_relaxed);
         SotcStats::vram_budget.store(instance.GetTotalMemoryBudget(), std::memory_order_relaxed);
