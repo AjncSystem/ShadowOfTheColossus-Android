@@ -147,12 +147,26 @@ void UniqueBuffer::Create(vk::BufferCreateInfo& buffer_ci, MemoryType mem_type,
         VkBuffer unsafe_buffer{};
         VkResult result = vmaCreateBuffer(allocator, &buffer_ci_unsafe, &alloc_ci, &unsafe_buffer,
                                           &allocation, out_alloc_info);
+        VmaAllocationCreateInfo over_budget_ci = alloc_ci;
+        over_budget_ci.flags &= ~VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT;
         if (result == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
             // Same as images: going over the video memory budget beats aborting.
-            VmaAllocationCreateInfo over_budget_ci = alloc_ci;
-            over_budget_ci.flags &= ~VMA_ALLOCATION_CREATE_WITHIN_BUDGET_BIT;
             result = vmaCreateBuffer(allocator, &buffer_ci_unsafe, &over_budget_ci,
                                      &unsafe_buffer, &allocation, out_alloc_info);
+        }
+        if (result == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
+            // sotc: the video heap is really full (imported game memory pins it: exit 23 was a
+            // GPU assert here). System RAM is slower GPU access but beats aborting, the same
+            // fallback the arena path has in buffer_cache.cpp.
+            static bool warned = false;
+            if (!warned) {
+                warned = true;
+                LOG_WARNING(Render, "Video memory exhausted, allocating a buffer in system RAM");
+            }
+            VmaAllocationCreateInfo host_ci = over_budget_ci;
+            host_ci.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST;
+            result = vmaCreateBuffer(allocator, &buffer_ci_unsafe, &host_ci, &unsafe_buffer,
+                                     &allocation, out_alloc_info);
         }
         if (result != VK_SUCCESS) {
             const VkPhysicalDeviceMemoryProperties* props{};
