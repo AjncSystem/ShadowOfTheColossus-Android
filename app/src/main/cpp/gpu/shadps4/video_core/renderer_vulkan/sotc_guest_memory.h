@@ -48,6 +48,13 @@ Span Get(const u8* host, u64 size);
 /// 2 across a chunk boundary, 3 chunk not imported yet.
 const VideoCore::Buffer* GetBuffer(const u8* host, u64 size, u64* offset, int* why = nullptr);
 
+/// sotc: the imported chunk holding [host, host + size): its memory handle and the byte offset
+/// of host in it, so a buffer cache arena can be bound into it (MemoryType::Imported). False
+/// when off, outside the backing view, across a chunk boundary, or the chunk is not imported
+/// yet — then it is queued for the importer thread and the caller falls back to its own memory
+/// until the chunk is in.
+bool GetChunk(const u8* host, u64 size, vk::DeviceMemory* memory, u64* byte_offset);
+
 /// sotc: bytes from host to the end of its import chunk (0 outside the imported range or off), so
 /// a range across chunks can be asked for one chunk at a time (SOTC_TEX_GATHER).
 u64 BytesToChunkEnd(const u8* host);

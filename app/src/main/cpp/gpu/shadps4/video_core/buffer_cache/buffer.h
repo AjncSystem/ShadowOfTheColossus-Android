@@ -37,6 +37,10 @@ enum class MemoryType : u8 {
     /// owns one dedicated memory of its full size, bound at creation: the buffer cache's arenas
     /// without sparse binding (BB_NONSPARSE_ARENAS).
     Backed,
+    /// sotc: like Backed, but the buffer is bound into an imported chunk of the game's own memory
+    /// (SotcGuestMemory, SOTC_PC_MEMORY) at a given offset: the GPU reads and writes the guest's
+    /// pages in place, with no mirror. The memory is not owned and is never freed with the buffer.
+    Imported,
 };
 
 constexpr vk::BufferUsageFlags ReadFlags =
@@ -61,7 +65,8 @@ struct UniqueBuffer {
           allocation{std::exchange(other.allocation, VK_NULL_HANDLE)},
           memory{std::exchange(other.memory, VK_NULL_HANDLE)},
           memory_size{std::exchange(other.memory_size, 0)},
-          memory_type{std::exchange(other.memory_type, 0)} {}
+          memory_type{std::exchange(other.memory_type, 0)},
+          owns_memory{std::exchange(other.owns_memory, true)} {}
 
     UniqueBuffer& operator=(UniqueBuffer&& other) noexcept {
         if (this != &other) {
@@ -74,12 +79,20 @@ struct UniqueBuffer {
             memory = std::exchange(other.memory, VK_NULL_HANDLE);
             memory_size = std::exchange(other.memory_size, 0);
             memory_type = std::exchange(other.memory_type, 0);
+            owns_memory = std::exchange(other.owns_memory, true);
         }
         return *this;
     }
 
     void Create(vk::BufferCreateInfo& buffer_ci, MemoryType mem_type,
                 VmaAllocationInfo* out_alloc_info);
+
+    /// sotc: binds the buffer into memory imported from the host (MemoryType::Imported, an
+    /// imported chunk of the game's memory) at external_offset. Returns false — with nothing
+    /// created — when the driver refuses (alignment, size or no device address): the caller
+    /// falls back to a buffer with its own memory.
+    bool CreateImported(vk::BufferCreateInfo& buffer_ci, vk::DeviceMemory external,
+                        u64 external_offset);
 
     void Destroy();
 
@@ -89,9 +102,11 @@ struct UniqueBuffer {
     VmaAllocator allocator;
     VmaAllocation allocation{};
     /// MemoryType::Backed: the buffer's own memory (freed with it), its size and type index.
+    /// MemoryType::Imported: the imported chunk it is bound into (not freed with it).
     vk::DeviceMemory memory{};
     u64 memory_size{};
     u32 memory_type{};
+    bool owns_memory{true};
 };
 
 struct Buffer {
@@ -105,6 +120,14 @@ struct Buffer {
           buffer{device, nullptr} {
         buffer.buffer = external;
     }
+
+    /// sotc: an arena backed by an imported chunk of the game's memory (SotcGuestMemory): the
+    /// buffer is created with the external-memory flag and bound into that memory at
+    /// external_offset, so its device address is the chunk's plus the offset and the buffer
+    /// cache's offsets and page table work unchanged. Handle() is null when the bind was
+    /// refused (the caller falls back to MemoryType::Backed).
+    Buffer(const Vulkan::Instance& instance, VAddr cpu_addr_, u64 size_bytes_,
+           vk::DeviceMemory external_memory, u64 external_offset);
 
     Buffer& operator=(const Buffer&) = delete;
     Buffer(const Buffer&) = delete;
@@ -156,6 +179,11 @@ struct Buffer {
     std::span<u8> mapped_data{};
     bool is_coherent{};
     MemoryType mem_type{MemoryType::DeviceLocal};
+    /// sotc: MemoryType::Imported: the backing-view pointer of cpu_addr when the arena was
+    /// made. The guest may unmap and remap the same VA on different physical pages; the arena
+    /// is only valid while this still resolves to the same pointer (the buffer cache retires
+    /// it otherwise — the chunk would hold pages that belong to something else now).
+    const u8* imported_host_base{};
     UniqueBuffer buffer;
 };
 

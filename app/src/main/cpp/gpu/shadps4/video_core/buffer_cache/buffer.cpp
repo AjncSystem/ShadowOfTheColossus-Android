@@ -29,6 +29,8 @@ std::string_view BufferTypeName(MemoryType type) {
         return "Sparse";
     case MemoryType::Backed:
         return "Backed";
+    case MemoryType::Imported:
+        return "Imported";
     default:
         return "Invalid";
     }
@@ -79,7 +81,7 @@ void UniqueBuffer::Destroy() {
     } else if (buffer) {
         device.destroyBuffer(buffer);
     }
-    if (memory) {
+    if (memory && owns_memory) {
         device.freeMemory(memory); // MemoryType::Backed: the buffer's own memory goes with it
     }
     buffer = VK_NULL_HANDLE;
@@ -183,6 +185,64 @@ void UniqueBuffer::Create(vk::BufferCreateInfo& buffer_ci, MemoryType mem_type,
         auto bda_result = device.getBufferAddress(bda_info);
         ASSERT_MSG(bda_result != 0, "Failed to get buffer device address");
         bda_addr = bda_result;
+    }
+}
+
+bool UniqueBuffer::CreateImported(vk::BufferCreateInfo& buffer_ci, vk::DeviceMemory external,
+                                  u64 external_offset) {
+    // sotc: the buffer cache's arena backed by an imported chunk of the game's own memory
+    // (SotcGuestMemory, SOTC_PC_MEMORY): a plain buffer bound into that memory at
+    // external_offset. Its device address is the chunk's GPU address plus the offset, so the
+    // BDA page table and the copies of the cache need no change. The memory stays the chunk's.
+    const bool with_bda = bool(buffer_ci.usage & vk::BufferUsageFlagBits::eShaderDeviceAddress);
+    const vk::ExternalMemoryBufferCreateInfo external_ci{
+        .handleTypes = vk::ExternalMemoryHandleTypeFlagBits::eHostMappedForeignMemoryEXT,
+    };
+    buffer_ci.pNext = &external_ci;
+    const auto [result, buf] = device.createBuffer(buffer_ci);
+    if (result != vk::Result::eSuccess) {
+        return false;
+    }
+    buffer = buf;
+    const auto reqs = device.getBufferMemoryRequirements(buffer);
+    if (external_offset % reqs.alignment != 0 ||
+        device.bindBufferMemory(buffer, external, external_offset) != vk::Result::eSuccess) {
+        device.destroyBuffer(buffer);
+        buffer = VK_NULL_HANDLE;
+        return false;
+    }
+    memory = external;
+    owns_memory = false;
+    if (with_bda) {
+        const vk::DeviceAddress addr =
+            device.getBufferAddress(vk::BufferDeviceAddressInfo{.buffer = buffer});
+        if (addr == 0) { // no device address on the imported memory: not usable as an arena
+            device.destroyBuffer(buffer);
+            buffer = VK_NULL_HANDLE;
+            memory = VK_NULL_HANDLE;
+            return false;
+        }
+        bda_addr = addr;
+    }
+    return true;
+}
+
+Buffer::Buffer(const Vulkan::Instance& instance, VAddr cpu_addr_, u64 size_bytes_,
+               vk::DeviceMemory external_memory, u64 external_offset)
+    : cpu_addr{cpu_addr_}, size_bytes{size_bytes_}, mem_type{MemoryType::Imported},
+      buffer{instance.GetDevice(), instance.GetAllocator()} {
+    vk::BufferCreateInfo buffer_ci = {
+        .size = size_bytes,
+        .usage = AllFlags,
+        .sharingMode = vk::SharingMode::eExclusive,
+    };
+    buffer.CreateImported(buffer_ci, external_memory, external_offset);
+    // The imported game memory is host-coherent (KGSL_MEMFLAGS_IOCOHERENT): what either side
+    // writes is what the other reads, with no flush.
+    is_coherent = true;
+    if (Handle()) {
+        Vulkan::SetObjectName(instance.GetDevice(), Handle(), "Buffer {:#x}:{:#x} (imported)",
+                              cpu_addr, size_bytes);
     }
 }
 

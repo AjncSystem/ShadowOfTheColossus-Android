@@ -291,6 +291,27 @@ const VideoCore::Buffer* GetBuffer(const u8* host, u64 size, u64* offset, int* w
     return chunk.wrapper;
 }
 
+bool GetChunk(const u8* host, u64 size, vk::DeviceMemory* memory, u64* byte_offset) {
+    if (!g_enabled || host < g_base || size == 0) {
+        return false;
+    }
+    const u64 host_offset = static_cast<u64>(host - g_base);
+    if (host_offset + size > g_size ||
+        host_offset / g_chunk_size != (host_offset + size - 1) / g_chunk_size) {
+        return false; // across a chunk boundary: no single memory holds the range
+    }
+    const u64 index = host_offset / g_chunk_size;
+    std::scoped_lock lock{g_mutex};
+    Chunk& chunk = g_chunks[index];
+    if (!chunk.memory) {
+        QueueImport(chunk, index); // pins the chunk on the importer thread, not on this one
+        return false;
+    }
+    *memory = chunk.memory;
+    *byte_offset = host_offset - index * g_chunk_size;
+    return true;
+}
+
 u64 BytesToChunkEnd(const u8* host) {
     if (!g_enabled || host < g_base) {
         return 0;

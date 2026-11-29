@@ -16,14 +16,18 @@ lado da CPU do emulador (a thread de desenho), não da GPU. O processo do jogo u
 no Odin 3 (11,4 GB): o consumo acompanha a RAM do aparelho (veja **Imagem e FPS**). Outros
 aparelhos Adreno 8xx devem funcionar, mas só o Odin 3 foi testado.
 
-**Memória do PC no Turnip (experimental, v0.77+):** `SOTC_PC_MEMORY=1` ativa o caminho nativo do
-Turnip via KGSL user-address import (`patches/turnip/sotc_guest_import.py`), que importa a memória
-do convidado (memfd `bb-guest-memory`) em chunks de 64 MiB (`SOTC_PC_MEMORY_CHUNK_MB`) sob demanda.
-O log mostra `SOTC PC memory: 6080 MiB ... 95 chunks ... chunk 0 in 15.6 ms`. Hoje só o caminho
-`SOTC_TEX_DIRECT` consome o import; o cache de buffers ainda aloca arenas com memória própria
-(~2,3 GB espelhados). O RSS não cai de forma estável até o cache de buffers ser ligado ao import
-(próximo passo). O caminho antigo via `adrenotools_import_user_mem` **só funciona no driver Qualcomm
-do sistema, que não roda este jogo** (falha no primeiro shader de compute).
+**Memória do PC no Turnip (v0.77+, ligada por padrão):** `SOTC_PC_MEMORY=1` (padrão; `extra_env` pode
+sobrescrever) ativa o caminho nativo do Turnip via KGSL user-address import
+(`patches/turnip/sotc_guest_import.py`), que importa a memória do convidado (memfd
+`bb-guest-memory`) em chunks de 64 MiB (`SOTC_PC_MEMORY_CHUNK_MB`) sob demanda. O log mostra
+`SOTC PC memory: 6080 MiB ... 95 chunks ... chunk 0 in 15.6 ms`. Tanto o caminho `SOTC_TEX_DIRECT`
+quanto as arenas do cache de buffers usam o import: cada arena é um buffer ligado dentro do chunk
+importado (`MemoryType::Imported`), então a GPU lê e escreve as páginas do jogo no lugar — sem o
+espelho de ~3 GB de memória de vídeo e RAM que derrubava o FPS depois de ~5 minutos e fazia o kernel
+matar o processo. `SOTC_ARENA_IMPORT=0` desliga só as arenas importadas (voltam a ter memória
+própria); se o driver recusar um bind, a arena cai para memória própria na hora. O caminho antigo
+via `adrenotools_import_user_mem` **só funciona no driver Qualcomm do sistema, que não roda este
+jogo** (falha no primeiro shader de compute).
 
 ## Instalar
 

@@ -28,6 +28,7 @@
 
 extern "C" uintptr_t runtime_sotc_heap(void);
 extern "C" uintptr_t runtime_sotc_heap_table(void);
+extern "C" const unsigned char* runtime_memory_backing_pointer(uintptr_t address);
 #include "video_core/buffer_cache/region_definitions.h"
 #include "video_core/page_manager.h"
 #include "video_core/renderer_vulkan/vk_graphics_pipeline.h"
@@ -67,6 +68,24 @@ static constexpr auto ARENA_USAGE =
     vk::BufferUsageFlagBits::eUniformBuffer | vk::BufferUsageFlagBits::eStorageBuffer |
     vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eVertexBuffer |
     vk::BufferUsageFlagBits::eIndirectBuffer | vk::BufferUsageFlagBits::eShaderDeviceAddress;
+
+/// sotc: the backing-view pointer of [addr, addr + size) when the whole range is one linear
+/// run of the game's memory (no unmapped gap and no physical jump inside a VMA): only then
+/// can a single imported chunk of it back an arena. Checked every 4 KiB, the guest's page
+/// granularity; consecutive lookups hit the per-thread region cache of the runtime.
+static const u8* LinearBacking(VAddr addr, u64 size) {
+    const u8* p0 = reinterpret_cast<const u8*>(runtime_memory_backing_pointer(addr));
+    if (!p0) {
+        return nullptr;
+    }
+    for (u64 off = 0; off < size; off += 4_KB) {
+        const u8* p = reinterpret_cast<const u8*>(runtime_memory_backing_pointer(addr + off));
+        if (!p || p != p0 + off) {
+            return nullptr;
+        }
+    }
+    return p0;
+}
 
 std::optional<u32> FindMemoryType(const vk::PhysicalDeviceMemoryProperties& properties,
                                   vk::MemoryPropertyFlags wanted, u32 memory_type_bits) {
@@ -1755,6 +1774,12 @@ void BufferCache::ApplyDownloads(std::span<const ReadbackItem> pending, const u8
         return nullptr;
     };
     for (const auto& item : pending) {
+        // sotc: an imported arena is the guest's own page: the GPU's writes are already in it.
+        // Applying the readback would copy the older staging snapshot over them — possibly
+        // reverting a guest write that landed while the copy ran. Nothing to apply.
+        if (item.arena->mem_type == MemoryType::Imported) {
+            continue;
+        }
         for (const auto& copy : item.copies) {
             const VAddr dst_addr = item.arena->cpu_addr + copy.srcOffset;
             const u8* src = mapped + (copy.dstOffset - mapped_offset);
@@ -2619,23 +2644,50 @@ const Buffer* BufferCache::GetBackedArena(u64 first_block, u64 last_block) {
     for (u64 page = first_page + 1; covered && page <= last_page; ++page) {
         covered = address_space[page] == arena;
     }
+    // sotc: an imported arena whose base page no longer resolves to the backing pointer it was
+    // made from is stale (the guest unmapped and remapped the VA on other physical pages, which
+    // may belong to another allocation now): retire it and make a fresh arena below. One
+    // region-cached lookup per covered request.
+    if (covered && arena->mem_type == MemoryType::Imported &&
+        runtime_memory_backing_pointer(arena->cpu_addr) != arena->imported_host_base) {
+        RetireArena(arena);
+        covered = false;
+    }
     if (covered) {
         return arena;
     }
+    // sotc: back the arena with the game's own memory imported in place (SOTC_PC_MEMORY) where
+    // possible: the GPU then reads and writes the guest's pages, with no mirror — the ~3 GB of
+    // arena memory that filled the video memory and the RAM (and got the process killed).
+    // SOTC_ARENA_IMPORT=0 disables it. Asked for per arena: the import may resolve only after
+    // the game maps its memory.
+    const bool want_import = non_sparse_arenas && Vulkan::SotcGuestMemory::Enabled() &&
+                             [] {
+                                 const char* v = std::getenv("SOTC_ARENA_IMPORT");
+                                 return !v || v[0] != '0';
+                             }();
     u64 start_page = first_page;
     u64 end_page = last_page + 1;
     bool merged = false;
     for (u64 page = first_page; page <= last_page; ++page) {
         if (const Buffer* touched = address_space[page]) {
+            // sotc: same staleness check as the covered path above, for the arenas a merge
+            // touches: a stale imported one is retired (its pages go null) instead of merged.
+            if (touched->mem_type == MemoryType::Imported &&
+                runtime_memory_backing_pointer(touched->cpu_addr) != touched->imported_host_base) {
+                RetireArena(touched);
+                continue;
+            }
             merged = true;
             start_page = std::min<u64>(start_page, touched->cpu_addr >> ARENA_PAGE_BITS);
             end_page = std::max<u64>(end_page,
                                      (touched->cpu_addr + touched->size_bytes) >> ARENA_PAGE_BITS);
         }
     }
-    if (merged) {
+    if (merged && !want_import) {
         // The arenas bordering the run join it too: a run growing a page at a time would merge
-        // again at every step.
+        // again at every step. Not when the arena is backed by an imported chunk: a run grown
+        // past the chunk's end would have to fall back to its own memory for all of it.
         for (bool grew = true; grew;) {
             grew = false;
             if (start_page > 0 && address_space[start_page - 1]) {
@@ -2668,8 +2720,49 @@ const Buffer* BufferCache::GetBackedArena(u64 first_block, u64 last_block) {
             replaced.push_back(address_space[page]);
         }
     }
-    const auto* new_arena = &arenas.emplace_back(instance, start_page << ARENA_PAGE_BITS, size,
-                                                 MemoryType::Backed);
+    const VAddr base_addr = start_page << ARENA_PAGE_BITS;
+    // An imported chunk is at most SOTC_PC_MEMORY_CHUNK_MB (<= 128 MiB): a bigger arena can
+    // never fit in one, so do not even walk its backing.
+    if (want_import && size <= 256_MB) {
+        if (const u8* p = LinearBacking(base_addr, size)) {
+            vk::DeviceMemory chunk_memory{};
+            u64 chunk_offset{};
+            if (Vulkan::SotcGuestMemory::GetChunk(p, size, &chunk_memory, &chunk_offset)) {
+                auto* imported_arena =
+                    &arenas.emplace_back(instance, base_addr, size, chunk_memory, chunk_offset);
+                if (imported_arena->Handle()) {
+                    imported_arena->imported_host_base = p;
+                    ++imported_arena_count;
+                    for (u64 page = start_page; page < end_page; ++page) {
+                        address_space[page] = imported_arena;
+                    }
+                    if (merged) {
+                        MigrateBackedArenas(imported_arena,
+                                            start_page << blocks_per_arena_page_shift,
+                                            end_page << blocks_per_arena_page_shift);
+                    }
+                    // The replaced arenas are read by the copies just recorded and by bindings
+                    // of the draw being prepared: freed two submissions later.
+                    for (const Buffer* old : replaced) {
+                        retired_arenas.push_back({scheduler.CurrentTick() + 2, old});
+                    }
+                    std::fprintf(stderr,
+                                 "Buffer cache: arena guest 0x%llx-0x%llx backed by the imported "
+                                 "game memory (%llu MiB%s); %llu MiB with own memory in %zu "
+                                 "arenas\n",
+                                 static_cast<unsigned long long>(base_addr),
+                                 static_cast<unsigned long long>(base_addr + size),
+                                 static_cast<unsigned long long>(size >> 20),
+                                 merged ? ", merged" : "",
+                                 static_cast<unsigned long long>(backed_arena_bytes >> 20),
+                                 arenas.size());
+                    return imported_arena;
+                }
+                arenas.pop_back(); // the driver refused the bind: own memory as before
+            }
+        }
+    }
+    const auto* new_arena = &arenas.emplace_back(instance, base_addr, size, MemoryType::Backed);
     backed_arena_bytes += size;
     std::fprintf(stderr,
                  "Buffer cache: arena guest 0x%llx-0x%llx with its own memory (%llu MiB%s); "
@@ -2698,58 +2791,104 @@ void BufferCache::MigrateBackedArenas(const Buffer* merged, u64 base_block, u64 
         u64 start, end;
         const Buffer* source;
         u64 source_offset; // bytes
+        bool in_place{};   ///< already in the merged arena's imported chunk: no copy, no repoint
     };
     std::vector<Moved> moved;
     resident_ranges.ForEachInRange(base_block, end_block, [&](const Backing& backing) {
+        // sotc: a range whose memory is the merged arena's own imported chunk is already in
+        // place: the chunk's GPU address of a guest byte does not depend on which arena buffer
+        // of the chunk the page table entry was written through (the backing is linear over the
+        // whole arena, LinearBacking), so neither the copy nor the entry rewrite is needed.
+        const bool in_place =
+            merged->mem_type == MemoryType::Imported && backing.memory == merged->BackingMemory();
         const Buffer* source = nullptr;
-        for (const auto& old : arenas) {
-            if (&old != merged && old.BackingMemory() == backing.memory) {
-                source = &old;
-                break;
+        if (!in_place) {
+            for (const auto& old : arenas) {
+                if (&old != merged && old.BackingMemory() == backing.memory) {
+                    source = &old;
+                    break;
+                }
             }
+            ASSERT_MSG(source, "A resident block of a merged arena lies in no arena");
         }
-        ASSERT_MSG(source, "A resident block of a merged arena lies in no arena");
         const u64 start = std::max(base_block, backing.start);
         const u64 end = std::min(end_block, backing.end);
-        moved.push_back({start, end, source, (backing.offset + (start - backing.start)) << block_shift});
+        moved.push_back({start, end, source,
+                         (backing.offset + (start - backing.start)) << block_shift, in_place});
     });
     if (moved.empty()) {
         return;
     }
-    u64 total_blocks = 0;
-    for (const auto& range : moved) {
-        total_blocks += range.end - range.start;
-    }
     boost::container::small_vector<vk::BufferCopy, 8> table_copies;
-    const auto staging =
-        staging_pool.Request(total_blocks * sizeof(vk::DeviceAddress), MemoryType::HostUncached);
-    auto* bda_addrs = reinterpret_cast<vk::DeviceAddress*>(staging.mapped);
-    u64 staging_offset = staging.offset;
+    u64 table_blocks = 0;
     for (const auto& range : moved) {
-        const u64 new_offset = (range.start << block_shift) - merged->cpu_addr;
-        for (u64 block = range.start; block < range.end; ++block) {
-            *(bda_addrs++) =
-                merged->BufferDeviceAddress() + new_offset + ((block - range.start) << block_shift);
+        if (!range.in_place) {
+            table_blocks += range.end - range.start;
         }
-        const u64 table_size = (range.end - range.start) * sizeof(vk::DeviceAddress);
-        table_copies.push_back(vk::BufferCopy{
-            .srcOffset = staging_offset,
-            .dstOffset = range.start * sizeof(vk::DeviceAddress),
-            .size = table_size,
-        });
-        staging_offset += table_size;
+    }
+    if (table_blocks != 0) {
+        const auto staging = staging_pool.Request(table_blocks * sizeof(vk::DeviceAddress),
+                                                  MemoryType::HostUncached);
+        auto* bda_addrs = reinterpret_cast<vk::DeviceAddress*>(staging.mapped);
+        u64 staging_offset = staging.offset;
+        for (const auto& range : moved) {
+            if (range.in_place) {
+                continue; // its page table entries already point at the chunk, unchanged
+            }
+            const u64 new_offset = (range.start << block_shift) - merged->cpu_addr;
+            for (u64 block = range.start; block < range.end; ++block) {
+                *(bda_addrs++) = merged->BufferDeviceAddress() + new_offset +
+                                 ((block - range.start) << block_shift);
+            }
+            const u64 table_size = (range.end - range.start) * sizeof(vk::DeviceAddress);
+            table_copies.push_back(vk::BufferCopy{
+                .srcOffset = staging_offset,
+                .dstOffset = range.start * sizeof(vk::DeviceAddress),
+                .size = table_size,
+            });
+            staging_offset += table_size;
+        }
+        staging.Flush();
+        runtime.CopyBuffer(staging.buffer, bda_pagetable_buffer.get(), table_copies);
     }
     std::vector<const Buffer*> sources;
     for (const auto& range : moved) {
-        if (std::ranges::find(sources, range.source) == sources.end()) {
+        if (!range.in_place &&
+            std::ranges::find(sources, range.source) == sources.end()) {
             sources.push_back(range.source);
         }
     }
     u64 moved_bytes = 0;
+    // sotc: the merged arena is the guest's own pages when it is imported: copying an owned arena
+    // (the mirror) over it whole would revert the guest's newer bytes with the mirror's stale
+    // ones. Only the mirror's GPU-modified ranges are newer than the guest pages, so exactly
+    // those are copied (the pending download, done a bit early). The page table below is still
+    // repointed for every moved range.
+    const bool merged_imported = merged->mem_type == MemoryType::Imported;
     for (const Buffer* source : sources) {
         boost::container::small_vector<vk::BufferCopy, 8> copies;
         for (const auto& range : moved) {
-            if (range.source == source) {
+            if (range.in_place || range.source != source) {
+                continue;
+            }
+            if (merged_imported) {
+                std::shared_lock lock{gpu_modified_mutex};
+                gpu_modified_ranges.ForEachInRange(range.start << block_shift,
+                                                   (range.end - range.start) << block_shift,
+                                                   [&](VAddr gs, VAddr ge) {
+                    const u64 fb = std::max<u64>(gs >> block_shift, range.start);
+                    const u64 eb = std::min<u64>(((ge - 1) >> block_shift) + 1, range.end);
+                    if (fb >= eb) {
+                        return;
+                    }
+                    copies.push_back(vk::BufferCopy{
+                        .srcOffset = range.source_offset + ((fb - range.start) << block_shift),
+                        .dstOffset = (fb << block_shift) - merged->cpu_addr,
+                        .size = (eb - fb) << block_shift,
+                    });
+                    moved_bytes += copies.back().size;
+                });
+            } else {
                 copies.push_back(vk::BufferCopy{
                     .srcOffset = range.source_offset,
                     .dstOffset = (range.start << block_shift) - merged->cpu_addr,
@@ -2758,10 +2897,10 @@ void BufferCache::MigrateBackedArenas(const Buffer* merged, u64 base_block, u64 
                 moved_bytes += copies.back().size;
             }
         }
-        runtime.CopyBuffer(source, merged, copies);
+        if (!copies.empty()) {
+            runtime.CopyBuffer(source, merged, copies);
+        }
     }
-    staging.Flush();
-    runtime.CopyBuffer(staging.buffer, bda_pagetable_buffer.get(), table_copies);
     // The moved blocks now live in the merged arena's memory (offsets in blocks).
     for (const auto& range : moved) {
         resident_ranges.Subtract(range.start, range.end);
@@ -2777,6 +2916,29 @@ void BufferCache::MigrateBackedArenas(const Buffer* merged, u64 base_block, u64 
                  static_cast<unsigned long long>(moved_bytes >> 20), sources.size());
 }
 
+void BufferCache::RetireArena(const Buffer* arena) {
+    // sotc: called from GetBackedArena (a stale imported arena found where one is expected) and
+    // from ReleaseBlocks (the guest unmapped pages of one). The address space pages of the whole
+    // arena go null, so the next use makes a fresh arena over whatever the guest maps there now
+    // — the same chunk and offsets when it maps the same pages again. The buffer itself is
+    // freed by ReleaseRetiredArenas once the GPU passed the tick: work recorded before may still
+    // read or write it.
+    const u64 first_page = arena->cpu_addr >> ARENA_PAGE_BITS;
+    const u64 end_page = (arena->cpu_addr + arena->size_bytes) >> ARENA_PAGE_BITS;
+    for (u64 page = first_page; page < end_page; ++page) {
+        if (address_space[page] == arena) {
+            address_space[page] = nullptr;
+        }
+    }
+    retired_arenas.push_back({scheduler.CurrentTick() + 2, arena});
+    std::fprintf(stderr,
+                 "Buffer cache: retired imported arena guest 0x%llx-0x%llx (its pages were "
+                 "remapped); %llu MiB with own memory in %zu arenas\n",
+                 static_cast<unsigned long long>(arena->cpu_addr),
+                 static_cast<unsigned long long>(arena->cpu_addr + arena->size_bytes),
+                 static_cast<unsigned long long>(backed_arena_bytes >> 20), arenas.size());
+}
+
 void BufferCache::ReleaseRetiredArenas() {
     u64 released = 0;
     while (!retired_arenas.empty() && scheduler.IsFree(retired_arenas.front().tick)) {
@@ -2786,9 +2948,15 @@ void BufferCache::ReleaseRetiredArenas() {
             if (&arena != old || !arena.Handle()) {
                 continue;
             }
-            backed_arena_bytes -= arena.size_bytes;
-            released += arena.size_bytes;
-            arena.buffer.Destroy(); // the VkBuffer and its memory
+            if (arena.mem_type == MemoryType::Imported) {
+                --imported_arena_count; // the chunk stays with SotcGuestMemory
+            } else {
+                backed_arena_bytes -= arena.size_bytes;
+                released += arena.size_bytes;
+            }
+            // The VkBuffer always; its memory only when the arena owns it (MemoryType::Backed) —
+            // an imported chunk stays with SotcGuestMemory.
+            arena.buffer.Destroy();
             break;
         }
     }
@@ -2912,7 +3080,10 @@ bool BufferCache::SynchronizeMemory(const Buffer* arena, VAddr device_addr, u32 
         copies.emplace_back(total_size_bytes, addr, size);
         total_size_bytes += size;
     });
-    if (!copies.empty()) {
+    // sotc: an imported arena IS the guest's pages (host-coherent import): the upload would copy
+    // a page onto itself, and the GPU leg could revert a guest write that landed after the CPU
+    // leg read the page. The tracker call above already marked the ranges clean — nothing to do.
+    if (!copies.empty() && arena->mem_type != MemoryType::Imported) {
         const SotcStats::FrameTimer frame_timer{SotcStats::FrameBuffer};
         if (SotcStats::kFpsLog) {
             SotcStats::frame_copy_bytes.fetch_add(total_size_bytes, std::memory_order_relaxed);
@@ -3319,6 +3490,21 @@ void BufferCache::ForcePendingReleases(u64 first_block, u64 end_block) {
 void BufferCache::ReleaseBlocks(u64 first_block, u64 end_block, bool finish) {
     evicted_ranges.Subtract(first_block, end_block);
     pinned_ranges.Subtract(first_block, end_block);
+    // sotc: the guest unmapped these blocks. An arena backed by an imported chunk must not
+    // outlive them: the physical pages can be reused for another allocation, and GPU writes
+    // through the stale arena would land in that other memory (guest SIGSEGV in the JIT, seen
+    // 29/11 with the first arena-import build). Retire the whole arena — a fresh one is made on
+    // the next use (same chunk and offsets when the guest maps the same pages again).
+    if (non_sparse_arenas && imported_arena_count != 0) {
+        const u64 first_rpage = first_block >> blocks_per_arena_page_shift;
+        const u64 last_rpage = (end_block - 1) >> blocks_per_arena_page_shift;
+        for (u64 page = first_rpage; page <= last_rpage; ++page) {
+            if (const Buffer* arena = address_space[page];
+                arena && arena->mem_type == MemoryType::Imported) {
+                RetireArena(arena); // clears its pages, so each arena is seen once
+            }
+        }
+    }
     boost::container::small_vector<Backing, 16> released;
     const auto collect = [&] {
         released.clear();

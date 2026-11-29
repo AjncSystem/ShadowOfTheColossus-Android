@@ -381,7 +381,14 @@ private:
     bool non_sparse_arenas{};
     u64 backed_arena_bytes{};
     u64 max_backed_arena_bytes{};
+    /// sotc: how many arenas are backed by an imported chunk (MemoryType::Imported); 0 when the
+    /// import is off, so the staleness checks cost nothing there.
+    u64 imported_arena_count{};
     const Buffer* GetBackedArena(u64 first_block, u64 last_block);
+    /// sotc: retires an imported arena whole: its address space pages go null and its buffer is
+    /// freed two submissions later (like a merged-away arena), so the next use makes a fresh
+    /// arena over whatever the guest maps there now.
+    void RetireArena(const Buffer* arena);
     /// Copies the resident blocks of the arenas a merged one replaces into it (GPU copies, in
     /// stream order) and points their page table entries at it.
     void MigrateBackedArenas(const Buffer* merged, u64 base_block, u64 end_block);
