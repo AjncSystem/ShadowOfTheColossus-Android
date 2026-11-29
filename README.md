@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.png" alt="Shadow of the Colossus — Android" width="160">
+</p>
+
 # ShadowOfTheColossus-Android
 
 Port do [Shadow of the Colossus — PC](https://github.com/AjncSystem/ShadowOfTheColossus-PC)
@@ -26,11 +30,18 @@ do sistema, que não roda este jogo** (falha no primeiro shader de compute).
 1. Baixe o APK da [última release](https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases)
    e instale. (A partir da release assinada com o keystore próprio, quem instalou a versão
    anterior precisa desinstalar antes: a assinatura mudou.)
-2. Prepare a imagem do jogo com o [SotC-PC](https://github.com/AjncSystem/ShadowOfTheColossus-PC)
-   (a pasta `out`) e copie o **seu** dump para o aparelho, como em [Testar no aparelho](#testar-no-aparelho).
-3. Abra o app, escolha as pastas em **Jogo e saves** e toque em JOGAR. Dentro do jogo, o **menu
-   rápido** (a gaveta lateral, como a do emulador Eden) abre com um arrasto da borda esquerda da
-   tela, com a alça dourada na borda ou com **L3 + R3** no controle.
+2. Copie o **seu** dump do jogo (pasta `CUSA08809` ou `CUSA08034` com `eboot.bin` e `sce_module/`)
+   para o aparelho, por exemplo em `PlayStation 4/Shadow Of The Colossus/CUSA08809` no cartão SD
+   ou no armazenamento interno.
+3. Abra o app, escolha a pasta do jogo em **Jogo e saves**, toque em **PREPARAR AGORA** — o app gera
+   o `boot-linked.bin` + `content.bin` **no próprio aparelho** (30–60 s, sem PC) — e depois toque em
+   **JOGAR**. Dentro do jogo, o **menu rápido** (a gaveta lateral, como a do emulador Eden) abre com
+   um arrasto da borda esquerda da tela, com a alça dourada na borda ou com **L3 + R3** no controle.
+
+> **Som (opcional):** para ter áudio, copie `libSceUlt.sprx` e `libSceNgs2.sprx` do **seu próprio
+> console PS4** (estão em `/system/exe`) para uma pasta no aparelho e escolha essa pasta em
+> **Jogo e saves → Módulos do sistema (áudio)** antes de preparar. Sem eles o jogo roda, mas fica
+> mudo. Esses arquivos nunca vêm no APK.
 
 ## Launcher
 
@@ -40,7 +51,8 @@ confirma, B volta):
 - **Jogar**: verifica a permissão, o jogo, a imagem preparada e o driver; escolhe o modo
   (Normal, Pro, Extremo, Personalizado); botão JOGAR.
 - **Jogo e saves**: pasta do jogo (seletor de pastas ou busca automática em `PlayStation 4`),
-  pasta `out` do SotC-PC, nome do jogador e idioma.
+  pasta `out` (opcional, se quiser usar a imagem gerada no PC), módulos do sistema para áudio
+  (`libSceUlt.sprx` + `libSceNgs2.sprx` do próprio console), nome do jogador e idioma.
 - **Imagem e FPS**: 30/60/ilimitado e FPS dinâmico, PS4 Pro, texturas, filtro 16x, FSR 1, nitidez,
   memória de vídeo, apresentação, mostrar FPS, efeitos (vinheta, névoa, SSAO, motion blur),
   pular logos e filme. O **uso de memória de vídeo** é automático por padrão: o nível acompanha a
@@ -76,12 +88,17 @@ As escolhas são salvas no `files/launcher_settings.json` e voltam no próximo l
 
 ## Testar no aparelho
 
-1. O jogo (o **seu** dump, `CUSA08809` ou `CUSA08034`, com `sce_sys/param.sfo`) fica onde está,
-   por exemplo `SD/PlayStation 4/Shadow Of The Colossus/CUSA08809`. Uma atualização em
+1. O jogo (o **seu** dump, `CUSA08809` ou `CUSA08034`, com `sce_sys/param.sfo` e `sce_module/`) fica
+   onde está, por exemplo `SD/PlayStation 4/Shadow Of The Colossus/CUSA08809`. Uma atualização em
    `CUSA08809-patch`, ao lado, é aplicada por cima. Escolha a pasta em **Jogo e saves**.
 2. O launcher pede "Acesso a todos os arquivos" para ler o jogo fora da pasta do app.
-3. A imagem preparada pelo SotC-PC (a pasta `out` com `boot-linked.bin` e `content.bin`) pode
-   ficar em qualquer pasta (escolha em **Jogo e saves**) ou na pasta do app:
+3. Toque em **PREPARAR AGORA**: o app lê o `eboot.bin` e os módulos PRX (`sce_module/`), resolve
+   os imports e aplica as ~714 mil relocações, gerando `boot-linked.bin` + `content.bin` na pasta
+   do app (`Android/data/io.github.ajncsystem.sotc/files/game/`). O resultado sai byte-a-byte
+   igual ao gerado pelo SotC-PC no PC.
+
+Se preferir usar a imagem gerada no PC (SotC-PC), copie-a para qualquer pasta e escolha em
+**Jogo e saves**, ou para a pasta do app:
 
 ```powershell
 adb push "E:\GAMES\Shadow Of The Colossus\SotC-PC\out\boot-linked.bin" /sdcard/Android/data/io.github.ajncsystem.sotc/files/game/boot-linked.bin
