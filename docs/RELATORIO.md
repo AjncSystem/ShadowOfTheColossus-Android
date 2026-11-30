@@ -271,6 +271,27 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   despejo não acompanha); swap do jogo 0,85 → 1,33 GB; MemAvailable caiu a 58 MB antes de morrer.
   Apertar limites só adia. Conclusão: sem acabar com a cópia (arenas importadas), não cabe.
 
+### 17:00 — importação das arenas com limpeza de cache (`SOTC_IMPORT_FLUSH`)
+- Hipótese: o patch do Turnip importa a memória do jogo pedindo `KGSL_MEMFLAGS_IOCOHERENT`, mas
+  marca o bo como `cached_non_coherent`; sem coerência, a GPU leria vértices velhos da RAM.
+- Mudança (`buffer_cache.cpp`): `dc cvac` nos trechos que a CPU escreveu antes do uso pela GPU
+  (`SynchronizeMemory`) e na criação da arena importada; `dc civac` antes de a CPU ler o que a GPU
+  escreveu (`ApplyDownloads`). `SOTC_IMPORT_FLUSH=0` desliga.
+- Teste sem variável (importação ligada): 1ª rodada 4/4 mortes no carregamento (SIGSEGV
+  `BPE JobWorkerTh` 0xff..f8, a queda conhecida); 2ª rodada carregou de primeira. Templo com
+  **fachada limpa**, 405 arenas importadas, 18–20 FPS. Pontos: falta o usuário conferir.
+- **Memória não melhorou**: PSS 8,5 GB + 0,6 swap; "Other mmap" 4,25 GB (RSS 6,7 GB). A importação
+  prende na RAM os pedaços de 128 MiB da memória do jogo (para a GPU ler), em vez de copiar: troca a
+  cópia por memória presa.
+
+### 17:10 — importação das arenas desligada por padrão
+- Com a limpeza de cache, o usuário viu **os pontos de volta**: a hipótese de coerência estava errada;
+  mudança descartada (não commitada).
+- Decisão: `SOTC_ARENA_IMPORT` passa a ser **desligado por padrão** (`=1` liga). Ela causa os pontos
+  e a fachada manchada e não economiza memória (prende os pedaços da memória do jogo).
+- Teste sem variável: 0 arenas importadas, templo com fachada limpa, 24 FPS; PSS 8,55 GB + 0,7 GB
+  de swap, "Other mmap" 3,8 GB, MemAvailable 0,88 GB, overlay 10,0/10,9 GB. A memória continua alta.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento

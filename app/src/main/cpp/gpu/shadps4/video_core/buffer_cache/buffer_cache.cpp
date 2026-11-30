@@ -2660,12 +2660,15 @@ const Buffer* BufferCache::GetBackedArena(u64 first_block, u64 last_block) {
     // sotc: back the arena with the game's own memory imported in place (SOTC_PC_MEMORY) where
     // possible: the GPU then reads and writes the guest's pages, with no mirror — the ~3 GB of
     // arena memory that filled the video memory and the RAM (and got the process killed).
-    // SOTC_ARENA_IMPORT=0 disables it. Asked for per arena: the import may resolve only after
+    // sotc-android: OFF by default since 30/11 (SOTC_ARENA_IMPORT=1 turns it on): imported arenas
+    // drew fixed colored polygons on the rocks and stained the Shrine facade (not fixed by a
+    // MAP_FIXED unmap hook nor by CPU cache maintenance), and the import pins the 128 MiB chunks of
+    // the game's memory in RAM (PSS 8.5 GB vs ~8 GB with own-memory arenas): no memory saved. Asked for per arena: the import may resolve only after
     // the game maps its memory.
     const bool want_import = non_sparse_arenas && Vulkan::SotcGuestMemory::Enabled() &&
                              [] {
                                  const char* v = std::getenv("SOTC_ARENA_IMPORT");
-                                 return !v || v[0] != '0';
+                                 return v && v[0] == '1';
                              }();
     u64 start_page = first_page;
     u64 end_page = last_page + 1;
