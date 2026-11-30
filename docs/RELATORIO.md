@@ -374,6 +374,18 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Alvos: (1) binds de buffer (`ObtainBuffer` 5,6 ms); (2) DrawReplay (bit 41, portado da 0.78, quebra
   a imagem no Adreno; no PC tirou 1,2 ms/quadro); (3) views de textura (2,5 ms).
 
+### 20:40 — perfil da thread de desenho (simpleperf com pilhas, 8 s, campo)
+- Inclusivo: `BindResources` 50%, `ExecuteBackOp` 37%, `DrawIndirect` 34%, `BindBuffers` 26%,
+  `DispatchDirect` 21%, **`ObtainBuffer` 19,5%**, `BindTextures` 17%.
+- Dentro do `ObtainBuffer`: `SynchronizeMemory` 9,2%, dos quais **`mprotect` 6,1%** (reproteger as
+  páginas do jogo depois de cada envio; o `PageManager` já junta páginas vizinhas numa chamada);
+  `AddGpuModified` 5,1%; `EnsureResident` 1,6%.
+- Fora dele: `pthread_cond_signal` 7,9% (acordar o gravador), `memcpy` 7,1% (cópias de dados de
+  shader por operação, o que o DrawReplay evita), `tlsdesc_resolver_dynamic` 3,6%, kernel 10,8%.
+- Nenhum item sozinho passa de ~8%: para tirar 8–10 ms (25–30%) da thread de desenho seriam
+  precisas várias mudanças somadas. As mais diretas: DrawReplay funcionando no Adreno (memcpy e
+  chaves), menos acordadas do gravador (cond_signal), e menos `mprotect` por envio.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
