@@ -310,6 +310,24 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   aos 8 GB. Próximos candidatos: tamanho dos blocos VMA / buffers de grama / resolução interna, e
   medir quanto da memória do jogo está realmente em uso.
 
+### 30/11 — interface no jogo: alça, barra de desempenho e controles na tela
+- Alça da gaveta (aba à esquerda) bem transparente (fundo alfa 45, barras claras alfa 80); o painel
+  da gaveta agora fica preso no topo (as opções leem de cima para baixo).
+- Barra de desempenho: a hora do relógio saiu; entrou `JOGO h:mm:ss` (tempo da sessão) e a versão do
+  port (`v0.77`, de `SOTC_PORT_VERSION`).
+- Controles na tela (`Touch` em `bbport_overlay.cpp`): dois analógicos, direcional, △○✕□, L1/L2/R1/R2,
+  L3/R3, Options e Touchpad. O runtime soma o estado ao controle (`bbgpu_touch_pad` em
+  `runtime_pad.c`). Somem quando o controle físico está em uso (conectado e com entrada nos últimos
+  30 s; `bbgpu_physical_pad`) e voltam com um toque na tela ou se ele sair.
+- Gaveta: "Controles na tela" (Automático / Sempre / Desligados) e "Posição dos controles → Editar"
+  (arrastar; Salvar / Padrão / Cancelar). Salvo em `touch_controls.txt`, ao lado de
+  `launcher_settings.json`.
+- Teste no aparelho (19:10–19:14, APK novo): a 1ª abertura caiu no carregamento (SIGABRT em
+  `sndx_out_thread`, o launcher reabriu; não é desta mudança). Capturas: barra com `JOGO 0:01:37 | v0.77`;
+  alça quase invisível; controles desenhados; arrasto no analógico esquerdo fez o personagem andar;
+  gaveta abre do topo com as linhas novas; editor arrasta, "Padrão" volta, "Salvar" grava o arquivo.
+- **Não verificado**: sumir com o controle físico em uso (precisa de alguém apertar o controle).
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento

@@ -59,6 +59,11 @@ int bbgpu_mouse_take(float* dx, float* dy, unsigned* buttons);
 int bbgpu_overlay_captures_input(void);
 /* Toggle the quick drawer (the side menu) from the runtime's polled gamepad state. */
 void bbgpu_toggle_drawer(void);
+/* sotc: the on-screen touch controls' pad state (PS4 button bits; sticks 0..255, -1: untouched);
+ * 1 when anything is held. */
+int bbgpu_touch_pad(uint32_t* buttons, int sticks[4]);
+/* sotc: the physical controller, each pad sample: connected, and with input now. */
+void bbgpu_physical_pad(int connected, int input);
 /* Number of symbols registered by the vendored libraries (diagnostics). */
 unsigned bbgpu_symbol_count(void);
 /* sotc: where the engine keeps the pointer to its TargetFramesPerSeconds value (fps60game mode):

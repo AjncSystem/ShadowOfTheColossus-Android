@@ -2206,6 +2206,9 @@ PerfSample SamplePerf() {
     return last;
 }
 
+// sotc: the session's start (the library loads when the game starts): the bar's play time.
+const auto session_start = std::chrono::steady_clock::now();
+
 void PerfBar() {
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     const PerfSample s = SamplePerf();
@@ -2267,15 +2270,19 @@ void PerfBar() {
         ImGui::SameLine();
         ImGui::TextColored(white, "%d%%", s.batt);
     }
+    // sotc: the session's play time (since the game started) and the port's version.
     sep();
-    const std::time_t t = std::time(nullptr);
-    std::tm local{};
-#ifdef _WIN32
-    localtime_s(&local, &t);
-#else
-    localtime_r(&t, &local);
-#endif
-    ImGui::TextColored(white, "%02d:%02d:%02d", local.tm_hour, local.tm_min, local.tm_sec);
+    const long long secs =
+        std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - session_start).count();
+    ImGui::TextColored(cyan, "%s", L("JOGO", "PLAY"));
+    ImGui::SameLine();
+    ImGui::TextColored(white, "%lld:%02lld:%02lld", secs / 3600, (secs / 60) % 60, secs % 60);
+    static const std::string port_version = [] {
+        const char* v = std::getenv("SOTC_PORT_VERSION");
+        return std::string("v") + (v && *v ? v : "?");
+    }();
+    sep();
+    ImGui::TextColored(grey, "%s", port_version.c_str());
     ImGui::End();
     ImGui::PopStyleVar(2);
 }
@@ -2337,6 +2344,10 @@ bool DrawerEnabled() {
 }
 
 void BuildDrawerRows();  // the rows of the drawer (below)
+// sotc: the on-screen touch controls (Touch, below): the mode and the layout editor.
+int TouchModeGet();
+void TouchModeSet(int value);
+void TouchEditBegin();
 
 // sotc: the FPS bar (the Android performance bar): shown or hidden, and kept as the launcher's
 // choice.
@@ -2405,6 +2416,15 @@ void BuildDrawerRows() {
                                SotcLive::shadow_reuse.store(i, std::memory_order_relaxed);
                                SaveLauncherSetting("shadow_reuse", i ? "true" : "false");
                            }});
+    drawer_rows.push_back({L("Controles na tela", "Touch controls"),
+                           {L("Automático", "Automatic"), L("Sempre", "Always"), L("Desligados", "Off")},
+                           [] { return TouchModeGet(); },
+                           [](int i) { TouchModeSet(i); }});
+    drawer_rows.push_back({L("Posição dos controles", "Controls layout"),
+                           {L("Editar", "Edit")},
+                           [] { return 0; },
+                           [](int) { TouchEditBegin(); },
+                           true});
     drawer_rows.push_back(
         {L("Menu completo", "Full menu"), {L("Abrir", "Open")}, [] { return 0; }, [](int) { SetOpen(true); }, true});
     // Help row: opens the help panel with FAQ and GitHub link
@@ -2434,7 +2454,7 @@ DrawerLayout DrawerLayoutFor(float W, float H) {
     l.handle_h = 150.0f * u;
     const float rows_h = float(drawer_rows.size()) * (l.row_h + l.gap);
     l.panel_h = std::min(H - 16.0f * u, l.header_h + rows_h + 52.0f * u);
-    l.panel_y = (H - l.panel_h) * 0.5f;
+    l.panel_y = 8.0f * u;  // sotc: the panel hangs from the top: the rows read top to bottom
     l.value_x = l.panel_w * 0.53f;
     return l;
 }
@@ -2710,11 +2730,12 @@ void DrawDrawer() {
         const float hx = o.x + 2.0f * u, hy = o.y + (H - l.handle_h) * 0.5f;
         const ImVec2 ha(hx, hy), hb(hx + l.handle_w, hy + l.handle_h);
         // Background tab with a right-pointing arrow shape.
-        d->AddRectFilled(ha, hb, IM_COL32(200, 164, 98, 190), 6.0f * u, ImDrawFlags_RoundCornersRight);
+        // sotc: very transparent, so it does not hide the game.
+        d->AddRectFilled(ha, hb, IM_COL32(200, 164, 98, 45), 6.0f * u, ImDrawFlags_RoundCornersRight);
         // Three horizontal bars (hamburger menu icon).
         for (int i = 0; i < 3; ++i) {
             const float ly = hy + l.handle_h * (0.3f + 0.2f * float(i));
-            d->AddLine(ImVec2(hx + 6.0f * u, ly), ImVec2(hx + l.handle_w - 6.0f * u, ly), IM_COL32(28, 24, 18, 220),
+            d->AddLine(ImVec2(hx + 6.0f * u, ly), ImVec2(hx + l.handle_w - 6.0f * u, ly), IM_COL32(240, 230, 210, 80),
                        2.5f * u);
         }
         // Small right arrow indicator.
@@ -2722,7 +2743,7 @@ void DrawDrawer() {
         const float cy = hy + l.handle_h * 0.5f;
         const float as = 6.0f * u;
         d->AddTriangleFilled(ImVec2(cx - as, cy - as), ImVec2(cx - as, cy + as), ImVec2(cx, cy),
-                             IM_COL32(28, 24, 18, 220));
+                             IM_COL32(240, 230, 210, 80));
     }
     ImGui::End();
 }
@@ -2878,6 +2899,488 @@ bool DrawerPad(const SDL_Event& event) {
         default:
             return false;
     }
+}
+
+// ---- sotc: the on-screen touch controls (as in phone games) ---------------------------------
+// The PS4 pad drawn over the game: two sticks, the d-pad, the face buttons, the shoulders, L3/R3,
+// Options and the touchpad. They hide while a physical controller is in use (connected and with
+// input in the last 30 s) and come back when it leaves or the screen is touched. The drawer has the
+// mode (auto / always / off) and the layout editor (drag, save, default). Under imgui_mutex (the
+// window thread's events and the present thread's drawing); the pad state the runtime reads
+// (bbgpu_touch_pad) is atomic.
+namespace Touch {
+
+enum : u32 {
+    kL3 = 0x2, kR3 = 0x4, kOptions = 0x8, kUp = 0x10, kRight = 0x20, kDown = 0x40, kLeft = 0x80,
+    kL2 = 0x100, kR2 = 0x200, kL1 = 0x400, kR1 = 0x800, kTriangle = 0x1000, kCircle = 0x2000,
+    kCross = 0x4000, kSquare = 0x8000, kTouchpad = 0x100000,
+};
+
+enum class Kind { Button, LeftStick, RightStick, Dpad, Face };
+
+struct Control {
+    const char* id;
+    Kind kind;
+    u32 bits;
+    const char* label;
+    float def_x, def_y;  // the default center, as a fraction of the screen
+    float r;             // the radius, as a fraction of the screen's height
+    float x = 0.0f, y = 0.0f;
+};
+
+std::vector<Control> controls = {
+    {"lstick", Kind::LeftStick, 0, "", 0.13f, 0.70f, 0.14f},
+    {"rstick", Kind::RightStick, 0, "", 0.70f, 0.78f, 0.12f},
+    {"dpad", Kind::Dpad, 0, "", 0.30f, 0.84f, 0.10f},
+    {"face", Kind::Face, 0, "", 0.875f, 0.57f, 0.16f},
+    {"l1", Kind::Button, kL1, "L1", 0.07f, 0.28f, 0.055f},
+    {"l2", Kind::Button, kL2, "L2", 0.07f, 0.14f, 0.055f},
+    {"r1", Kind::Button, kR1, "R1", 0.93f, 0.28f, 0.055f},
+    {"r2", Kind::Button, kR2, "R2", 0.93f, 0.14f, 0.055f},
+    {"l3", Kind::Button, kL3, "L3", 0.25f, 0.58f, 0.045f},
+    {"r3", Kind::Button, kR3, "R3", 0.57f, 0.70f, 0.045f},
+    {"touchpad", Kind::Button, kTouchpad, "TOUCH", 0.42f, 0.13f, 0.05f},
+    {"options", Kind::Button, kOptions, "OPTIONS", 0.58f, 0.13f, 0.05f},
+};
+
+int mode = 0;  // 0 auto, 1 always, 2 off
+bool loaded = false;
+bool editing = false;
+std::vector<std::pair<float, float>> edit_backup;
+float view_w = 1920.0f, view_h = 1080.0f;  // the last drawn size (the aspect for the hit tests)
+
+// The edit bar's buttons (save, default, cancel), as fractions of the screen; set when drawn.
+struct Rect {
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    bool In(float x, float y) const {
+        return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+    }
+};
+Rect edit_buttons[3];
+
+struct Finger {
+    SDL_FingerID id = 0;
+    int control = -1;
+    float x = 0, y = 0;    // now, fraction
+    float gx = 0, gy = 0;  // the grab offset (editing)
+};
+std::vector<Finger> fingers;
+
+std::atomic<u32> out_buttons{0};
+std::atomic<int> out_stick[4] = {-1, -1, -1, -1};
+std::atomic<bool> pad_connected{false};
+std::atomic<long long> last_pad_ms{0}, last_touch_ms{0};
+
+long long NowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
+std::filesystem::path LayoutPath() {
+    const auto settings = LauncherSettingsPath();
+    return settings.empty() ? std::filesystem::path{} : settings.parent_path() / "touch_controls.txt";
+}
+
+void Load() {
+    if (loaded) {
+        return;
+    }
+    loaded = true;
+    for (Control& c : controls) {
+        c.x = c.def_x;
+        c.y = c.def_y;
+    }
+    const auto path = LayoutPath();
+    if (path.empty()) {
+        return;
+    }
+    std::ifstream in(path);
+    std::string key;
+    while (in >> key) {
+        if (key == "mode") {
+            in >> mode;
+            mode = std::clamp(mode, 0, 2);
+            continue;
+        }
+        float x = 0, y = 0;
+        if (!(in >> x >> y)) {
+            break;
+        }
+        for (Control& c : controls) {
+            if (key == c.id) {
+                c.x = std::clamp(x, 0.0f, 1.0f);
+                c.y = std::clamp(y, 0.0f, 1.0f);
+            }
+        }
+    }
+}
+
+void Save() {
+    const auto path = LayoutPath();
+    if (path.empty()) {
+        return;
+    }
+    std::ofstream out(path, std::ios::trunc);
+    out << "mode " << mode << "\n";
+    for (const Control& c : controls) {
+        out << c.id << " " << c.x << " " << c.y << "\n";
+    }
+}
+
+bool PhysicalActive() {
+    if (!pad_connected.load(std::memory_order_relaxed)) {
+        return false;
+    }
+    const long long pad = last_pad_ms.load(std::memory_order_relaxed);
+    return pad > 0 && NowMs() - pad < 30000 && pad > last_touch_ms.load(std::memory_order_relaxed);
+}
+
+bool Shown() {
+    Load();
+    if (editing) {
+        return true;
+    }
+    if (menu_open || drawer_open.load(std::memory_order_relaxed) || text_entry_active || list_active) {
+        return false;
+    }
+    return mode == 1 || (mode == 0 && !PhysicalActive());
+}
+
+void Release() {
+    fingers.clear();
+    out_buttons.store(0, std::memory_order_relaxed);
+    for (auto& s : out_stick) {
+        s.store(-1, std::memory_order_relaxed);
+    }
+}
+
+// The pad state from the fingers on the controls.
+void Publish() {
+    const float aspect = view_w / std::max(1.0f, view_h);
+    u32 bits = 0;
+    int stick[4] = {-1, -1, -1, -1};
+    for (const Finger& f : fingers) {
+        if (f.control < 0 || editing) {
+            continue;
+        }
+        const Control& c = controls[size_t(f.control)];
+        // The offset from the center in radii (x scaled by the aspect: r is a fraction of the height).
+        float dx = (f.x - c.x) * aspect / c.r, dy = (f.y - c.y) / c.r;
+        switch (c.kind) {
+            case Kind::Button:
+                bits |= c.bits;
+                break;
+            case Kind::LeftStick:
+            case Kind::RightStick: {
+                const float len = std::sqrt(dx * dx + dy * dy);
+                if (len > 1.0f) {
+                    dx /= len;
+                    dy /= len;
+                }
+                const int base = c.kind == Kind::LeftStick ? 0 : 2;
+                stick[base] = std::clamp(int(128.0f + dx * 127.0f), 0, 255);
+                stick[base + 1] = std::clamp(int(128.0f + dy * 127.0f), 0, 255);
+                break;
+            }
+            case Kind::Dpad: {
+                if (dx * dx + dy * dy < 0.2f * 0.2f) {
+                    break;
+                }
+                const float a = std::atan2(dy, dx);  // 8 directions
+                const int sector = int(std::lround(a / (3.14159265f / 4.0f)) + 8) % 8;
+                static const u32 dirs[8] = {kRight, kRight | kDown, kDown, kDown | kLeft,
+                                            kLeft,  kLeft | kUp,    kUp,   kUp | kRight};
+                bits |= dirs[sector];
+                break;
+            }
+            case Kind::Face:
+                if (std::fabs(dx) > std::fabs(dy)) {
+                    bits |= dx > 0 ? kCircle : kSquare;
+                } else {
+                    bits |= dy > 0 ? kCross : kTriangle;
+                }
+                break;
+        }
+    }
+    out_buttons.store(bits, std::memory_order_relaxed);
+    for (int i = 0; i < 4; ++i) {
+        out_stick[i].store(stick[i], std::memory_order_relaxed);
+    }
+}
+
+int HitControl(float fx, float fy) {
+    const float aspect = view_w / std::max(1.0f, view_h);
+    int best = -1;
+    float best_d = 1e9f;
+    for (size_t i = 0; i < controls.size(); ++i) {
+        const Control& c = controls[i];
+        const float dx = (fx - c.x) * aspect, dy = fy - c.y;
+        const float d = std::sqrt(dx * dx + dy * dy) / c.r;
+        if (d < 1.25f && d < best_d) {  // a little larger than drawn: easier to hit
+            best_d = d;
+            best = int(i);
+        }
+    }
+    return best;
+}
+
+void EditEnd(int how) {  // 0 save, 1 default (keeps editing), 2 cancel
+    if (how == 1) {
+        for (Control& c : controls) {
+            c.x = c.def_x;
+            c.y = c.def_y;
+        }
+        return;
+    }
+    if (how == 2) {
+        for (size_t i = 0; i < controls.size() && i < edit_backup.size(); ++i) {
+            controls[i].x = edit_backup[i].first;
+            controls[i].y = edit_backup[i].second;
+        }
+    } else {
+        Save();
+    }
+    editing = false;
+    Release();
+    SotcEvent::Log("MENU", "%s",
+                   how == 0 ? L("Posição dos controles salva", "Touch controls layout saved")
+                            : L("Edição dos controles cancelada", "Touch controls edit cancelled"));
+}
+
+void EditBegin() {
+    Load();
+    edit_backup.clear();
+    for (const Control& c : controls) {
+        edit_backup.emplace_back(c.x, c.y);
+    }
+    Release();
+    editing = true;
+}
+
+// The window thread's finger events. True when the controls took the event.
+bool Event(const SDL_Event& event) {
+    const bool down = event.type == SDL_EVENT_FINGER_DOWN;
+    const bool motion = event.type == SDL_EVENT_FINGER_MOTION;
+    const bool up = event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED;
+    if (!down && !motion && !up) {
+        return false;
+    }
+    const float fx = event.tfinger.x, fy = event.tfinger.y;
+    const SDL_FingerID id = event.tfinger.fingerID;
+    auto it = std::find_if(fingers.begin(), fingers.end(), [&](const Finger& f) { return f.id == id; });
+    if (down) {
+        last_touch_ms.store(NowMs(), std::memory_order_relaxed);  // a touch: the controls come back
+        if (!Shown()) {
+            return false;
+        }
+        if (editing) {
+            for (int b = 0; b < 3; ++b) {
+                if (edit_buttons[b].In(fx, fy)) {
+                    EditEnd(b);
+                    return true;
+                }
+            }
+        }
+        const int hit = HitControl(fx, fy);
+        if (hit < 0) {
+            return editing;  // while editing, the screen is the editor's
+        }
+        Finger f;
+        f.id = id;
+        f.control = hit;
+        f.x = fx;
+        f.y = fy;
+        f.gx = controls[size_t(hit)].x - fx;
+        f.gy = controls[size_t(hit)].y - fy;
+        fingers.push_back(f);
+        Publish();
+        return true;
+    }
+    if (it == fingers.end()) {
+        return editing;
+    }
+    if (motion) {
+        it->x = fx;
+        it->y = fy;
+        if (editing && it->control >= 0) {
+            Control& c = controls[size_t(it->control)];
+            c.x = std::clamp(fx + it->gx, 0.02f, 0.98f);
+            c.y = std::clamp(fy + it->gy, 0.04f, 0.98f);
+        }
+    } else {
+        fingers.erase(it);
+    }
+    Publish();
+    return true;
+}
+
+void DrawFaceSymbol(ImDrawList* d, int which, ImVec2 c, float s, ImU32 col, float th) {
+    switch (which) {
+        case 0:  // triangle
+            d->AddTriangle(ImVec2(c.x, c.y - s), ImVec2(c.x - s * 0.95f, c.y + s * 0.65f),
+                           ImVec2(c.x + s * 0.95f, c.y + s * 0.65f), col, th);
+            break;
+        case 1:  // circle
+            d->AddCircle(c, s, col, 0, th);
+            break;
+        case 2:  // cross
+            d->AddLine(ImVec2(c.x - s * 0.8f, c.y - s * 0.8f), ImVec2(c.x + s * 0.8f, c.y + s * 0.8f), col, th);
+            d->AddLine(ImVec2(c.x + s * 0.8f, c.y - s * 0.8f), ImVec2(c.x - s * 0.8f, c.y + s * 0.8f), col, th);
+            break;
+        default:  // square
+            d->AddRect(ImVec2(c.x - s * 0.8f, c.y - s * 0.8f), ImVec2(c.x + s * 0.8f, c.y + s * 0.8f), col, 0.0f, 0,
+                       th);
+            break;
+    }
+}
+
+// The present thread: the controls over the game.
+void Draw() {
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const ImVec2 o = vp->WorkPos;
+    const float W = vp->WorkSize.x, H = vp->WorkSize.y;
+    view_w = W;
+    view_h = H;
+    if (!Shown()) {
+        if (!fingers.empty()) {
+            Release();
+        }
+        return;
+    }
+    const float u = std::max(0.5f, std::min(W / 1920.0f, H / 1080.0f));
+    ImDrawList* d = ImGui::GetForegroundDrawList();
+    const u32 held = out_buttons.load(std::memory_order_relaxed);
+    const ImU32 fill = IM_COL32(255, 255, 255, editing ? 60 : 34), fill_on = IM_COL32(255, 255, 255, 110);
+    const ImU32 line = IM_COL32(255, 255, 255, editing ? 200 : 105), text = IM_COL32(255, 255, 255, 170);
+    const float th = 2.0f * u;
+    if (editing) {
+        d->AddRectFilled(o, ImVec2(o.x + W, o.y + H), IM_COL32(0, 0, 0, 90));
+    }
+    for (size_t i = 0; i < controls.size(); ++i) {
+        const Control& c = controls[i];
+        const ImVec2 p(o.x + c.x * W, o.y + c.y * H);
+        const float r = c.r * H;
+        const Finger* finger = nullptr;
+        for (const Finger& f : fingers) {
+            if (f.control == int(i)) {
+                finger = &f;
+            }
+        }
+        switch (c.kind) {
+            case Kind::Button: {
+                const bool on = (held & c.bits) != 0;
+                d->AddCircleFilled(p, r, on ? fill_on : fill);
+                d->AddCircle(p, r, line, 0, th);
+                const float px = (std::strlen(c.label) > 3 ? 13.0f : 22.0f) * u;
+                const ImVec2 ts = MeasureText(px, c.label);
+                PutText(d, px, ImVec2(p.x - ts.x * 0.5f, p.y - ts.y * 0.5f), text, c.label);
+                break;
+            }
+            case Kind::LeftStick:
+            case Kind::RightStick: {
+                d->AddCircleFilled(p, r, fill);
+                d->AddCircle(p, r, line, 0, th);
+                ImVec2 k = p;
+                if (finger && !editing) {
+                    float dx = finger->x * W + o.x - p.x, dy = finger->y * H + o.y - p.y;
+                    const float len = std::sqrt(dx * dx + dy * dy);
+                    if (len > r) {
+                        dx *= r / len;
+                        dy *= r / len;
+                    }
+                    k = ImVec2(p.x + dx, p.y + dy);
+                }
+                d->AddCircleFilled(k, r * 0.42f, finger ? fill_on : IM_COL32(255, 255, 255, 70));
+                d->AddCircle(k, r * 0.42f, line, 0, th);
+                break;
+            }
+            case Kind::Dpad: {
+                const float a = r * 0.36f;
+                struct Arm {
+                    u32 bit;
+                    float dx, dy;
+                } arms[4] = {{kUp, 0, -1}, {kDown, 0, 1}, {kLeft, -1, 0}, {kRight, 1, 0}};
+                for (const Arm& arm : arms) {
+                    const ImVec2 cc(p.x + arm.dx * r * 0.62f, p.y + arm.dy * r * 0.62f);
+                    const ImVec2 aa(cc.x - a, cc.y - a), bb(cc.x + a, cc.y + a);
+                    d->AddRectFilled(aa, bb, (held & arm.bit) ? fill_on : fill, 4.0f * u);
+                    d->AddRect(aa, bb, line, 4.0f * u, 0, th);
+                    // The arrow.
+                    const float s = a * 0.45f;
+                    const ImVec2 tip(cc.x + arm.dx * s, cc.y + arm.dy * s);
+                    const ImVec2 b1(cc.x - arm.dx * s + arm.dy * s, cc.y - arm.dy * s + arm.dx * s);
+                    const ImVec2 b2(cc.x - arm.dx * s - arm.dy * s, cc.y - arm.dy * s - arm.dx * s);
+                    d->AddTriangleFilled(tip, b1, b2, text);
+                }
+                break;
+            }
+            case Kind::Face: {
+                struct Btn {
+                    u32 bit;
+                    float dx, dy;
+                    int sym;
+                    ImU32 col;
+                } btns[4] = {{kTriangle, 0, -1, 0, IM_COL32(90, 220, 170, 200)},
+                             {kCircle, 1, 0, 1, IM_COL32(255, 105, 110, 200)},
+                             {kCross, 0, 1, 2, IM_COL32(120, 170, 255, 200)},
+                             {kSquare, -1, 0, 3, IM_COL32(240, 140, 220, 200)}};
+                const float br = r * 0.34f;
+                for (const Btn& b : btns) {
+                    const ImVec2 bc(p.x + b.dx * r * 0.62f, p.y + b.dy * r * 0.62f);
+                    d->AddCircleFilled(bc, br, (held & b.bit) ? fill_on : fill);
+                    d->AddCircle(bc, br, line, 0, th);
+                    DrawFaceSymbol(d, b.sym, bc, br * 0.5f, b.col, 2.5f * u);
+                }
+                break;
+            }
+        }
+        if (editing) {
+            d->AddCircle(p, r * 1.08f, finger ? IM_COL32(255, 210, 90, 255) : IM_COL32(255, 210, 90, 140), 0,
+                         2.0f * u);
+        }
+    }
+    if (editing) {
+        // The edit bar: the hint and the three buttons.
+        const char* hint =
+            L("Arraste os controles para a posição desejada", "Drag the controls where you want them");
+        const ImVec2 hs = MeasureText(20.0f * u, hint);
+        PutText(d, 20.0f * u, ImVec2(o.x + (W - hs.x) * 0.5f, o.y + H * 0.30f), IM_COL32(255, 230, 170, 255),
+                hint);
+        const char* labels[3] = {L("Salvar", "Save"), L("Padrão", "Default"), L("Cancelar", "Cancel")};
+        const float bw = 190.0f * u, bh = 64.0f * u, gap = 24.0f * u;
+        const float total = bw * 3 + gap * 2;
+        const float by = o.y + H * 0.36f;
+        for (int b = 0; b < 3; ++b) {
+            const float bx = o.x + (W - total) * 0.5f + float(b) * (bw + gap);
+            d->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh),
+                             b == 0 ? IM_COL32(200, 164, 98, 230) : IM_COL32(40, 36, 30, 230), 6.0f * u);
+            d->AddRect(ImVec2(bx, by), ImVec2(bx + bw, by + bh), IM_COL32(200, 164, 98, 255), 6.0f * u, 0,
+                       2.0f * u);
+            const ImVec2 ts = MeasureText(22.0f * u, labels[b]);
+            PutText(d, 22.0f * u, ImVec2(bx + (bw - ts.x) * 0.5f, by + (bh - ts.y) * 0.5f),
+                    b == 0 ? IM_COL32(28, 24, 18, 255) : IM_COL32(240, 225, 190, 255), labels[b]);
+            edit_buttons[b] = {(bx - o.x) / W, (by - o.y) / H, (bx + bw - o.x) / W, (by + bh - o.y) / H};
+        }
+    }
+}
+
+}  // namespace Touch
+
+int TouchModeGet() {
+    Touch::Load();
+    return Touch::mode;
+}
+
+void TouchModeSet(int value) {
+    Touch::Load();
+    Touch::mode = std::clamp(value, 0, 2);
+    Touch::Save();
+}
+
+void TouchEditBegin() {
+    SetDrawerOpen(false);
+    Touch::EditBegin();
 }
 
 }  // namespace
@@ -3150,6 +3653,11 @@ bool HandleEvent(const SDL_Event& event) {
     }
     // sotc: the quick drawer (the side menu, as the Eden emulator's): the swipe from the left
     // edge, the handle on the edge and the tap on a row. It is not open with the full menu.
+    // sotc: the on-screen touch controls take the fingers on them first (the rest is the drawer's).
+    if (!menu_open.load(std::memory_order_relaxed) && !drawer_open.load(std::memory_order_relaxed) &&
+        Touch::Event(event)) {
+        return true;
+    }
     if (DrawerEnabled() && !menu_open.load(std::memory_order_relaxed) && DrawerGesture(event)) {
         return true;
     }
@@ -3258,7 +3766,8 @@ bool Visible() {
     return initialized &&
            (menu_open || text_entry_active || list_active || OverlayOn() || PerfBarOn() || ToastShown() ||
             LoadingShown() || TriggerPending() || upscaler_label.load(std::memory_order_relaxed) ||
-            DrawerEnabled());  // sotc: the drawer's handle is always on the edge of the screen
+            DrawerEnabled() ||  // sotc: the drawer's handle is always on the edge of the screen
+            Touch::mode != 2 || Touch::editing);  // sotc: the on-screen controls
 }
 
 void SetUpscalerLabel(const char* label) {
@@ -3267,7 +3776,7 @@ void SetUpscalerLabel(const char* label) {
 
 bool CapturesInput() {
     // sotc: the drawer holds the input too: the character does not walk while it is open.
-    return menu_open || text_entry_active || list_active ||
+    return menu_open || text_entry_active || list_active || Touch::editing ||
            (DrawerEnabled() && drawer_open.load(std::memory_order_relaxed));
 }
 
@@ -3489,6 +3998,7 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent, b
     } else if (OverlayOn() && !menu_open && !drawer_is_open) {
         fps_bottom = FpsCounter();
     }
+    Touch::Draw();  // sotc: the on-screen controls, under the drawer
     if (DrawerEnabled()) {
         DrawDrawer();
     }
@@ -3539,4 +4049,27 @@ extern "C" void bbgpu_toggle_perf_bar(void) {
 // Called from runtime_pad.c when L3 + R3 are pressed together (rising edge).
 extern "C" void bbgpu_toggle_drawer(void) {
     BbOverlay::ToggleDrawer();
+}
+
+// sotc-android: the on-screen touch controls' pad state (PS4 button bits; sticks 0..255, -1: not
+// touched). The runtime's pad sample (runtime_pad.c) adds it to the game's input. 1 when anything
+// is held.
+extern "C" int bbgpu_touch_pad(uint32_t* buttons, int sticks[4]) {
+    const u32 b = BbOverlay::Touch::out_buttons.load(std::memory_order_relaxed);
+    int any = b != 0;
+    *buttons = b;
+    for (int i = 0; i < 4; ++i) {
+        sticks[i] = BbOverlay::Touch::out_stick[i].load(std::memory_order_relaxed);
+        any |= sticks[i] >= 0;
+    }
+    return any;
+}
+
+// sotc-android: the physical controller's state, from each pad sample: whether one is connected
+// and whether it has input now (the touch controls hide while it is in use).
+extern "C" void bbgpu_physical_pad(int connected, int input) {
+    BbOverlay::Touch::pad_connected.store(connected != 0, std::memory_order_relaxed);
+    if (connected && input) {
+        BbOverlay::Touch::last_pad_ms.store(BbOverlay::Touch::NowMs(), std::memory_order_relaxed);
+    }
 }

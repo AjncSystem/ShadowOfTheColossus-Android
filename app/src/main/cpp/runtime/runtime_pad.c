@@ -405,6 +405,19 @@ static void sample_host(PadData *d) {
     if (!bindings_ready) { load_bindings(); bindings_ready=1; }
     drawer_combo_check();
     SDL_Gamepad *g=current_gamepad();
+    /* sotc: the physical controller in use hides the on-screen touch controls (bbport_overlay). */
+    {
+        int input=0;
+        if (g) {
+            for (int b=0;b<SDL_GAMEPAD_BUTTON_COUNT && !input;++b)
+                if (SDL_GetGamepadButton(g,(SDL_GamepadButton)b)) input=1;
+            for (int a=0;a<SDL_GAMEPAD_AXIS_COUNT && !input;++a) {
+                const int v=SDL_GetGamepadAxis(g,(SDL_GamepadAxis)a);
+                if (v>12000 || v<-12000) input=1;
+            }
+        }
+        bbgpu_physical_pad(g!=NULL,input);
+    }
     if (bbgpu_overlay_captures_input()) return; /* settings menu open: neutral input */
     const bool *k=SDL_WasInit(SDL_INIT_VIDEO) ? SDL_GetKeyboardState(NULL) : NULL;
     if (g) {
@@ -590,6 +603,16 @@ static void sample(PadData *d) {
     record_sample(d);
     replay_sample(d);
     d->buttons|=injected.buttons;
+    {   /* sotc: the on-screen touch controls (bbport_overlay). */
+        uint32_t tb=0; int ts[4];
+        if (bbgpu_touch_pad(&tb,ts)) {
+            d->buttons|=tb;
+            if (tb & BTN_L2) d->l2=255;
+            if (tb & BTN_R2) d->r2=255;
+            uint8_t *ta[4]={&d->left_x,&d->left_y,&d->right_x,&d->right_y};
+            for (int i=0;i<4;++i) if (ts[i]>=0) *ta[i]=(uint8_t)ts[i];
+        }
+    }
     if (injected.touch_side>=0) touch_click(d,injected.touch_side);
     else if ((d->buttons & BTN_TOUCHPAD) && !d->touch_count) touch_click(d,0);
     if (injected.buttons & BTN_L2) d->l2=255;
