@@ -93,6 +93,25 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   Carregou de primeira, templo com fachada limpa, 18–19 FPS nesta sessão. As medições entre sessões
   variam muito (17–23 FPS na mesma cena), então 1 sessão não decide. Launcher: `extra_env = SOTC_FPS=1`.
 
+### 13:12 — manchas coloridas (arco-íris) na fenda do paredão
+- Usuário mostrou, e minha captura confirmou: fragmentos rosa, verde e amarelo na fenda escura do
+  paredão de pedra (campo aberto, perto do Agro), com `99585fe` instalado, 26 FPS.
+- Nenhum erro no log `SotC-RT`. Parece a família de "cores lixo" do `PLANO.md` (subgrupos de 64 /
+  textura não inicializada); ligação com o giro de espera é improvável (só muda tempo de espera), mas
+  **não testado**: não dá para voltar a esse ponto do mapa pelo adb.
+
+### 13:25 — manchas arco-íris: pista do projeto do PC
+- O usuário já tinha resolvido no PC. No repositório do PC: issues #276/#287 ("rainbow rocks"),
+  causa = leituras "quentes" da GPU (`SOTC_RB_HOT`) gravando por cima de memória que o jogo já
+  reaproveitou; corrigido com a checagem tardia em `ApplyDownloads` (o port já tem essa checagem
+  e `SOTC_RB_HOT=1` por padrão, igual ao PC).
+- `SOTC_WAVE64_ABSENT_LANES` (#411, cores aleatórias em 64 lanes) também já está no port.
+- Diferença do Android: arenas com memória própria (não esparsas) no Adreno. Pode ser o que faz a
+  checagem tardia não pegar tudo aqui.
+- Teste 13:31 com `SOTC_RB_HOT=0`: **manchas continuam** (e aparecem também nas árvores do alto dos paredões). Não é o RB_HOT. Launcher voltou a `SOTC_FPS=1`.
+- Também visto: o PC tem `SotcStats::mem_epoch.fetch_add` depois das marcas (revisão do FAST_BIND,
+  25/11) que o port não tem. Ainda não avaliado.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
