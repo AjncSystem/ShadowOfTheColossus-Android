@@ -3626,7 +3626,7 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
     // frame of zeros); blocks that came back that way stay resident from then on.
     static const u64 limit = [this] { // sotc-android: Adreno 1024 MiB, 128 MiB steps, 10 s idle (30/11: 2.3 GB held vs 2.7, LMK at 764 s vs 574 s)
         const char* v = std::getenv("SOTC_ARENA_EVICT_MB");
-        return (v ? std::strtoull(v, nullptr, 10) : (non_sparse_arenas ? 1024ull : 1536ull)) << 20;
+        return (v ? std::strtoull(v, nullptr, 10) : (non_sparse_arenas ? 512ull : 1536ull)) << 20;
     }();
     static const u64 step = [this] {
         const char* v = std::getenv("SOTC_ARENA_EVICT_STEP_MB");

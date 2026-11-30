@@ -61,7 +61,11 @@ bool StagingLargePow2() {
 u64 StagingLargeKeepBytes() {
     static const u64 bytes = [] {
         const char* v = std::getenv("SOTC_STAGING_LARGE_KEEP_MB");
+        #ifdef __ANDROID__
+        const u64 fallback = 64; // sotc-android: RAM is shared with the GPU; 768 MiB idle was a third of the overflow (30/11)
+#else
         const u64 fallback = SotcStats::SystemRamBytes() >= (12ULL << 30) - (512ULL << 20) ? 768 : 256;
+#endif
         return (v ? std::strtoull(v, nullptr, 10) : fallback) << 20;
     }();
     return bytes;
@@ -208,7 +212,12 @@ void StagingBufferPool::TickFrame() {
     // made ahead, one block per frame, so the first area change finds it too.
     static const size_t keep_host_blocks = [] {
         const char* v = std::getenv("SOTC_STAGING_KEEP_MB");
-        return static_cast<size_t>((v ? std::strtoull(v, nullptr, 10) : 128ull) /
+        #ifdef __ANDROID__
+        constexpr u64 fallback_mb = 0; // sotc-android: no idle reserve (shared RAM, 30/11)
+#else
+        constexpr u64 fallback_mb = 128;
+#endif
+        return static_cast<size_t>((v ? std::strtoull(v, nullptr, 10) : fallback_mb) /
                                    (BlockSize() >> 20));
     }();
     static const size_t keep_device_blocks = [this] {

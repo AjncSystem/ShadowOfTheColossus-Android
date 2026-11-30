@@ -257,6 +257,17 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   importação das arenas (sem duplicar) é o caminho de verdade; os pontos coloridos dela precisam
   ser resolvidos.
 
+### 16:35 — o jogo fechou de novo (16:32); limites de RAM apertados
+- 16:32:40 o lowmemorykiller matou outros apps (teclado, Shizuku) e, 2 s depois, o jogo: falta de
+  memória. Overlay do usuário: RAM 10,4/10,9 GB.
+- Teste por variável (`SOTC_ARENA_EVICT_MB=512 SOTC_STAGING_LARGE_KEEP_MB=64 SOTC_STAGING_KEEP_MB=0
+  SOTC_VRAM_BUDGET_MB=2500`): VMA 2,3 → 1,65 GB; MemAvailable 0,6–0,8 → 1,25 GB; overlay 9,8/10,9 GB;
+  imagem normal, 24 FPS. A memória do jogo ("Other mmap") ficou em ~3,2 GB e as texturas em ~0,85 GB
+  (o coletor não libera nada: "GC freed 0").
+- Viraram padrão no Android (código): arenas 512 MiB, staging grande ocioso 64 MiB (era 768 com
+  ≥12 GB), reserva de staging ocioso 0 (era 128). Orçamento de vídeo continua 30% da RAM.
+- Teste 16:45 sem variáveis: MemAvailable 1,13 GB, VMA 1,74 GB. Sessão longa monitorada (`mem5.log`).
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
