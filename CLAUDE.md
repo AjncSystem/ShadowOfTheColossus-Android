@@ -1,0 +1,18 @@
+# Regras do projeto SotC-Android
+
+## Relatório contínuo (obrigatório)
+
+- Mantenha `docs/RELATORIO.md` sempre atualizado com **o que já foi feito, o que foi tentado (e o
+  resultado, inclusive o que não funcionou) e o que falta**.
+- **Leia o relatório antes de começar qualquer coisa**, para não repetir trabalho nem testes.
+- Atualize o relatório **a cada passo concluído ou teste feito**, não só no fim da sessão.
+- Cada entrada tem data, o que foi feito/testado, o resultado medido (FPS, capturas, logs) e o
+  commit, quando houver.
+- Trabalho longo em segundo plano: verifique a cada ~3 minutos e diga em que estado está.
+
+## Verificação no aparelho
+
+- Verifique você mesmo pelo adb (instalar, abrir o jogo, capturas com `screencap`, logcat);
+  só peça ao usuário o que não dá para fazer daqui (ex.: mover a câmera no jogo).
+- Antes de dizer que algo foi corrigido, confira em mais de uma captura e na mesma situação em
+  que o problema aparecia.
