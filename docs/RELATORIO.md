@@ -292,6 +292,15 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Teste sem variável: 0 arenas importadas, templo com fachada limpa, 24 FPS; PSS 8,55 GB + 0,7 GB
   de swap, "Other mmap" 3,8 GB, MemAvailable 0,88 GB, overlay 10,0/10,9 GB. A memória continua alta.
 
+### 17:15 — `SOTC_PC_MEMORY=0` (sem nenhuma importação) com os limites novos
+- PSS 8,47 GB + 0,81 GB de swap, "Other mmap" 3,5 GB, Vulkan 3,1 GB, MemAvailable 1,0 GB, 22,5 FPS.
+  Praticamente igual ao padrão (8,55 GB): a importação das texturas não é o que pesa. Launcher
+  voltou ao padrão.
+- Onde está a memória, sem gordura óbvia: memória do jogo ~3,5 GB (fixa, do jogo), Vulkan ~3,1 GB
+  (buffers ~1,7 GB + texturas ~0,85 GB + ~0,5 GB não contabilizado), heap nativo ~0,5 GB.
+  Para caber em 8 GB, o que resta é reduzir conteúdo: nível das texturas, buffers de grama,
+  resolução interna.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
