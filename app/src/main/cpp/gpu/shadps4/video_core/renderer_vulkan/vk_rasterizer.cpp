@@ -3022,8 +3022,8 @@ void Rasterizer::OnFence() {
     OnGuestWrite();
 }
 
-// sotc: SOTC_WRITE_FENCE_EPOCH=1 restores the old behaviour: a WRITE_DATA also advanced the
-// fence epoch. The epoch is the "a label passed" marker of the GENERAL image barrier skip
+// sotc: a WRITE_DATA advances the fence epoch by default; SOTC_WRITE_FENCE_EPOCH=0 stops it. The
+// epoch is the "a label passed" marker of the GENERAL image barrier skip
 // (image.cpp: SkipSameGeneral): the game inserts an end-of-pipe label where it needs the UAV
 // writes visible, and the image needs the barrier once per label, not before every draw (each
 // of those barriers ends the dynamic render pass). A WRITE_DATA is not a label and cannot change
@@ -3031,8 +3031,10 @@ void Rasterizer::OnFence() {
 // arguments of most indirect draws are written with WRITE_DATA), so the skip never applied.
 void Rasterizer::OnGuestWrite() {
     static const bool epoch = [] {
+        // On by default: without it the GENERAL barrier skip let draws read stale image data
+        // (large untextured polygons flickering in the field, 2026-11-30). =0 turns it off.
         const char* v = std::getenv("SOTC_WRITE_FENCE_EPOCH");
-        return v && v[0] == '1';
+        return !v || v[0] != '0';
     }();
     if (epoch) {
         ++VideoCore::g_sotc_fence_epoch;
