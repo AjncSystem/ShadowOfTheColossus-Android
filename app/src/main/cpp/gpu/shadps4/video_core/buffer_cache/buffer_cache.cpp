@@ -3598,8 +3598,17 @@ void BufferCache::UnbindResident(std::span<const Backing> released) {
 }
 
 bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
-    if (non_sparse_arenas) {
-        return false; // sotc-android: arena memory is committed with the arena; nothing to give back
+    // sotc-android: without sparse binding an arena commits its memory with it, and only the page
+    // table entries went on eviction, so nothing was given back: own-memory arenas grew to ~3.4 GB
+    // in 10 minutes and the Android low-memory killer closed the game (30/11, SOTC_ARENA_IMPORT=0).
+    // Evicted here as on the PC; an arena left with no resident range is then retired and its
+    // memory freed (FinishEviction). SOTC_NONSPARSE_EVICT=0: the old behaviour.
+    static const bool nonsparse_evict = [] {
+        const char* v = std::getenv("SOTC_NONSPARSE_EVICT");
+        return !v || v[0] != '0';
+    }();
+    if (non_sparse_arenas && !nonsparse_evict) {
+        return false;
     }
     // sotc: the game keeps its 4 GiB direct memory pool mapped and hands its addresses out
     // again and again, so arena blocks became resident once and stayed: ~45 MB/min in the
@@ -3615,17 +3624,17 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
     // only when every page that is not CPU-modified is equal (a mismatch is tried again after
     // 60 s). Shaders reading arena memory through pointers fault an evicted block back in (one
     // frame of zeros); blocks that came back that way stay resident from then on.
-    static const u64 limit = [] {
+    static const u64 limit = [this] { // sotc-android: Adreno 1024 MiB, 128 MiB steps, 10 s idle (30/11: 2.3 GB held vs 2.7, LMK at 764 s vs 574 s)
         const char* v = std::getenv("SOTC_ARENA_EVICT_MB");
-        return (v ? std::strtoull(v, nullptr, 10) : 1536ull) << 20;
+        return (v ? std::strtoull(v, nullptr, 10) : (non_sparse_arenas ? 1024ull : 1536ull)) << 20;
     }();
-    static const u64 step = [] {
+    static const u64 step = [this] {
         const char* v = std::getenv("SOTC_ARENA_EVICT_STEP_MB");
-        return std::max<u64>(v ? std::strtoull(v, nullptr, 10) : 64ull, 1) << 20;
+        return std::max<u64>(v ? std::strtoull(v, nullptr, 10) : (non_sparse_arenas ? 128ull : 64ull), 1) << 20;
     }();
-    static const u16 idle_epochs = [] {
+    static const u16 idle_epochs = [this] {
         const char* v = std::getenv("SOTC_ARENA_EVICT_IDLE_S");
-        return static_cast<u16>(std::clamp<unsigned long>(v ? std::strtoul(v, nullptr, 10) : 30ul,
+        return static_cast<u16>(std::clamp<unsigned long>(v ? std::strtoul(v, nullptr, 10) : (non_sparse_arenas ? 10ul : 30ul),
                                                           2ul, 30000ul));
     }();
     if (pending_eviction) {
@@ -3637,7 +3646,7 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
     }
     next_evict_check = now + std::chrono::seconds(2);
     AdvanceUseEpoch(now);
-    const u64 resident = ArenaUsedBytes();
+    const u64 resident = non_sparse_arenas ? backed_arena_bytes : ArenaUsedBytes();
     if (limit == 0 || resident <= limit) {
         return false;
     }
@@ -3827,6 +3836,43 @@ bool BufferCache::FinishEviction(std::chrono::steady_clock::time_point now, u16 
     if (!released.empty()) {
         UnbindResident(released);
         ++resident_version; // sotc: invalidates the merged DMA runs and the resident cache
+        if (non_sparse_arenas) {
+            // sotc-android: an own-memory arena with no resident range left gives its memory back
+            // (freed by ReleaseRetiredArenas once the GPU passed the work recorded so far); the
+            // next use makes a fresh arena and uploads from the game's memory (marked above).
+            u64 freed = 0, count = 0;
+            for (const Backing& range : released) {
+                const u64 page = range.start >> blocks_per_arena_page_shift;
+                const Buffer* arena = address_space[page];
+                if (!arena || arena->mem_type == MemoryType::Imported) {
+                    continue;
+                }
+                const u64 first = arena->cpu_addr >> block_shift;
+                const u64 end = (arena->cpu_addr + arena->size_bytes) >> block_shift;
+                bool resident = false;
+                resident_ranges.ForEachInRange(first, end, [&](const Backing&) { resident = true; });
+                if (resident) {
+                    continue;
+                }
+                for (u64 p = arena->cpu_addr >> ARENA_PAGE_BITS;
+                     p < (arena->cpu_addr + arena->size_bytes) >> ARENA_PAGE_BITS; ++p) {
+                    if (address_space[p] == arena) {
+                        address_space[p] = nullptr;
+                    }
+                }
+                retired_arenas.push_back({scheduler.CurrentTick() + 2, arena});
+                freed += arena->size_bytes;
+                ++count;
+            }
+            if (count) {
+                std::fprintf(stderr,
+                             "Buffer cache: %llu cold arenas (%llu MiB) retired; %llu MiB with own "
+                             "memory\n",
+                             static_cast<unsigned long long>(count),
+                             static_cast<unsigned long long>(freed >> 20),
+                             static_cast<unsigned long long>(backed_arena_bytes >> 20));
+            }
+        }
         // A bind of the same blocks recorded before the next submit would share one sparse
         // bind batch with the unbind; submit the unbind on its own.
         scheduler.Flush();

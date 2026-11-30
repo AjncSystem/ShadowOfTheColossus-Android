@@ -219,6 +219,27 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   "queda" do v0.77.1. Dois caminhos: achar o defeito das arenas importadas, ou limitar a memória
   das arenas próprias (despejo/liberação de arenas frias).
 
+### 15:36 — limitar a memória das arenas próprias (despejo no Adreno)
+- Causa do crescimento: no Adreno uma arena de memória própria só era liberada quando fundida; o
+  despejo de blocos frios (`MaybeEvictCold`) saía cedo (`non_sparse_arenas`), e desmapear só zerava
+  a tabela BDA. O jogo mantém o pool de memória mapeado e reaproveita endereços.
+- Mudança (`buffer_cache.cpp`): o despejo roda no Adreno (`SOTC_NONSPARSE_EVICT=0` desliga), mede
+  `backed_arena_bytes` contra `SOTC_ARENA_EVICT_MB` (1536 por padrão), e no fim do despejo cada
+  arena própria sem nenhuma faixa residente é aposentada (memória liberada por
+  `ReleaseRetiredArenas` depois que a GPU passa). O despejo do PC continua: lê de volta, compara com
+  a memória do jogo, só solta o que bate; a próxima leitura sobe da memória do jogo.
+- Teste em andamento (`SOTC_ARENA_IMPORT=0`): carregou de primeira; captura do campo limpa, 22 FPS.
+  Monitor a cada 30 s: arenas entre 2,0 e 2,7 GB (antes 3,4), dezenas de arenas
+  aposentadas, mas o lowmemorykiller matou o jogo aos 574 s ("low on swap and thrashing"). O despejo
+  não acompanha o ritmo cavalgando.
+- Teste 15:48: `SOTC_ARENA_EVICT_MB=1024 SOTC_ARENA_EVICT_IDLE_S=10 SOTC_ARENA_EVICT_STEP_MB=128`
+  (mais `SOTC_ARENA_IMPORT=0`): arenas entre 2,0 e 2,8 GB (~3000 arenas), o lowmemorykiller
+  matou o jogo aos **764 s** (antes 574 s; sem despejo 615 s). Melhor, mas não resolve: o despejo
+  ainda mantém bem mais que o limite (faixas escritas pela GPU, faixas maiores que o passo, arenas
+  com alguma faixa residente não são aposentadas).
+- Esses valores viraram o padrão no Adreno (no código, ainda sobrescrevíveis pelas variáveis).
+  Launcher: `SOTC_FPS=1 SOTC_ARENA_IMPORT=0 BB_TOGGLE_FILE=...`.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
