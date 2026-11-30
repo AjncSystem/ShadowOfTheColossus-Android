@@ -340,6 +340,18 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   como cortar a memória do jogo sem arriscar quebrá-lo. Os cortes possíveis do lado do emulador
   (arenas, staging, orçamento) já foram feitos.
 
+### 19:40 — FPS rumo a 30: medições
+- `SOTC_GPU_TIMES=1` (templo, 720p): GPU ~56 ms de trabalho por quadro (span 72 ms com as esperas) =
+  limitado pela GPU (~18–20 FPS). Por passada: G-buffer 1280x720 c7 19,7 ms; fora de passada
+  (compute) 15,5; pré-passada de profundidade 12,3; sombra 1024² 4,8. Shader mais caro: grama/terreno
+  `0x972ea312` ~10 ms (853 draws indiretos). Para 30 FPS é preciso tirar ~40% da GPU.
+- FPS médio (≥40 s): 720p 19,8; 540p 19,7 (**resolução não muda nada**: é geometria, não pixels);
+  540p + `SOTC_GRASS=0.5` 24,4. Depois, 720p + grama 0,5: 22,4; 720p + grama 0,3: 22,0.
+- As partidas não começam sempre no mesmo lugar (templo x campo), então o FPS entre sessões varia
+  ±2–3 FPS: os ganhos de grama ficam dentro do ruído. Comparações confiáveis precisam do mesmo
+  ponto (ou do tempo por passada do `SOTC_GPU_TIMES`).
+- Launcher voltou ao padrão (sem `SOTC_GRASS`; `render_res` 1280x720).
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
