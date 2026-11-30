@@ -200,6 +200,17 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   mostra "retired imported arena ... (its pages were remapped)". Começou no campo perto dos
   paredões: capturas limpas, 22–26 FPS. Falta o usuário conferir os lugares onde havia pontos.
 
+### 15:05–15:25 — a correção do MAP_FIXED não serviu (revertida)
+- Commit `42d1636` (avisar a GPU do desmapeamento no `MAP_FIXED`): **errado**. Os pontos voltaram nas
+  fendas das rochas (captura 15:22) e a fachada do templo ficou manchada; o F9 não limpou. A versão
+  refinada (só quando a página física muda) também manchou. Revertido em `ccc841b`. Eu tinha dito
+  cedo demais que estava resolvido.
+- O que está provado: `SOTC_PC_MEMORY=0` = sem pontos (10 min), mas o Android mata o jogo por memória
+  (arenas próprias chegam a 3,6 GB).
+- Teste 15:24: `SOTC_ARENA_IMPORT=0` (só as arenas deixam de ser importadas; a memória do jogo
+  continua importada para o resto): templo com **fachada limpa**, 0 arenas importadas, 22 FPS,
+  VRAM 4,0 GB. Falta: pontos (usuário) e memória ao longo do tempo.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
