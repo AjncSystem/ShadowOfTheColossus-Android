@@ -363,6 +363,17 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Base atual nesse campo: ~24 FPS (janelas de 2 min). O ruído entre sessões é de ±1–2 FPS; testes
   de 30 s não servem.
 
+### 20:20 — a espera da GPU: a thread de desenho está ~80% ocupada
+- `SOTC_DRAW_SPLIT=1` (campo, ~24 FPS, ~42 ms por quadro), por quadro: thread de desenho ociosa só
+  ~8,5 ms; operações ~33 ms (draw 5,8, indirect 14,4, dispatch 11,6, func 0,5, comandos 0,9), das
+  quais **binds 19,1 ms** (buffers 9,4 — `ObtainBuffer` 5,6 —, texturas 7,1 — view 2,5, desc 1,4,
+  find 1,0). Upload de textura 0. O jogo espera leituras da GPU ~26 ms por quadro.
+- Leitura: a GPU fica parada entre envios porque a thread de desenho grava devagar; a thread de
+  desenho é o limite, junto com a GPU (~56 ms de trabalho quando medida com timestamps). Para 30 FPS
+  (33 ms) a thread de desenho teria de cair uns 8–10 ms.
+- Alvos: (1) binds de buffer (`ObtainBuffer` 5,6 ms); (2) DrawReplay (bit 41, portado da 0.78, quebra
+  a imagem no Adreno; no PC tirou 1,2 ms/quadro); (3) views de textura (2,5 ms).
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
