@@ -326,7 +326,7 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   `sndx_out_thread`, o launcher reabriu; não é desta mudança). Capturas: barra com `JOGO 0:01:37 | v0.77`;
   alça quase invisível; controles desenhados; arrasto no analógico esquerdo fez o personagem andar;
   gaveta abre do topo com as linhas novas; editor arrasta, "Padrão" volta, "Salvar" grava o arquivo.
-- **Não verificado**: sumir com o controle físico em uso (precisa de alguém apertar o controle).
+- Sumir com o controle físico em uso (modo Automático): **confirmado pelo usuário** no aparelho.
 
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
