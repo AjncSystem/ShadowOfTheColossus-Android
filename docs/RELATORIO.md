@@ -40,7 +40,7 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). Relatório
 - Usuário: "essa nova quebrou tudo / o céu está todo ferrado". Na sessão sem carência (default novo)
   o jogo começou nos penhascos, com céu bege lavado e uma faixa escura reta sobre os penhascos.
 - Revertido para a carência ligada (como antes). Reinstalado: começou no templo, céu nublado normal,
-  fachada limpa nesta captura, 22–24 FPS (a 1ª tentativa travou no carregamento, a 2ª foi).
+  fachada limpa nesta captura, 22–24 FPS; usuário confirmou o céu normal (a 1ª tentativa travou no carregamento, a 2ª foi).
 - **Não está provado que a carência causou o céu**: o teste das 10:51 com `SOTC_FAULT_GRACE=0` por
   variável teve céu normal no templo. Pode ter sido o ponto de início diferente. E a fachada
   também saiu limpa agora com a carência ligada: as manchas são intermitentes.
