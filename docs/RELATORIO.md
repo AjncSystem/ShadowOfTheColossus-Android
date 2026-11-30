@@ -29,9 +29,18 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). Relatório
 - Base de FPS do branch (só `SOTC_FPS=1`): 21–23 FPS, ~6000 cmds/frame.
 - O jogo trava ao carregar o campo em ~1 de 3 sessões (SIGSEGV em `BPE JobWorkerTh`), problema antigo.
 
+### 11:00 — `a6bfe63` compilado e instalado, sem variável (`extra_env = SOTC_FPS=1`)
+- Carregou de primeira, 20–22 FPS, ~5300 cmds/frame.
+- **Fachada não verificada**: esta sessão começou em outro lugar do campo (penhascos, sem o templo
+  à vista). Não dá para mover a câmera pelo adb.
+- Nas 2 capturas aparece uma faixa escura reta no céu, por cima dos penhascos da direita
+  (polígono chapado). Ainda não se sabe se é defeito ou o horizonte do jogo.
+
 ### Falta
-1. Compilar e instalar `a6bfe63` e confirmar a fachada limpa **sem** variável de ambiente;
-   ver se a carência desligada aumenta os travamentos no carregamento (foi criada contra eles).
-2. FPS: começar pelo `ObtainBuffer` (~6 ms/quadro), ver `FPS-2026-11-29.md` §5.
-3. Launcher no aparelho está com `extra_env = SOTC_FPS=1 SOTC_FAULT_GRACE=0` (tirar o segundo).
-4. `externals/FEX` tem alteração local não commitada (do usuário; não mexer).
+1. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
+   mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
+   (foi criada contra eles).
+2. Ver a faixa escura no céu (11:00).
+3. FPS: começar pelo `ObtainBuffer` (~6 ms/quadro), ver `FPS-2026-11-29.md` §5.
+4. Launcher no aparelho: `extra_env = SOTC_FPS=1` (limpo).
+5. `externals/FEX` tem alteração local não commitada (do usuário; não mexer).
