@@ -670,9 +670,24 @@ void Liverpool::ExecuteBackOp(BackOp& op) {
             // processor assigns it again before reusing the op). The command processor compared
             // the op's user data and flat buffer with those of the previous op of this shader
             // (CaptureBackOp): ud_gen moves exactly when they differ (see InfoRuntime).
+            // sotc-android: "changed" is decided here, against what THIS runtime last executed,
+            // not against the last capture (CaptureBackOp): an op captured but run elsewhere (the
+            // boot, before the draw thread takes over) made the two disagree, a draw with new
+            // data kept the old generation and reused stale descriptors (dark screen, 30/11).
+            // Runtime slot 1's cap_ud/cap_ud_n hold the user data last executed.
+            bool changed = rt.cap_ud_n != stage.num_user_data ||
+                           rt.flattened_ud_buf.size() != stage.flat.size() ||
+                           std::memcmp(rt.flattened_ud_buf.data(), stage.flat.data(),
+                                       stage.flat.size() * sizeof(u32)) != 0;
+            if (stage.num_user_data != ~0u) {
+                const size_t bytes = stage.num_user_data * sizeof(u32);
+                changed |= std::memcmp(rt.cap_ud.data(), stage.user_data.data(), bytes) != 0;
+                std::memcpy(rt.cap_ud.data(), stage.user_data.data(), bytes);
+            }
+            rt.cap_ud_n = stage.num_user_data;
             rt.flattened_ud_buf.swap(stage.flat);
-            rt.ud_gen += stage.changed;
-            if (stage.changed) {
+            rt.ud_gen += changed;
+            if (changed) {
                 // The bytes were written by the command processor's core: ask for the first KiB
                 // now, the binds read them a few hundred ns later (a hit never reads them).
                 const char* p = reinterpret_cast<const char*>(rt.flattened_ud_buf.data());

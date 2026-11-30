@@ -386,6 +386,22 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   precisas várias mudanças somadas. As mais diretas: DrawReplay funcionando no Adreno (memcpy e
   chaves), menos acordadas do gravador (cond_signal), e menos `mprotect` por envio.
 
+### 20:45 — DrawReplay consertado no Adreno
+- Ligado **ao vivo** (bit 41 pelo `BB_TOGGLE_FILE`), com e sem `SOTC_DRAWREPLAY_VERIFY=1`: imagem
+  correta (verificação: 1.048.576 checagens, 0 diferenças). Só quebrava ligado **desde o boot**.
+- Causa: "mudou?" era decidido na captura (`CaptureBackOp`), contra a última operação **capturada**
+  com o shader; a chave do rasterizador compara com a última **executada** na thread de desenho. Uma
+  operação capturada e executada fora dela (no boot) deixava as duas referências diferentes: um
+  desenho com dados novos mantinha a geração e reaproveitava descritores velhos (tela escura).
+- Correção (`liverpool.cpp`, `ExecuteBackOp`): "mudou?" decidido na thread de desenho, comparando o
+  buffer plano e os user data com o que esse runtime executou por último (`cap_ud` do slot 1). Ainda
+  sem cópia (troca + comparação). Bit 41 volta a ligado por padrão (`runtime_memory.c`).
+- Teste desde o boot, sem variável: campo com imagem correta, 20–25 FPS.
+- A/B entre sessões (2 min): ligado 24,0 / 21,2, desligado 22,9 / 23,9 — dentro do ruído.
+- A/B **na mesma sessão** (bit 41 ao vivo, `SOTC_DRAW_SPLIT=1`, 20 s cada, 2 vezes): ligado tira
+  ~1 ms da thread de desenho (indiretos 15,1–15,7 → 14,4–14,8 ms; binds 20,8–21,6 → 20,4–20,5 ms) e
+  dá ~+0,5 FPS (19,6–20,9 → 20,8–21,3). Pequeno e consistente, como no PC (1,2 ms). Fica ligado.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
