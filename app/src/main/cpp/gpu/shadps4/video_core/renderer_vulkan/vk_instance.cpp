@@ -22,6 +22,9 @@
 #include "video_core/sotc_stats.h"
 
 #include <vk_mem_alloc.h>
+#ifdef __ANDROID__
+#include <unistd.h>
+#endif
 
 namespace Vulkan {
 
@@ -950,6 +953,25 @@ void Instance::CollectPhysicalMemoryInfo() {
         // We reserve some memory for the system.
         const u64 system_memory = std::min<u64>(total_memory_budget / 8, 1_GB);
         total_memory_budget -= system_memory;
+#ifdef __ANDROID__
+        // sotc-android: Turnip reports the Adreno as a discrete GPU whose heap is most of the
+        // phone's RAM (7.3 GB of 12), so the texture GC almost never ran and the game, with its
+        // own ~3 GB of memory, went past what Android lets an app keep (the low-memory killer
+        // closed it at 10-13 min, 30/11). Cap it at 30% of the RAM (2 GB floor): ~2.4 GB on an
+        // 8 GB phone, ~3.6 GB on 12 GB. SOTC_VRAM_BUDGET_MB=<n> sets it by hand.
+        {
+            const long pages = sysconf(_SC_PHYS_PAGES), page_size = sysconf(_SC_PAGE_SIZE);
+            const u64 ram = pages > 0 && page_size > 0 ? u64(pages) * u64(page_size) : 8_GB;
+            u64 cap = std::max<u64>(ram * 3 / 10, 2_GB);
+            if (const char* v = std::getenv("SOTC_VRAM_BUDGET_MB"); v && std::atoll(v) > 0) {
+                cap = static_cast<u64>(std::atoll(v)) << 20;
+            }
+            total_memory_budget = std::min(total_memory_budget, cap);
+            std::fprintf(stderr, "GPU: video memory budget %llu MiB (device RAM %llu MiB)\n",
+                         static_cast<unsigned long long>(total_memory_budget >> 20),
+                         static_cast<unsigned long long>(ram >> 20));
+        }
+#endif
         return;
     }
     // Leave at least 8 GB for the system on integrated GPUs.
@@ -962,6 +984,22 @@ void Instance::CollectPhysicalMemoryInfo() {
     // 12-16 FPS, textures dropped and loaded again. SOTC_IGPU_BUDGET_MB=<n> sets it by hand.
     const u64 reserved = local_budget > device_initial_usage ? local_budget - device_initial_usage : 0;
     total_memory_budget = std::max<u64>(total_memory_budget, reserved);
+#ifdef __ANDROID__
+    // sotc-android: the Adreno is integrated and Turnip reports most of the phone's RAM as the
+    // GPU's own heap (7.6 GB of 12), so the floor above made that the budget: the texture GC
+    // almost never ran and the low-memory killer closed the game at 10-13 min (30/11). Cap it at
+    // 30% of the RAM (2 GB floor): ~2.4 GB on an 8 GB phone, ~3.6 GB on 12 GB.
+    // SOTC_VRAM_BUDGET_MB (or SOTC_IGPU_BUDGET_MB below) sets it by hand.
+    {
+        const long pages = sysconf(_SC_PHYS_PAGES), page_size = sysconf(_SC_PAGE_SIZE);
+        const u64 ram = pages > 0 && page_size > 0 ? u64(pages) * u64(page_size) : 8_GB;
+        u64 cap = std::max<u64>(ram * 3 / 10, 2_GB);
+        if (const char* v = std::getenv("SOTC_VRAM_BUDGET_MB"); v && std::atoll(v) > 0) {
+            cap = static_cast<u64>(std::atoll(v)) << 20;
+        }
+        total_memory_budget = std::min(total_memory_budget, cap);
+    }
+#endif
     if (const char* v = std::getenv("SOTC_IGPU_BUDGET_MB"); v && std::atoll(v) > 0) {
         total_memory_budget = static_cast<u64>(std::atoll(v)) << 20;
     }

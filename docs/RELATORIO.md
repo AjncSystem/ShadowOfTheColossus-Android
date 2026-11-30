@@ -240,6 +240,20 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Esses valores viraram o padrão no Adreno (no código, ainda sobrescrevíveis pelas variáveis).
   Launcher: `SOTC_FPS=1 SOTC_ARENA_IMPORT=0 BB_TOGGLE_FILE=...`.
 
+### 16:00 — meta nova: caber num celular de 8 GB (pedido do usuário)
+- Retrato 1 min depois de entrar no jogo (`dumpsys meminfo`, `SOTC_ARENA_IMPORT=0`): PSS 7,95 GB +
+  0,84 GB de swap. Vulkan ("GL mtrack") 3,3 GB + 0,66 GB "Gfx dev"; memória do jogo tocada
+  ("Other mmap") 2,7 GB; heap nativo 0,34 GB (+0,74 em swap).
+- O orçamento de vídeo era 7,3–7,6 GB: o Adreno é integrado e o Turnip informa a maior parte da RAM
+  como heap da GPU; o piso "heap próprio" fazia disso o orçamento.
+- Mudança (`vk_instance.cpp`): no Android, orçamento = 30% da RAM do aparelho, mínimo 2 GB
+  (`SOTC_VRAM_BUDGET_MB` à mão). Neste aparelho: **3345 MB**. Confirmado no log.
+- Mas as texturas são só ~0,85 GB; o resto do Vulkan são buffers (arenas próprias ~2,3 GB em blocos
+  VMA, cópias). O coletor de texturas não mexe neles. Sessão monitorada em `mem4.log`.
+- Leitura: sem a importação, as arenas duplicam a memória do jogo (2,7 GB + 2,3 GB). Para 8 GB, a
+  importação das arenas (sem duplicar) é o caminho de verdade; os pontos coloridos dela precisam
+  ser resolvidos.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
