@@ -266,7 +266,10 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   (o coletor não libera nada: "GC freed 0").
 - Viraram padrão no Android (código): arenas 512 MiB, staging grande ocioso 64 MiB (era 768 com
   ≥12 GB), reserva de staging ocioso 0 (era 128). Orçamento de vídeo continua 30% da RAM.
-- Teste 16:45 sem variáveis: MemAvailable 1,13 GB, VMA 1,74 GB. Sessão longa monitorada (`mem5.log`).
+- Teste 16:45 sem variáveis: MemAvailable 1,13 GB, VMA 1,74 GB. Sessão longa monitorada (`mem5.log`):
+  **morreu às 16:59 (~17 min)**. VMA subiu de 1,64 para 2,04 GB mesmo com limite de 512 MiB (o
+  despejo não acompanha); swap do jogo 0,85 → 1,33 GB; MemAvailable caiu a 58 MB antes de morrer.
+  Apertar limites só adia. Conclusão: sem acabar com a cópia (arenas importadas), não cabe.
 
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
