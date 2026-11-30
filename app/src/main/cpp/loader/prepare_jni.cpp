@@ -4,6 +4,7 @@
 
 #include <jni.h>
 #include <string>
+#include <vector>
 #include <android/log.h>
 #include "link_modules.h"
 
@@ -61,15 +62,20 @@ Java_io_github_ajncsystem_sotc_LauncherActivity_prepareGame(JNIEnv* env, jclass 
         if (error_sb && !result.error.empty()) {
             jclass sb_class = env->GetObjectClass(error_sb);
             jmethodID append_id = env->GetMethodID(sb_class, "append", "(Ljava/lang/String;)Ljava/lang/StringBuilder;");
-            jstring err_str = env->NewStringUTF(result.error.c_str());
-            env->CallObjectMethod(error_sb, append_id, err_str);
-            env->DeleteLocalRef(err_str);
+            jstring err_str = append_id ? env->NewStringUTF(result.error.c_str()) : nullptr;
+            if (err_str) {
+                jobject ret = env->CallObjectMethod(error_sb, append_id, err_str);
+                if (ret) env->DeleteLocalRef(ret);
+                env->DeleteLocalRef(err_str);
+            }
+            if (env->ExceptionCheck()) env->ExceptionClear();
             env->DeleteLocalRef(sb_class);
         }
         return -2;
     }
 
     LOGI("Preparation succeeded: boot_image=%s size=%llu entry=0x%llx",
-         result.boot_image_path.c_str(), result.image_size, result.entry_point);
+         result.boot_image_path.c_str(), static_cast<unsigned long long>(result.image_size),
+         static_cast<unsigned long long>(result.entry_point));
     return 0;
 }
