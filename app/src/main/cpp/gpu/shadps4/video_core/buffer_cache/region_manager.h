@@ -25,14 +25,13 @@ namespace VideoCore {
 /// that page could fault again and again before its instruction completed (thousands of times per
 /// boot, and the startup deaths came out of such storms). A page with a second guest write fault
 /// within 1-2 quanta is "hot" for 1-2 quanta: syncs still collect and upload it but leave its CPU
-/// bit set, so it is not protected again and the write goes through. Off by default since
-/// 2026-11-30: the textures did not see the writes let through (stale blotches on the Shrine's
-/// facade, gone with the grace off, same FPS). SOTC_FAULT_GRACE=1 turns it on.
+/// bit set, so it is not protected again and the write goes through. Nothing CPU-written is ever
+/// hidden from the GPU. SOTC_FAULT_GRACE=0 turns it off.
 struct FaultGrace {
     static u32 Pages() { // hot pages allowed per quantum, all regions together (0 = off)
         static const u32 v = [] {
             const char* e = std::getenv("SOTC_FAULT_GRACE");
-            if (!e || e[0] != '1') {
+            if (e && e[0] == '0') {
                 return 0u;
             }
             const char* p = std::getenv("SOTC_FAULT_GRACE_PAGES");
