@@ -301,6 +301,15 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   Para caber em 8 GB, o que resta é reduzir conteúdo: nível das texturas, buffers de grama,
   resolução interna.
 
+### 17:20 — "modo leve": nível das texturas não muda a memória
+- Mesmo ponto do templo, ~60 s: texturas "Máxima" 8,55 GB; "Alta" 8,53 GB (+0,78 swap); "Desligada"
+  8,43 GB (+0,85 swap). Imagens no Vulkan ~0,88–0,91 GB nos três. Diferença desprezível; launcher
+  voltou a "max".
+- Conclusão desta rodada: a memória é dominada pela memória do próprio jogo (~3,5 GB) e pelo Vulkan
+  (~3,1 GB, dos quais ~1,7 GB buffers). Nem importação, nem orçamento, nem nível de textura chegam
+  aos 8 GB. Próximos candidatos: tamanho dos blocos VMA / buffers de grama / resolução interna, e
+  medir quanto da memória do jogo está realmente em uso.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
