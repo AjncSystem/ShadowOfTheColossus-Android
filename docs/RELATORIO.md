@@ -46,6 +46,18 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). Relatório
   também saiu limpa agora com a carência ligada: as manchas são intermitentes.
 - Conclusão provisória: a causa da fachada continua em aberto; "recarregar texturas" limpa as manchas.
 
+### 11:10 — FPS: perfil com simpleperf (thread de desenho, cena do templo, ~23 FPS)
+Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pid :game> -e cpu-clock -f 2000 --duration 15 -o /data/data/io.github.ajncsystem.sotc/perf.data`
+(no Git Bash, use `MSYS_NO_PATHCONV=1`), depois `simpleperf report --comms shadPS4:GpuDraw --sort dso,symbol`.
+- `GpuDraw` ocupa ~61% de um núcleo; os job workers do jogo, 63% das amostras (vários núcleos).
+- No `GpuDraw`: kernel ~13%, `memcpy_nt` 8,4% (uploads), `BindTextures` 4,9%,
+  **`tlsdesc_resolver_dynamic` 3,4%** (acesso a `thread_local` pelo modelo dinâmico, espalhado:
+  `CheckProducer`, `BindResources`, `ImageViewInfo`, ...), `BindBuffers` 2,1%, `EnsureResident` 1,9%.
+- Tentativa 1 (11:12), **descartada**: compilar com `-ftls-model=initial-exec`. O Android recusa
+  o dlopen ("TLS symbol in dlopened libmain.so using IE access model"); o jogo nem abre. Revertido
+  e reinstalado; carrega normal. Alternativas: trocar só os `thread_local` mais quentes
+  (`CheckProducer` etc.) por campos da própria classe/thread.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
