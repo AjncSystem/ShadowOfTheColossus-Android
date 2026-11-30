@@ -82,11 +82,22 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   está limitado por espera (o jogo esperando resultados da GPU, os readbacks), não por falta de
   CPU. O próximo alvo de FPS é a latência dessas esperas (por que o jogo espera a GPU todo quadro).
 
+### 12:20–12:36 — economia de CPU como padrão no código (pedido do usuário)
+- Versão 1: `marker_spin_us` 4000 → 200 e `SOTC_MUTEX_SPIN_US` padrão 20 → 0. Resultado: 17–18 FPS.
+  **Erro meu**: o teste por variável também ligava 200 µs no giro genérico (`SotcWaitSpinUs`, em
+  `vk_scheduler`/`Semaphore::Wait`), cujo padrão no código era 0. Não era o mesmo teste.
+- Versão 2: `SotcWaitSpinUs` com padrão 200 também. Resultado: 22–23 FPS (igual à base), mas
+  **4 de 6 tentativas morreram no carregamento** (o normal é ~1 em 3). Suspeita: o mutex sem giro
+  (o giro foi criado contra filas de espera do jogo). Sem prova.
+- Versão 3 (fica): giro da GPU 200 µs (`SotcWaitSpinUs` e `marker_spin_us`); **mutex volta a 20 µs**.
+  Carregou de primeira, templo com fachada limpa, 18–19 FPS nesta sessão. As medições entre sessões
+  variam muito (17–23 FPS na mesma cena), então 1 sessão não decide. Launcher: `extra_env = SOTC_FPS=1`.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
    (foi criada contra eles).
 2. Ver a faixa escura no céu (11:00).
 3. FPS: começar pelo `ObtainBuffer` (~6 ms/quadro), ver `FPS-2026-11-29.md` §5.
-4. Launcher no aparelho: `extra_env = SOTC_FPS=1 SOTC_WAIT_SPIN_US=200 SOTC_MUTEX_SPIN_US=0` (teste de economia de CPU).
+4. Mais sessões para confirmar o FPS da versão 3 (giro da GPU 200 µs) contra a base.
 5. `externals/FEX` tem alteração local não commitada (do usuário; não mexer).

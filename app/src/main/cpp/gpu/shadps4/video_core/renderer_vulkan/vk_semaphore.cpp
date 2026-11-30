@@ -24,7 +24,7 @@ namespace Vulkan {
 u32 SotcWaitSpinUs() {
     static const u32 value = [] {
         const char* v = std::getenv("SOTC_WAIT_SPIN_US");
-        return v ? static_cast<u32>(std::strtoul(v, nullptr, 10)) : 0u;
+        return v ? static_cast<u32>(std::strtoul(v, nullptr, 10)) : 200u;
     }();
     return value;
 }
@@ -48,13 +48,13 @@ Semaphore::Semaphore(const Instance& instance_) : instance{instance_} {
     semaphore = std::move(sem);
 
     // sotc: SOTC_WAIT_MARKER=1 polls a GPU-written marker before asking the driver, 2 also lets
-    // host reads (readbacks) return on it. SOTC_WAIT_SPIN_US bounds the polling (default 4 ms).
+    // host reads (readbacks) return on it. SOTC_WAIT_SPIN_US bounds the polling (default 0.2 ms; 4 ms burned ~21% of the job workers on the Odin 3 for no FPS).
     const char* mode = std::getenv("SOTC_WAIT_MARKER");
     marker_mode = mode ? static_cast<u32>(std::strtoul(mode, nullptr, 10)) : 0u;
     if (marker_mode == 0) {
         return;
     }
-    marker_spin_us = std::getenv("SOTC_WAIT_SPIN_US") ? SotcWaitSpinUs() : 4000u;
+    marker_spin_us = std::getenv("SOTC_WAIT_SPIN_US") ? SotcWaitSpinUs() : 200u; // 200 by default too
     const VkBufferCreateInfo buffer_ci = {
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
         .size = MarkerStride * MarkerSlots,

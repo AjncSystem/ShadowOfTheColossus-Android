@@ -14,7 +14,7 @@ VK_DEFINE_HANDLE(VmaAllocation)
 
 namespace Vulkan {
 
-/// sotc: SOTC_WAIT_SPIN_US, microseconds GPU waits poll before sleeping (0 = off).
+/// sotc: SOTC_WAIT_SPIN_US, microseconds GPU waits poll before sleeping (default 200, 0 = off).
 u32 SotcWaitSpinUs();
 
 class Instance;
