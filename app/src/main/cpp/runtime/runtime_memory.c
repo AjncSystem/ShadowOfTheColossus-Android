@@ -1090,6 +1090,20 @@ static int32_t place(void **inout, uint64_t size, int prot, int flags, uint64_t 
     }
     if (host_map(address,size,host_prot(prot),kind==KIND_RESERVED,phys)) return NO_MEMORY;
     void *mapped=(void *)address;
+    /* sotc-android: a MAP_FIXED mapping over guest memory replaces it without an unmap, so the GPU
+     * never heard that the old pages left: a buffer arena imported over them (SOTC_PC_MEMORY,
+     * e598a72) kept drawing the old physical memory (fixed colored polygons on the rocks, 30/11).
+     * Tell the GPU, as unmap_locked does. SOTC_REMAP_UNMAP_HOOK=0: the old behavior. */
+    {
+        static int remap_hook=-1;
+        if (remap_hook<0) { const char *v=getenv("SOTC_REMAP_UNMAP_HOOK"); remap_hook=!(v && v[0]=='0'); }
+        if (remap_hook)
+            for (size_t i=vma_index(address); i<vma_count && V(i).start<address+size; ++i)
+                if (V(i).kind!=KIND_RESERVED && V(i).end>address) {
+                    uintptr_t a=V(i).start>address ? V(i).start : address, b=V(i).end<address+size ? V(i).end : address+size;
+                    queue_hook(HOOK_UNMAP,a,b-a);
+                }
+    }
     drop_range(address,address+size);
     if (vma_insert(vma_index(address),(Vma){address,address+size,kind,prot,type,phys})) return NO_MEMORY;
     if (kind==KIND_FLEXIBLE) flexible_bytes+=size;

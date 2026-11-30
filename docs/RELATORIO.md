@@ -160,6 +160,46 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   ficava ligada sempre. Log: "game page pool 0% free".
 - Teste 14:28: `SOTC_POOL_RESERVE=0` (reserva 0 confirmada na linha de comando do jogo): **pontos continuam**.
 
+### 14:35 — bissecção ao vivo pelas chaves (usuário parado diante dos pontos)
+- Base (máscara padrão): pontos azul/amarelo-verde nas rochas, 24 FPS.
+- Bits 0–30 desligados (todas as otimizações básicas): **pontos iguais**, 20 FPS (chaves aplicadas).
+- Mais os bits 32–38, 40, 42–46, 56, 58, 61–63 (thread de desenho, memos de textura/binds):
+  **pontos iguais**. Nenhuma otimização é a causa. Com o F9 sem efeito, sobra o shader traduzido ou
+  os dados que ele lê.
+- `SOTC_NAN_GUARD=1` preparado, mas trocado antes de testar por uma pista melhor:
+- Pista (relatório antigo da sessão, `Desktop/SotC-Android relatorio.txt`): o driver padrão é o
+  nosso Turnip "R3 + baricêntricas (SotC)", que passa os valores por vértice divididos em metades
+  de 16 bits (`ir3_nir_lower_fs_barycentric.c`). Foi esse tipo de erro que deixou o mato riscado e
+  as pedras facetadas. Teste 14:46: `SOTC_TU_KHR_BARYCENTRIC=0` (volta ao geometry shader),
+  16–17 FPS, caminho confirmado pela queda de FPS. Falta ir até os pontos.
+- O jogo aceita botões por `BB_PAD_FILE` (arquivo de texto escrito pelo adb): dá para mover o
+  personagem sem o usuário.
+
+### 14:57 — pontos coloridos: o release v0.77.1 não tinha (usuário)
+- O usuário confirmou que o v0.77.1 publicado (28/11, `6a2b26a`) não tinha os pontos, só as
+  quedas: é regressão deste branch. Commits de código desde então: `e598a72` (arenas importadas na
+  memória do jogo; `SOTC_PC_MEMORY=1` por padrão), `a8c0576`, `dc138a2`, `5292bbe`, `148e80c`,
+  `99585fe`, `1725ea0`.
+- Teste 14:55 com `SOTC_TU_KHR_BARYCENTRIC=0`: o adb caiu (offline, cabo reconectado) e o jogo fechou
+  antes de conferir. Fica para depois, se preciso.
+- Teste 14:57: `SOTC_PC_MEMORY=0` (sem memória do jogo importada, como no v0.77.1), driver padrão:
+  carregou de primeira, 23,9 FPS no templo. Falta ir aos pontos.
+
+### 15:05 — CAUSA dos pontos coloridos achada e corrigida
+- `SOTC_PC_MEMORY=0`: o usuário jogou ~10 min **sem nenhum ponto colorido**. Mas o jogo foi morto
+  pelo Android aos 604 s (sinal 9, falta de memória): sem importar a memória do jogo, as arenas com
+  memória própria chegaram a 3,6 GB (o problema que o `e598a72` resolveu).
+- Causa: no runtime, `place()` com `MAP_FIXED` por cima de memória do jogo troca o mapeamento
+  (`drop_range`) **sem avisar a GPU do desmapeamento** (só manda `HOOK_MAP`). A arena importada
+  ficava presa às páginas físicas antigas e a GPU desenhava a malha velha (polígonos coloridos
+  fixos). Com arenas copiadas (v0.77.1) não aparecia, porque a cópia era atualizada pelo rastreio de
+  páginas. O PC tem o mesmo código, mas lá as arenas não são importadas.
+- Correção (`runtime_memory.c`, `place()`): antes do `drop_range`, manda `HOOK_UNMAP` dos trechos
+  mapeados que serão substituídos, como o `unmap_locked`. `SOTC_REMAP_UNMAP_HOOK=0` volta ao antigo.
+- Teste 15:10 (sem variável): carregou de primeira, importação ativa (111 arenas importadas), o log
+  mostra "retired imported arena ... (its pages were remapped)". Começou no campo perto dos
+  paredões: capturas limpas, 22–26 FPS. Falta o usuário conferir os lugares onde havia pontos.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
