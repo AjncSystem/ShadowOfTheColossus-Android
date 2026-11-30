@@ -249,7 +249,10 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Mudança (`vk_instance.cpp`): no Android, orçamento = 30% da RAM do aparelho, mínimo 2 GB
   (`SOTC_VRAM_BUDGET_MB` à mão). Neste aparelho: **3345 MB**. Confirmado no log.
 - Mas as texturas são só ~0,85 GB; o resto do Vulkan são buffers (arenas próprias ~2,3 GB em blocos
-  VMA, cópias). O coletor de texturas não mexe neles. Sessão monitorada em `mem4.log`.
+  VMA, cópias). O coletor de texturas não mexe neles.
+- Sessão 16:07–16:28 monitorada (`mem4.log`): **passou de 20 min sem cair** (antes 10–13 min).
+  PSS 7,6–8,1 GB + ~0,8 GB de swap; MemAvailable 0,43–0,8 GB; VMA 2,1–2,4 GB; texturas 0,57–0,89
+  GB. Ainda longe de um celular de 8 GB (o app teria ~5–5,5 GB).
 - Leitura: sem a importação, as arenas duplicam a memória do jogo (2,7 GB + 2,3 GB). Para 8 GB, a
   importação das arenas (sem duplicar) é o caminho de verdade; os pontos coloridos dela precisam
   ser resolvidos.
