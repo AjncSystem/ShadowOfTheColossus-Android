@@ -14,5 +14,8 @@
 
 - Verifique você mesmo pelo adb (instalar, abrir o jogo, capturas com `screencap`, logcat);
   só peça ao usuário o que não dá para fazer daqui (ex.: mover a câmera no jogo).
+- **Se o log do jogo (`adb logcat`, tag `SotC-RT`) ficar 30 s sem nenhuma linha nova, tire uma
+  captura de tela na hora** (`adb exec-out screencap -p`) e veja o que está acontecendo (erro na
+  tela, travado no carregamento, jogo fechado) antes de continuar esperando.
 - Antes de dizer que algo foi corrigido, confira em mais de uma captura e na mesma situação em
   que o problema aparecia.
