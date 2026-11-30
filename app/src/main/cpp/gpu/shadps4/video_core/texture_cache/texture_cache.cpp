@@ -1986,45 +1986,7 @@ void TextureCache::GarbageCollectImages() {
         SotcStats::vma_allocation_bytes.store(vma_allocations, std::memory_order_relaxed);
     }
     SotcStats::vram_used.store(total_used_memory, std::memory_order_relaxed);
-    // sotc: below the trigger, a light pass still frees images left unused for a long time
-    // (writing a linear GPU-written one back to guest memory first). With the imported game memory out of the count the usage
-    // never reaches the trigger, and an image kept unused for minutes came back stale when the
-    // game reused its memory for another texture (blotches on the Shrine's facade, 2026-11-30):
-    // the old count freed those through its constant collections. SOTC_GC_IDLE=0: off.
-    static const bool idle_gc = [] {
-        const char* v = std::getenv("SOTC_GC_IDLE");
-        return !v || v[0] != '0';
-    }();
     if (total_used_memory < trigger_gc_memory) {
-        constexpr u64 kIdleTicks = 160;
-        if (!idle_gc || gc_tick <= kIdleTicks) {
-            return;
-        }
-        std::scoped_lock lock{mutex};
-        size_t budget = 10;
-        lru_cache.ForEachItemBelow(gc_tick - kIdleTicks, [&](ImageId image_id) {
-            if (budget == 0) {
-                return true;
-            }
-            --budget;
-            auto& image = slot_images[image_id];
-            if (image.SafeToDownload()) {
-                // GPU-written: guest memory lacks it. A linear image is written back first (as
-                // the pressured pass does); a tiled one cannot be, so it stays.
-                if (image.info.IsTiled()) {
-                    if (True(image.flags & ImageFlagBits::Registered) &&
-                        !BbToggle::Disabled(BbToggle::GcLruAdvance)) {
-                        lru_cache.Touch(image.lru_id, gc_tick);
-                    }
-                    return false;
-                }
-                DownloadImageMemory(image_id);
-                SotcStats::gc_downloads.fetch_add(1, std::memory_order_relaxed);
-            }
-            FreeImage(image_id);
-            SotcStats::gc_freed.fetch_add(1, std::memory_order_relaxed);
-            return false;
-        });
         return;
     }
     std::scoped_lock lock{mutex};
