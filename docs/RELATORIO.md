@@ -58,6 +58,14 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   e reinstalado; carrega normal. Alternativas: trocar só os `thread_local` mais quentes
   (`CheckProducer` etc.) por campos da própria classe/thread.
 
+### 11:15 — FPS: o kernel da thread de desenho
+- No perfil com pilhas, ~60% do tempo de kernel do `GpuDraw` são chamadas ao sistema, a maior
+  parte `pthread_cond_signal` (acordar outra thread) vinda de `BindResources`, `SubmitExecution`.
+- O gravador de comandos (`GpuReco`) não gira antes de dormir em aparelhos com ≤8 núcleos
+  (`spin 0 us`), então é acordado a cada lote.
+- Teste `SOTC_REC_SPIN_US=100` (só variável): 20,2–22,7 FPS, ~5850 cmds/frame. **Sem ganho** em
+  relação à base (21–23 FPS).
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento

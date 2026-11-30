@@ -1,5 +1,9 @@
 # Regras do projeto SotC-Android
 
+## Idioma
+
+- **Sempre pense e responda em português** (mensagens, relatórios, textos de status e de commit).
+
 ## Relatório contínuo (obrigatório)
 
 - Mantenha `docs/RELATORIO.md` sempre atualizado com **o que já foi feito, o que foi tentado (e o
