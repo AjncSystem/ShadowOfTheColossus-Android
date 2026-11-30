@@ -1955,7 +1955,12 @@ void TextureCache::GarbageCollectImages() {
         // point on every submit, so every frame ran an aggressive collection (128 frees plus
         // readbacks), thrashing textures and costing the FPS. Subtract it.
         const u64 device_usage = instance.GetDeviceMemoryUsage();
-        const u64 imported = Vulkan::SotcGuestMemory::ImportedBytes();
+        // SOTC_GC_SUBTRACT_IMPORTED=0 keeps the imported memory in the usage (the old count).
+        static const bool subtract = [] {
+            const char* v = std::getenv("SOTC_GC_SUBTRACT_IMPORTED");
+            return !v || v[0] != '0';
+        }();
+        const u64 imported = subtract ? Vulkan::SotcGuestMemory::ImportedBytes() : 0;
         total_used_memory = device_usage > imported ? device_usage - imported : 0;
         // sotc: shown with the frame rate (SOTC_FPS=1).
         SotcStats::vram_used.store(total_used_memory, std::memory_order_relaxed);
