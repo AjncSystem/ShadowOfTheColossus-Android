@@ -125,6 +125,22 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   no PC); `13ebd0f` (só a parte das threads; a guarda `0x499cc` precisa do tratador de faltas do
   jogo, que o Android não tem).
 
+### 14:05 — manchas continuam com a revisão do FAST_BIND (usuário, na fenda)
+- Próximo: bissecção ao vivo pelas chaves de otimização. Launcher com
+  `BB_TOGGLE_FILE=/data/data/io.github.ajncsystem.sotc/files/tog` (relido a cada 250 ms; valor
+  padrão 1729385005689339904 = bits 39, 41, 59, 60). Com o usuário parado na fenda, eu ligo bits
+  (memos de textura 32/128/1024, 33, 34, 45, 56, 63...) pelo `run-as` e tiro captura de cada um.
+
+### 14:09 — jogo caiu cavalgando (sessão do arquivo de chaves, build 7633a26)
+- Não foi memória nem falha do jogo: `Vulkan device lost` às 14:09:20, 111 s de jogo, 24,6 FPS.
+- `dmesg` (kgsl): `RBBM: GPC error`, ctx 18, `Fault id:2 and GX is ON`. É o mesmo erro do PLANO.md
+  (24/11), que as arenas com memória própria tinham resolvido; ele ainda aparece, mais raro.
+- `/sys/class/kgsl/kgsl-3d0/pagefaults`: 21 faltas de página da GPU, todas de **leitura** (desde o
+  boot do aparelho, não só deste jogo). A GPU lendo endereço não mapeado também explicaria lixo
+  colorido nas texturas. A investigar: ligar o log de faltas do kgsl e ver qual endereço.
+- Não dá para dizer se a revisão do FAST_BIND de hoje mudou a frequência: precisa de várias sessões
+  longas.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
