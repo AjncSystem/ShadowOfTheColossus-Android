@@ -66,11 +66,27 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Teste `SOTC_REC_SPIN_US=100` (só variável): 20,2–22,7 FPS, ~5850 cmds/frame. **Sem ganho** em
   relação à base (21–23 FPS).
 
+### 11:20 — FPS: quem satura a CPU são os trabalhadores do jogo, esperando
+- Perfil do processo inteiro: os 4 `BPE JobWorkerTh` (código do jogo) ocupam ~88% de um núcleo
+  **cada**; `GpuDraw` ~61%, `GpuComm` ~46%. Nenhuma thread do emulador está saturada.
+- Mas os trabalhadores passam o tempo **girando enquanto esperam**: 21% em
+  `Vulkan::Semaphore::Wait` (gira até 4 ms esperando a GPU, `marker_spin_us = 4000`), 28% em
+  `__aarch64_cas2_acq` via `pthread_mutex_trylock` em `mutex_spin` (`runtime_mutex.c`, gira
+  20 µs por mutex disputado, `SOTC_MUTEX_SPIN_US`), 17% no kernel.
+- `SOTC_WAIT_SPIN_US=200`: espera da GPU cai de 21% para 3% dos trabalhadores; CPU total do
+  processo 55,9 → 49,5 s por 10 s (−11%). FPS 21–23,5 (igual/levemente acima da base).
+- `+ SOTC_MUTEX_SPIN_US=0`: CPU total 46,3 s por 10 s (−17% em relação à base); trabalhadores de
+  ~3,5 para ~2,4 núcleos. FPS ~22,5, **igual**. (1ª tentativa morreu no carregamento com RAM
+  10,6/10,9 GB: o travamento conhecido.)
+- **Conclusão**: tirar o giro economiza CPU (calor e bateria), mas **não sobe o FPS**. O quadro
+  está limitado por espera (o jogo esperando resultados da GPU, os readbacks), não por falta de
+  CPU. O próximo alvo de FPS é a latência dessas esperas (por que o jogo espera a GPU todo quadro).
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
    (foi criada contra eles).
 2. Ver a faixa escura no céu (11:00).
 3. FPS: começar pelo `ObtainBuffer` (~6 ms/quadro), ver `FPS-2026-11-29.md` §5.
-4. Launcher no aparelho: `extra_env = SOTC_FPS=1` (limpo).
+4. Launcher no aparelho: `extra_env = SOTC_FPS=1 SOTC_WAIT_SPIN_US=200 SOTC_MUTEX_SPIN_US=0` (teste de economia de CPU).
 5. `externals/FEX` tem alteração local não commitada (do usuário; não mexer).
