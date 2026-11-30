@@ -352,6 +352,17 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   ponto (ou do tempo por passada do `SOTC_GPU_TIMES`).
 - Launcher voltou ao padrão (sem `SOTC_GRASS`; `render_res` 1280x720).
 
+### 20:10 — FPS: detalhe por shader e `SOTC_VIS_DIRECT`
+- Num campo aberto (onde o jogo passou a começar, pelo autosave), o custo da pré-passada e do
+  G-buffer está espalhado por dezenas de shaders (o mais caro ~2,5 ms): não há um alvo único.
+- A GPU fica ~17 ms por quadro ociosa (10,3 ms entre envios, 6,4 ms dentro dos buffers); antes do
+  compute `0xfcd79fd1` são ~5 ms de espera.
+- `SOTC_VIS_DIRECT=1` (bitmaps de visibilidade direto na memória do jogo): com o medidor o quadro da
+  GPU caiu de ~75 para ~64 ms, mas em A/B de 2 min sem o medidor, alternado, **não ganha FPS**:
+  ligado 24,0 / 24,6; desligado 25,5 / 23,2. Fica desligado.
+- Base atual nesse campo: ~24 FPS (janelas de 2 min). O ruído entre sessões é de ±1–2 FPS; testes
+  de 30 s não servem.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
