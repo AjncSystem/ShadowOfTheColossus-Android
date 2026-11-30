@@ -141,6 +141,25 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Não dá para dizer se a revisão do FAST_BIND de hoje mudou a frequência: precisa de várias sessões
   longas.
 
+### 14:20 — faltas de página da GPU
+- `/sys/class/kgsl/kgsl-3d0/pagefault_procs`: as 21 faltas são **todas do jogo** (`ystem.sotc:game`),
+  todas de leitura e de tradução (endereço não mapeado). `gpufault_procs`: 3 falhas de GPU do jogo.
+- Sessão parada no templo (65 s): nenhuma falta nova. Acontecem no mundo aberto.
+- Sem root (`su` não existe): o detalhe da falta só sai no `dmesg`, que é inundado pelo
+  servicemanager. Gravador em segundo plano: `dmesg | grep kgsl` + contador a cada 3 s, e logcat
+  `SotC-RT`, no scratchpad (`kgsl.log`, `pf_now.txt`, `sotcrt.log`).
+
+### 14:25 — pontos coloridos: pista nos releases do PC
+- Gravador de 14:15–14:24: **nenhuma falta de página nova** com os pontos na tela; as manchas não
+  vêm da GPU lendo memória inválida (as quedas por device lost são outra coisa).
+- Releases do PC: 0.60.4 ("blocos ciano nas pedras": detalhe das texturas trocando com a reserva de
+  páginas baixa) e 0.60.6-C1 (lixo colorido depois de carregar sumiu com a correção do alocador,
+  PR #288, + `texturePoolReserveSystemMemMiBs=0`).
+- No Android a correção do alocador já está (`kPoolFix`), mas a reserva só ia a 0 no modo PS4 Pro
+  ou com `SOTC_POOL_RESERVE=0`. **O Android só tem o modo PS4 normal** (usuário), então a reserva
+  ficava ligada sempre. Log: "game page pool 0% free".
+- Teste 14:28: `SOTC_POOL_RESERVE=0` (reserva 0 confirmada na linha de comando do jogo): **pontos continuam**.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
