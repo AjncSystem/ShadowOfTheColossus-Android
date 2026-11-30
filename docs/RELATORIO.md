@@ -328,6 +328,18 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   gaveta abre do topo com as linhas novas; editor arrasta, "Padrão" volta, "Salvar" grava o arquivo.
 - Sumir com o controle físico em uso (modo Automático): **confirmado pelo usuário** no aparelho.
 
+### 19:25 — memória por mapeamento (`/proc/<pid>/smaps`, templo, ~60 s)
+- `memfd:bb-guest-memory` (memória do jogo): **2,4 GB na RAM + 4,0 GB no swap** = 6,4 GB.
+  `kgsl-3d0` 0,33 GB; heap nativo (scudo) 0,24 GB + 0,87 GB de swap; JIT do FEX ~0,08 GB.
+- A área do jogo é 5056 MiB de memória direta (o tamanho do PS4; `BB_DMEM_MB` não está definido) +
+  1024 MiB flexível = ~6 GB, e o jogo a usa quase inteira. O runtime já devolve páginas liberadas
+  (`direct_release` faz `PUNCH_HOLE`). Não há vazamento: é o uso real do jogo.
+- Aparelho: 11,4 GB de RAM + 10 GB de swap (zram). O Android mata o jogo quando o swap acaba.
+- **Conclusão**: o jogo precisa de ~6 GB próprios (como no PS4, que tem 8 GB no total) + ~3 GB da
+  GPU. Num celular de 8 GB isso só cabe se o zram comprimir boa parte da memória do jogo; não há
+  como cortar a memória do jogo sem arriscar quebrá-lo. Os cortes possíveis do lado do emulador
+  (arenas, staging, orçamento) já foram feitos.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
