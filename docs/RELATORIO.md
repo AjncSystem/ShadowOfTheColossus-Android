@@ -112,6 +112,19 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Também visto: o PC tem `SotcStats::mem_epoch.fetch_add` depois das marcas (revisão do FAST_BIND,
   25/11) que o port não tem. Ainda não avaliado.
 
+### 13:40–14:00 — porte da 0.78 do PC
+- Revisão do FAST_BIND (`4f4b806` + `37ce10c` do PC) aplicada sem conflito; FAST_BIND continua
+  ligado, agora com as correções. Taxa de queda no carregamento: **4/6 chegaram** (1 morreu, 1
+  estourou o tempo), igual à de antes. (Uma 1ª rodada com 4 mortes seguidas foi azar.)
+- DrawReplay (`28d8079`): aplicado (um trecho à mão em `vk_pipeline_common.h`; o pino
+  `SOTC_DRAWREPLAY` não veio, depende do `9b4022f`). **Ligado, quebrou a imagem**: tela quase toda
+  escura com polígono chapado, 7–11 FPS. Fica **desligado por padrão** (bit 41 em
+  `runtime_disabled_optimizations`); desligado: templo normal, 19–22 FPS.
+- Manchas arco-íris com a revisão do FAST_BIND: **ainda não verificadas** (precisa ir à fenda).
+- Falta da 0.78: entender por que o DrawReplay quebra no Adreno; `9b4022f` (CpFastPaths, desligado
+  no PC); `13ebd0f` (só a parte das threads; a guarda `0x499cc` precisa do tratador de faltas do
+  jogo, que o Android não tem).
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
