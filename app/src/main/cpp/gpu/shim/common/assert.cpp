@@ -1,8 +1,8 @@
 // bbport: GPU-side assertion failures stop the port with exit code 23.
+#include "common/assert.h"
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
-#include "common/assert.h"
 #include "common/assert_scope.h"
 #include "common/logging/log.h"
 

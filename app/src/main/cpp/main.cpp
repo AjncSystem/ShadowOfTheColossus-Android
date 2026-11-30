@@ -14,9 +14,18 @@
 
 #include <pthread.h>
 #include <sys/stat.h>
+#include <jni.h>
 
 #include "gpu_driver.h"
 extern "C" void runtime_memory_reserve(void);
+
+// sotc-android: the in-game menu (the quick drawer, the side menu) lives in the GPU library and
+// needs the SDL events. On Android there is no window thread (the activity's window and SDL_main
+// pump the events), so they are handed to the overlay here.
+namespace BbOverlay {
+bool HandleEvent(const SDL_Event& event);
+void UpdateTextInput(SDL_Window* window);
+}  // namespace BbOverlay
 
 #include <unistd.h>
 #include "guest/guest_cpu.h"
@@ -246,6 +255,9 @@ int main(int argc, char* argv[]) {
     while (running) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
+            // sotc-android: the overlay (the in-game menu) sees the events too: the touch (the
+            // quick drawer), the keys and the controller.
+            BbOverlay::HandleEvent(e);
             switch (e.type) {
                 case SDL_EVENT_QUIT:
                 case SDL_EVENT_TERMINATING:
@@ -301,6 +313,8 @@ int main(int argc, char* argv[]) {
             }
         }
         if (!running) break;
+        // sotc-android: the overlay's text box (the game's dialog) needs the keyboard on.
+        BbOverlay::UpdateTextInput(window);
         if (paused || !vk.HasSurface()) {
             SDL_Delay(16);
             continue;

@@ -1,0 +1,30 @@
+diff --git a/app/src/main/java/io/github/ajncsystem/sotc/Settings.java b/app/src/main/java/io/github/ajncsystem/sotc/Settings.java
+index 557d5d4..2f9fc46 100644
+--- a/app/src/main/java/io/github/ajncsystem/sotc/Settings.java
++++ b/app/src/main/java/io/github/ajncsystem/sotc/Settings.java
+diff --git a/app/src/main/java/io/github/ajncsystem/sotc/Settings.java b/app/src/main/java/io/github/ajncsystem/sotc/Settings.java
+index 557d5d4..2f9fc46 100644
+--- a/app/src/main/java/io/github/ajncsystem/sotc/Settings.java
++++ b/app/src/main/java/io/github/ajncsystem/sotc/Settings.java
+     static {
+         DEFAULTS.put("game_dir", "");
+         DEFAULTS.put("prepared_dir", "");
++        // Folder with the user's own firmware modules (libSceUlt.sprx, libSceNgs2.sprx) for audio.
++        DEFAULTS.put("sys_modules_dir", "");
+         DEFAULTS.put("driver", "bundled:" + DriverInstaller.DEFAULT_PACKAGE);
+         DEFAULTS.put("play_mode", "normal");
+         DEFAULTS.put("fps_mode", "30");
+@@ -319,6 +321,13 @@ final class Settings {
+         env.put("SOTC_FEX_TSO", bool("fex_tso") ? "1" : "0");
+         if (bool("selftest")) env.put("SOTC_SELFTEST", "1");
+ 
++        // The game's own memory imported for the GPU in place (Turnip + KGSL user-address import):
++        // the buffer cache's arenas are backed by it instead of mirroring ~3 GB of video memory
++        // and RAM (the FPS drop past 5 minutes and the kernel killing the process). Only on a
++        // driver with VK_EXT_external_memory_host (the bundled patched Turnip); elsewhere the
++        // import simply stays off. extra_env overrides this.
++        env.put("SOTC_PC_MEMORY", "1");
++
+         for (String item : str("extra_env").split("\\s+")) {
+             item = item.trim();
+             while (item.startsWith("=")) item = item.substring(1);

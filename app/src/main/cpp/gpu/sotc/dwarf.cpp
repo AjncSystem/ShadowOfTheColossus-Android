@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: Copyright (C) 2001-2024 Free Software Foundation, Inc.
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "dwarf.h"
 #include "common/assert.h"
 #include "common/logging/log.h"
-#include "dwarf.h"
 
 namespace Dwarf {
 

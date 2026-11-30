@@ -1,9 +1,9 @@
 // bbport: see log.h.
+#include "common/logging/log.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
-#include "common/logging/log.h"
 
 namespace Common::Log {
 static Level threshold() {

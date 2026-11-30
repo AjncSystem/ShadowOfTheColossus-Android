@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "cpu_patches.h"
 #include <Zydis/Zydis.h>
 #include <fmt/format.h>
 #include <xbyak/xbyak.h>
@@ -26,7 +27,6 @@
 #include "common/signal_context.h"
 #include "common/types.h"
 #include "core/signals.h"
-#include "cpu_patches.h"
 #include "sotc_tls.h"  // sotc: the port rewrites guest TCB loads itself
 
 #ifdef _WIN32

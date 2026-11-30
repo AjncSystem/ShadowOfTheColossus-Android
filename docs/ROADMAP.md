@@ -107,6 +107,7 @@ tools/bench.ps1
 | `TU_DEBUG` | `nomultipos` | Flags do Turnip |
 | `SOTC_FPS_CAP` | `30` | 30, 60, 0=unlimited |
 | `SOTC_GPU_TIMES` | `0` | `1` = imprime tempos de GPU por passada |
+| `SOTC_WRITE_FENCE_EPOCH` | `0` | `1` = um `WRITE_DATA` também avança o epoch do fence (comportamento antigo: cada uso de uma imagem GENERAL emite barreira) |
 
 ---
 

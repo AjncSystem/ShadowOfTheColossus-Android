@@ -83,8 +83,8 @@ Start-Sleep -Seconds $Seconds
 $log = & $adb logcat -d -v brief SotC-RT:V *:S 2>$null
 $samples = @()
 foreach ($line in $log) {
-    if ($line -match 'SOTC FPS ([0-9.]+) at ([0-9]+)s') {
-        $samples += [pscustomobject]@{ fps = [double]$Matches[1]; at = [double]$Matches[2] }
+    if ($line -match 'SOTC FPS ([0-9.]+) at ([0-9]+)s.*?; ([0-9]+) cmds/frame') {
+        $samples += [pscustomobject]@{ fps = [double]$Matches[1]; at = [double]$Matches[2]; cmds = [int]$Matches[3] }
     }
 }
 
@@ -105,8 +105,15 @@ $median = $sorted[[math]::Floor($sorted.Count / 2)]
 $avg = [math]::Round(($steady | Measure-Object -Average).Average, 1)
 $min = [math]::Round(($steady | Measure-Object -Minimum).Minimum, 1)
 $max = [math]::Round(($steady | Measure-Object -Maximum).Maximum, 1)
+# The scene the samples came from: the title screen (a few hundred commands per frame) runs at the
+# 30 FPS cap and says nothing about the performance of the game.
+$cmds = ($samples | Measure-Object -Property cmds -Maximum).Maximum
 
 Write-Host ''
 Write-Host "FPS: median $median, average $avg, min $min, max $max ($($steady.Count) samples)" -ForegroundColor Green
+Write-Host "scene: up to $cmds commands per frame" -ForegroundColor DarkGray
+if ($cmds -lt 1000) {
+    Write-Host "WARNING: the title screen (the game caps at 30 FPS there); the numbers above are not a measurement" -ForegroundColor Yellow
+}
 Write-Host "temperature: $startTemp -> $endTemp C" -ForegroundColor DarkGray
 if ($Note) { Write-Host "note: $Note" -ForegroundColor DarkGray }

@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="game_dir">/storage/4A21-0000/PlayStation 4/Shadow Of The Colossus/CUSA08809</string>
+    <string name="prepared_dir"></string>
+    <boolean name="skip_logos" value="true" />
+    <boolean name="skip_film" value="true" />
+    <string name="language">15</string>
+    <string name="play_mode">custom</string>
+    <string name="extra_env">SOTC_ARENA_IMPORT=0</string>
+</map>

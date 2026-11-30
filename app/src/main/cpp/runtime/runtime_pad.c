@@ -362,14 +362,49 @@ static void apply_mouse(PadData *d) {
     }
 }
 
+/* BB_PAD_FILE=<file>: scripted input for automated runs (declared here, defined with
+ * read_inject below): its button bits feed the drawer combo check. */
+static struct { uint32_t buttons; int stick[4]; int touch_side; } injected={0,{-1,-1,-1,-1},-1};
+
+/* sotc: L3 + R3 toggles the quick drawer (the side menu, bbport_overlay.cpp). The combo is read
+ * from every source that can produce the buttons — the polled gamepad state (what feeds the
+ * game), the keyboard bindings and the scripted input file — and BEFORE the overlay's early
+ * return, so the combo closes the drawer too. Rising edge only, so it fires once per press.
+ * Called from sample_host, which sample() always runs first. */
+static void drawer_combo_check(void) {
+    static bool prev_combo = false;
+    if (!bindings_ready) { load_bindings(); bindings_ready=1; }
+    int l3 = 0, r3 = 0;
+    SDL_Gamepad *g = current_gamepad();
+    if (g) {
+        for (int i = 0; i < bindings[IN_L3].pad_count; ++i)
+            if (bindings[IN_L3].pad[i] != PAD_LEFT_TRIGGER &&
+                SDL_GetGamepadButton(g, (SDL_GamepadButton)bindings[IN_L3].pad[i])) l3 = 1;
+        for (int i = 0; i < bindings[IN_R3].pad_count; ++i)
+            if (bindings[IN_R3].pad[i] != PAD_RIGHT_TRIGGER &&
+                SDL_GetGamepadButton(g, (SDL_GamepadButton)bindings[IN_R3].pad[i])) r3 = 1;
+    }
+    const bool *k = SDL_WasInit(SDL_INIT_VIDEO) ? SDL_GetKeyboardState(NULL) : NULL;
+    if (k) {
+        if (key_down(k, IN_L3)) l3 = 1;
+        if (key_down(k, IN_R3)) r3 = 1;
+    }
+    if (injected.buttons & BTN_L3) l3 = 1;
+    if (injected.buttons & BTN_R3) r3 = 1;
+    const bool combo = l3 && r3;
+    if (combo && !prev_combo) bbgpu_toggle_drawer();
+    prev_combo = combo;
+}
+
 static void sample_host(PadData *d) {
     memset(d,0,sizeof(*d));
     d->left_x=d->left_y=d->right_x=d->right_y=128;
     d->orientation[3]=1.0f;
     d->connected=1; d->connected_count=connected_count ? connected_count : 1;
     d->timestamp=now_us();
-    SDL_Gamepad *g=current_gamepad();
     if (!bindings_ready) { load_bindings(); bindings_ready=1; }
+    drawer_combo_check();
+    SDL_Gamepad *g=current_gamepad();
     if (bbgpu_overlay_captures_input()) return; /* settings menu open: neutral input */
     const bool *k=SDL_WasInit(SDL_INIT_VIDEO) ? SDL_GetKeyboardState(NULL) : NULL;
     if (g) {
@@ -408,7 +443,6 @@ static void sample_host(PadData *d) {
  * options touchpad touchpad_left touchpad_right up down left right) are held while listed;
  * touchpad defaults to a left-side click; lx= ly= rx= ry= (0..255) override
  * the sticks. An empty file releases everything. */
-static struct { uint32_t buttons; int stick[4]; int touch_side; } injected={0,{-1,-1,-1,-1},-1};
 static int replay_armed;      /* 1 while a BB_PAD_REPLAY recording plays, 2 once it ended */
 /* sotc: the token "record" starts a BB_PAD_RECORD recording (once), so a scripted run starts it
  * at the same point a later replay will start (F9 still stops it). 1: asked, 2: done. */
@@ -548,10 +582,12 @@ static void touch_ids(PadData *d) {
     d->touch_held_time=d->touch_count ? (uint32_t)(d->timestamp-since) : 0;
 }
 static void sample(PadData *d) {
+    /* sotc: the scripted pad file is read first, so its l3/r3 reaches the drawer combo check
+       (in sample_host) even while the drawer is open. */
+    read_inject();
     sample_host(d);
     if (bbgpu_overlay_captures_input()) return;
     record_sample(d);
-    read_inject();
     replay_sample(d);
     d->buttons|=injected.buttons;
     if (injected.touch_side>=0) touch_click(d,injected.touch_side);
@@ -561,15 +597,9 @@ static void sample(PadData *d) {
     uint8_t *axes[4]={&d->left_x,&d->left_y,&d->right_x,&d->right_y};
     for (int i=0;i<4;++i) if (injected.stick[i]>=0) *axes[i]=(uint8_t)injected.stick[i];
     touch_ids(d);
-#ifdef SOTC_ANDROID
-    {   /* L3 + R3 (both sticks clicked together): show/hide the performance bar, once per press */
-        void bbgpu_toggle_perf_bar(void);
-        static int both_was_down;
-        const int both=(d->buttons & BTN_L3) && (d->buttons & BTN_R3);
-        if (both && !both_was_down) bbgpu_toggle_perf_bar();
-        both_was_down=both;
-    }
-#endif
+    /* sotc: L3 + R3 toggles the quick drawer, detected above in sample_host (drawer_combo_check)
+       from the polled state, before the overlay's early return. The overlay's own event handling
+       no longer watches the combo, so the two do not fight. */
 }
 
 static ABI int32_t pad_init(void) { pthread_mutex_lock(&lock); initialized=1; pthread_mutex_unlock(&lock); return 0; }

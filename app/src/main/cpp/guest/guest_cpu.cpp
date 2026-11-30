@@ -484,12 +484,12 @@ bool GuestCpu::Init(const std::string& home, std::string* error) {
     }
 
     g_signal_ctx = impl->ctx.get();
-    struct sigaction sa {};
+    struct sigaction sa{};
     sa.sa_sigaction = SigbusHandler;
     sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESTART;
     sigemptyset(&sa.sa_mask);
     sigaction(SIGBUS, &sa, &g_previous_sigbus);
-    struct sigaction segv {};
+    struct sigaction segv{};
     segv.sa_sigaction = SigsegvHandler;
     segv.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESTART;
     sigemptyset(&segv.sa_mask);

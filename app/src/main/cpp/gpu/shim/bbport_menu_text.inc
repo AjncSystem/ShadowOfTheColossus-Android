@@ -176,5 +176,17 @@ static const MenuText kMenuText[] = {
     {"Abas", "Pestañas", "标签页", "탭", "Вкладки"},
     {"Mudar", "Cambiar", "更改", "변경", "Изменить"},
     {"Escolher", "Elegir", "选择", "선택", "Выбор"},
+    {"Ajustes rápidos", "Ajustes rápidos", "快速设置", "빠른 설정", "Быстрые настройки"},
+    {"Monitor de FPS", "Monitor de FPS", "FPS 监视器", "FPS 모니터", "Монитор FPS"},
+    {"Ampliação", "Escalado", "放大", "확대", "Масштабирование"},
+    {"Texturas", "Texturas", "纹理", "텍스처", "Текстуры"},
+    {"Máxima", "Máxima", "最高", "최대", "Максимальное"},
+    {"Grade do vblank", "Grade del vblank", "垂直消隐网格", "브레이크 그리드", "Сетка vblank"},
+    {"Vblank", "Vblank", "Vblank", "Vblank", "Vblank"},
+    {"Bilinear", "Bilineal", "双线性", "바이리니어", "Билинейный"},
+    {"Suave", "Suave", "平滑", "부드럽게", "Плавно"},
+    {"Sombras distantes", "Sombras lejanas", "远景阴影", "먼 거리 그림자", "Дальние тени"},
+    {"Menu completo", "Menú completo", "完整菜单", "전체 메뉴", "Полное меню"},
+    {"Abrir", "Abrir", "打开", "열기", "Открыть"},
 };
 // clang-format on

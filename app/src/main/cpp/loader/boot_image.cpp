@@ -23,9 +23,15 @@ struct File {
             ok = false;
             return 0;
         }
-        uint64_t n = 0;
-        for (int i = 7; i >= 0; --i) n = (n << 8) | b[i];
-        return n;
+        // BBPROBE2/BBPROBE5 format is little-endian (see prepare.py / link_modules.py in SotC-PC)
+        return static_cast<uint64_t>(b[0]) |
+               (static_cast<uint64_t>(b[1]) << 8) |
+               (static_cast<uint64_t>(b[2]) << 16) |
+               (static_cast<uint64_t>(b[3]) << 24) |
+               (static_cast<uint64_t>(b[4]) << 32) |
+               (static_cast<uint64_t>(b[5]) << 40) |
+               (static_cast<uint64_t>(b[6]) << 48) |
+               (static_cast<uint64_t>(b[7]) << 56);
     }
 };
 

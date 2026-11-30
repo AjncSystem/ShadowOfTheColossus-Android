@@ -9,6 +9,7 @@ captures/
 
 # GPU driver packages (third-party builds): put them in drivers/ yourself, see README.md.
 drivers/*.zip
+drivers/*.so
 
 # Never commit game files, firmware or anything derived from a dump.
 *.sprx
@@ -16,3 +17,22 @@ drivers/*.zip
 eboot.bin
 boot-linked.bin
 content.bin
+
+# Release signing: the keystore and its passwords stay out of the repo.
+keystore.properties
+*.keystore
+*.jks
+
+# Local test artifacts: the device logs of the FPS runs, the build logs and the screenshots
+# of the drawer/menu. The scripts in devtest/ are part of the repo; their output is not.
+devtest/*.txt
+devtest/*.log
+devtest/*.png
+devtest/tmp/
+.tmp_*.png
+.tmp_*.txt
+*_screen.png
+build_sotc*.log
+full_logcat.txt
+last_run.log
+boot-linked-android.bin

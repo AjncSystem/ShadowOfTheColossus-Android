@@ -79,6 +79,21 @@ add_library(main SHARED
     guest/host_bridge.S
     guest/sotc_guest.h
 )
+
+# Standalone preparation library (link_modules only, no GPU/runtime deps)
+add_library(sotc_prepare SHARED
+    loader/prepare_jni.cpp
+    loader/link_modules.cpp
+    loader/link_modules.h
+    loader/boot_image.h
+)
+target_compile_options(sotc_prepare PRIVATE -O2 -fno-semantic-interposition)
+# Android NDK provides libcrypto (OpenSSL) for SHA1/SHA256
+target_link_libraries(sotc_prepare PRIVATE android log dl)
+if(SOTC_LTO)
+    target_compile_options(sotc_prepare PRIVATE -flto=thin)
+    target_link_options(sotc_prepare PRIVATE -flto=thin)
+endif()
 enable_language(ASM)
 target_compile_definitions(main PRIVATE VK_NO_PROTOTYPES VK_USE_PLATFORM_ANDROID_KHR)
 target_compile_options(main PRIVATE -Wall -Wextra -Wno-missing-field-initializers)

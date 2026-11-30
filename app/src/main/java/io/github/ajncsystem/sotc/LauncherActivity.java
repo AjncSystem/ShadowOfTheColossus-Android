@@ -41,7 +41,14 @@ import java.util.List;
  * D-pad moves the focus, A confirms, B goes back.
  */
 public class LauncherActivity extends Activity {
-    private static final int REQ_GAME_DIR = 1, REQ_PREPARED_DIR = 2, REQ_DRIVER = 3;
+    private static final int REQ_GAME_DIR = 1, REQ_PREPARED_DIR = 2, REQ_DRIVER = 3, REQ_SYS_MODULES = 5;
+    private static final int REQ_PREPARE = 4;
+
+    // Native preparation (link_modules.cpp) — standalone library, no GPU/runtime deps
+    static {
+        System.loadLibrary("sotc_prepare");
+    }
+    private static native int prepareGame(String gameDir, String outputDir, String[] sysModules, StringBuilder error);
 
     // Theme (dark, as SotC-PC's sotc_theme).
     private static final int BG = 0xFF101418, PANEL = 0xFF171C22, ITEM = 0xFF1F262E, FOCUS = 0xFF3A5A7A;
@@ -51,29 +58,36 @@ public class LauncherActivity extends Activity {
     private LinearLayout nav, content;
     private ScrollView contentScroll;
     private String page = "play";
+    private boolean wizardDone = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         settings = new Settings(this);
-        // First start: the game where GameLocator finds it.
-        if (settings.str("game_dir").isEmpty()) {
-            File g = GameLocator.find(this);
-            if (g != null) settings.put("game_dir", g.getAbsolutePath());
-        }
+        // First start: check if we need the setup wizard (game_dir not configured).
+        wizardDone = !settings.str("game_dir").isEmpty();
         buildFrame();
-        showPage(page);
+        showPage(wizardDone ? page : "wizard");
         // Scripted tests (adb): "am start -n .../.LauncherActivity --ez autostart true" opens the
         // game with the saved settings, without a tap on JOGAR that another window could catch.
         if (getIntent() != null && getIntent().getBooleanExtra("autostart", false)) {
             getIntent().removeExtra("autostart");
             startGame();
         }
+        // Scripted tests: "am start -n .../.LauncherActivity --ez autoprepare true" triggers the
+        // on-device preparation flow (PREPARAR AGORA) automatically without UI interaction.
+        if (getIntent() != null && getIntent().getBooleanExtra("autoprepare", false)) {
+            getIntent().removeExtra("autoprepare");
+            File prepared = settings.preparedDir(this);
+            startPreparation(prepared.getAbsolutePath());
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        // Back from the game: the in-game menu may have changed the settings (the quick drawer).
+        settings.importMenuSettings(this);
         if (content != null) showPage(page);  // back from the game or the permission screen
         hideSystemBars();
     }
@@ -135,7 +149,7 @@ public class LauncherActivity extends Activity {
         nav.setOrientation(LinearLayout.VERTICAL);
         side.addView(nav);
         String[][] pages = {{"play", "Jogar"}, {"game", "Jogo e saves"}, {"image", "Imagem e FPS"},
-                {"controls", "Controles e som"}, {"driver", "Driver de vídeo"}, {"advanced", "Avançado"}};
+                {"controls", "Controles e som"}, {"driver", "Driver de vídeo"}, {"advanced", "Avançado"}, {"help", "Ajuda"}};
         for (String[] p : pages) {
             Button b = button(p[1], false);
             b.setOnClickListener(v -> showPage(p[0]));
@@ -166,11 +180,13 @@ public class LauncherActivity extends Activity {
         }
         content.removeAllViews();
         switch (name) {
+            case "wizard": pageWizard(); break;
             case "game": pageGame(); break;
             case "image": pageImage(); break;
             case "controls": pageControls(); break;
             case "driver": pageDriver(); break;
             case "advanced": pageAdvanced(); break;
+            case "help": pageHelp(); break;
             default: pagePlay(); break;
         }
         contentScroll.scrollTo(0, 0);
@@ -198,6 +214,18 @@ public class LauncherActivity extends Activity {
         });
         hint(playModeHint(settings.str("play_mode")));
 
+        // Botão de preparação automática quando boot-linked.bin não existe
+        if (!prepOk && gameOk) {
+            Button prepare = button("PREPARAR AGORA (gera boot-linked.bin + content.bin no aparelho)", true);
+            prepare.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+            prepare.setOnClickListener(v -> startPreparation(prepared.getAbsolutePath()));
+            LinearLayout.LayoutParams prepLp = matchWrap(dp(12), 0);
+            prepLp.height = dp(72);
+            content.addView(prepare, prepLp);
+            hint("O app lê o eboot.bin e os módulos PRX (sce_module/), resolve imports e aplica ~700.000 relocações "
+                    + "para criar a imagem BBPROBE5. Leva 30-60 segundos.");
+        }
+
         Button play = button("JOGAR", true);
         play.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
         play.setEnabled(perm && gameOk && prepOk);
@@ -205,7 +233,7 @@ public class LauncherActivity extends Activity {
         LinearLayout.LayoutParams lp = matchWrap(dp(18), 0);
         lp.height = dp(84);
         content.addView(play, lp);
-        play.requestFocus();
+        if (prepOk || !gameOk) play.requestFocus();
 
         Button log = button("Ver o relatório da última sessão", false);
         log.setOnClickListener(v -> showLastLog());
@@ -244,15 +272,45 @@ public class LauncherActivity extends Activity {
         hint("A atualização (pasta CUSA08809-patch ao lado) é aplicada por cima automaticamente.");
 
         File prepared = settings.preparedDir(this);
-        label("Imagem preparada (pasta out do SotC-PC)");
+        label("Imagem preparada");
         boolean prepOk = new File(prepared, "boot-linked.bin").isFile();
         value(prepared.getAbsolutePath() + "\n" + (prepOk ? "boot-linked.bin encontrado"
                 + (new File(prepared, "content.bin").isFile() ? " · content.bin encontrado" : "") : "boot-linked.bin não encontrado"));
+
+        if (!prepOk && game != null && new File(game, "eboot.bin").isFile()) {
+            Button prepare = button("PREPARAR AGORA (gera boot-linked.bin + content.bin)", true);
+            prepare.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+            prepare.setOnClickListener(v -> startPreparation(prepared.getAbsolutePath()));
+            LinearLayout.LayoutParams lp = matchWrap(dp(8), 0);
+            lp.height = dp(72);
+            content.addView(prepare, lp);
+            hint("Gera a imagem no próprio aparelho — não precisa de PC. Leva 30-60 segundos.");
+        }
+
         row(new String[]{"Escolher pasta out…", "Usar a pasta do app"}, new Runnable[]{
                 () -> pickFolder(REQ_PREPARED_DIR),
                 () -> { settings.put("prepared_dir", ""); showPage("game"); }});
-        hint("O SotC-PC gera a pasta out (boot-linked.bin, content.bin) a partir do seu dump na primeira vez "
-                + "que o jogo abre no PC. Copie essa pasta para o Odin 3 e escolha-a aqui.");
+        hint("Se você já tem a pasta out do SotC-PC (boot-linked.bin, content.bin) no PC, copie-a para "
+                + "o aparelho e escolha-a aqui. Sem PC, use o botão PREPARAR AGORA acima.");
+
+        // Módulos do sistema (áudio): os arquivos do próprio console do usuário (nunca inclusos no app).
+        label("Módulos do sistema (áudio)");
+        String sysDir = settings.str("sys_modules_dir");
+        String[] sysNames = {"libSceUlt.sprx", "libSceNgs2.sprx"};
+        StringBuilder sysState = new StringBuilder(sysDir.isEmpty() ? "nenhuma" : sysDir);
+        if (!sysDir.isEmpty()) {
+            for (String n : sysNames) {
+                sysState.append("\n").append(new File(sysDir, n).isFile() ? "✔ " : "✘ ").append(n);
+            }
+        }
+        value(sysState.toString());
+        row(new String[]{"Escolher pasta dos .sprx…", "Limpar"}, new Runnable[]{
+                () -> pickFolder(REQ_SYS_MODULES),
+                () -> { settings.put("sys_modules_dir", ""); showPage("game"); }});
+        hint("O som do PS4 usa dois módulos de firmware do seu próprio console: libSceUlt.sprx e "
+                + "libSceNgs2.sprx (em /system/exe no PS4). Copie os dois para uma pasta no aparelho e "
+                + "escolha essa pasta aqui — o app os liga à imagem na próxima preparação. "
+                + "Sem eles o jogo roda, mas o áudio fica mudo.");
 
         text("Nome do jogador", "player_name", false);
         choice("Idioma do jogo", Settings.LANGUAGES, settings.str("language"), v -> settings.put("language", v));
@@ -273,9 +331,18 @@ public class LauncherActivity extends Activity {
         choice("Ampliação", Settings.UPSCALERS, settings.str("upscaler"), v -> settings.put("upscaler", v));
         choice("Nitidez (RCAS)", Settings.SHARPNESS, settings.str("sharpness"), v -> settings.put("sharpness", v));
         choice("Uso de memória de vídeo", Settings.VRAM_USE, settings.str("vram_use"), v -> settings.put("vram_use", v));
+        long ram = Settings.totalRam(this);
+        if (ram > 0) {
+            hint("Este aparelho tem " + Settings.ramGb(this) + " GB de RAM; o automático usa o nível "
+                    + Settings.label(Settings.VRAM_USE, Settings.autoMemoryLevel(this))
+                    + ". Em aparelhos com menos de 9 GB o nível escolhido é limitado ao automático.");
+        }
         choice("Perfil de memória", Settings.VRAM_PROFILES, settings.str("vram_profile"), v -> settings.put("vram_profile", v));
         choice("Apresentação", Settings.PRESENT_MODES, settings.str("present_mode"), v -> settings.put("present_mode", v));
-        toggle("Barra de desempenho no topo (FPS, CPU, GPU, RAM, VRAM, bateria; L3 + R3 mostra/esconde)", "show_fps");
+        toggle("Barra de desempenho no topo (FPS, CPU, GPU, RAM, VRAM, bateria)", "show_fps");
+        toggle("Sombras distantes reaproveitadas (mais FPS; as sombras piscam)", "shadow_reuse");
+        hint("O menu rápido do jogo (L3 + R3, ou a borda esquerda da tela) muda estas opções durante "
+                + "a jogatina; o launcher guarda a última escolha.");
         label("Efeitos");
         for (String[] e : Settings.EFFECTS) toggle(e[1], e[0]);
         for (String[] e : Settings.PERF_EFFECTS) toggle(e[1] + " (pesa no FPS)", e[0]);
@@ -343,9 +410,197 @@ public class LauncherActivity extends Activity {
         action("Ver o relatório da última sessão", this::showLastLog);
     }
 
+    // ---- help ---------------------------------------------------------------------------------
+
+    private void pageHelp() {
+        heading("Ajuda");
+        hint("Links úteis para acompanhar o projeto, ver mudanças e reportar problemas.");
+
+        action("Abrir GitHub do Porte", () -> {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/AjncSystem/ShadowOfTheColossus-Android"));
+            startActivity(i);
+        });
+        action("Ver Changelog (Releases)", () -> {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases"));
+            startActivity(i);
+        });
+        action("Reportar Problema / Compatibilidade", () -> {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/AjncSystem/ShadowOfTheColossus-Android/issues/new/choose"));
+            startActivity(i);
+        });
+
+        content.addView(new View(this), matchWrap(dp(16), 0)); // spacer
+
+        label("Atalhos no jogo (menu rápido: swipe borda esquerda / L3+R3)");
+        hint("• FPS: 30 / 60 / Ilimitado\n"
+                + "• Monitor de FPS: Escondido / Mostrado\n"
+                + "• Ampliação: FSR 1 / Bilinear\n"
+                + "• Nitidez (RCAS): Alta / Média / Baixa / Desligada\n"
+                + "• Texturas: Desligada / Alta / Máxima\n"
+                + "• Ritmo dos quadros: Vblank / Suave\n"
+                + "• Sombras distantes: Desligado / Ligado\n"
+                + "• Menu completo: abre todas as configurações (abas no topo, incluindo Ajuda)");
+
+        content.addView(new View(this), matchWrap(dp(16), 0)); // spacer
+
+        label("Variáveis de ambiente úteis (defina em \"Avançado\" → Variáveis extras)");
+        hint("• SOTC_PC_MEMORY=1 — importa memória do jogo via Turnip (reiniciar jogo)\n"
+                + "• SOTC_PC_MEMORY_CHUNK_MB=64 — tamanho do chunk (1–128)\n"
+                + "• SOTC_RENDER=960x540 — resolução interna\n"
+                + "• TU_DEBUG=nomultipos — flags do Turnip\n"
+                + "• SOTC_GPU_TIMES=1 — imprime tempos de GPU no logcat\n"
+                + "• SOTC_FPS_CAP=30 — limite de FPS (30, 60, 0=ilimitado)");
+
+        content.addView(new View(this), matchWrap(dp(16), 0)); // spacer
+
+        label("Versão do porte");
+        value("Shadow of the Colossus Android · v" + BuildConfigLite.VERSION);
+        hint("Baseado no SotC-PC, shadPS4, FEXCore e Turnip (Mesa freedreno). GPL-2.0.");
+    }
+
+    // ---- wizard -------------------------------------------------------------------------------
+
+    /**
+     * First-run setup wizard: guides the user to select the game folder (CUSA08809/CUSA08034 with
+     * eboot.bin) and prepares the game automatically (generates boot-linked.bin + content.bin on-device).
+     * Shows on first launch when game_dir is not configured.
+     */
+    private void pageWizard() {
+        heading("Bem-vindo ao Shadow of the Colossus");
+        TextView subtitle = text("Configure o jogo para começar a jogar.", 16, DIM);
+        subtitle.setPadding(0, 0, 0, dp(24));
+        content.addView(subtitle);
+
+        // Step 1: Game folder
+        label("Passo 1: Pasta do jogo (dump do PS4)");
+        hint("Procure a pasta CUSA08809 (Europa 1.01) ou CUSA08034 (EUA 1.00) que contenha eboot.bin e sce_sys/param.sfo. "
+                + "Costuma estar em \"PlayStation 4\" no armazenamento interno ou no cartão SD.");
+
+        File autoGame = GameLocator.find(this);
+        if (autoGame != null) {
+            status("Jogo encontrado automaticamente", true, autoGame.getAbsolutePath() + "\n" + gameDescription(autoGame));
+            Button useAuto = button("Usar esta pasta", false);
+            useAuto.setOnClickListener(v -> {
+                settings.put("game_dir", autoGame.getAbsolutePath());
+                wizardDone = true;
+                showPage("wizard");
+            });
+            content.addView(useAuto, matchWrap(dp(12), dp(6)));
+        } else {
+            status("Jogo não encontrado automaticamente", false, "escolha a pasta manualmente");
+        }
+
+        row(new String[]{"Escolher pasta do jogo…", "Procurar novamente"}, new Runnable[]{
+                () -> pickFolder(REQ_GAME_DIR),
+                () -> showPage("wizard")});
+
+        hint("A atualização (pasta CUSA08809-patch ao lado) é aplicada por cima automaticamente.");
+
+        // Step 2: Automatic preparation (only show if game_dir is set)
+        if (!settings.str("game_dir").isEmpty()) {
+            content.addView(new View(this), matchWrap(dp(24), 0)); // spacer
+            label("Passo 2: Preparar o jogo (gera boot-linked.bin + content.bin no aparelho)");
+            hint("O app gera os arquivos necessários automaticamente a partir do seu dump — sem precisar de PC! "
+                    + "Os arquivos ficam na pasta do app: Android/data/io.github.ajncsystem.sotc/files/game/");
+
+            File prepared = settings.preparedDir(this);
+            boolean prepOk = new File(prepared, "boot-linked.bin").isFile();
+            status("Imagem preparada", prepOk, prepOk ? prepared.getAbsolutePath() + "\nboot-linked.bin encontrado"
+                            + (new File(prepared, "content.bin").isFile() ? " · content.bin encontrado" : "")
+                            : "ainda não preparada");
+
+            if (!prepOk) {
+                Button prepare = button("PREPARAR AGORA (gera boot-linked.bin + content.bin)", true);
+                prepare.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+                prepare.setOnClickListener(v -> startPreparation(prepared.getAbsolutePath()));
+                LinearLayout.LayoutParams lp = matchWrap(dp(12), 0);
+                lp.height = dp(72);
+                content.addView(prepare, lp);
+                prepare.requestFocus();
+
+                hint("A preparação leva 30-60 segundos. O app lê o eboot.bin e os módulos PRX (sce_module/), "
+                        + "resolve imports e aplica ~700.000 relocações para criar a imagem BBPROBE5 que o jogo usa.");
+
+                // Fallback: manual copy option
+                content.addView(new View(this), matchWrap(dp(12), 0)); // spacer
+                label("Ou, se preferir copiar do PC:");
+                hint("▶ No PC: abra o SotC-PC com seu dump do jogo → ele cria a pasta out/ com boot-linked.bin e content.bin\n"
+                        + "▶ Copie esses 2 arquivos para:\n  " + prepared.getAbsolutePath() + "\n"
+                        + "  (use cabo USB, FTP, ou gerenciador de arquivos)");
+
+                row(new String[]{"Abrir pasta do app", "Já copiei, verificar"}, new Runnable[]{
+                        () -> {
+                            // Open folder with system file manager (Android 11+)
+                            Intent i = new Intent(Intent.ACTION_VIEW);
+                            Uri uri = Uri.parse("content://com.android.externalstorage.documents/tree/" +
+                                    getPackageName() + "%3Afiles%2Fgame");
+                            i.setData(uri);
+                            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            try { startActivity(i); } catch (Exception e) {
+                                toast("Use um gerenciador de arquivos para abrir:\n" + prepared.getAbsolutePath());
+                            }
+                        },
+                        () -> showPage("wizard")});
+            } else {
+                Button next = button("PRÓXIMO: Ajustar opções", true);
+                next.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+                next.setOnClickListener(v -> {
+                    wizardDone = true;
+                    page = "play";
+                    showPage(page);
+                });
+                LinearLayout.LayoutParams lp = matchWrap(dp(18), 0);
+                lp.height = dp(72);
+                content.addView(next, lp);
+                next.requestFocus();
+            }
+        }
+    }
+
+    private void startPreparation(String outputDir) {
+        String gameDir = settings.str("game_dir");
+        if (gameDir.isEmpty()) {
+            toast("Pasta do jogo não configurada");
+            return;
+        }
+
+        // Show progress dialog
+        android.app.ProgressDialog progress = new android.app.ProgressDialog(this);
+        progress.setTitle("Preparando o jogo");
+        progress.setMessage("Lendo eboot.bin e módulos PRX...");
+        progress.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);
+        progress.setMax(100);
+        progress.setCancelable(false);
+        progress.show();
+
+        // Run preparation in background
+        new Thread(() -> {
+            StringBuilder error = new StringBuilder();
+            int result = prepareGame(gameDir, outputDir, sysModulePaths(), error);
+
+            runOnUiThread(() -> {
+                progress.dismiss();
+                if (result == 0) {
+                    toast("Preparação concluída com sucesso!");
+                    showPage(page);  // refresh current page (play or game)
+                } else {
+                    String msg = error.length() > 0 ? error.toString() : "Erro desconhecido (código " + result + ")";
+                    new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                            .setTitle("Falha na preparação")
+                            .setMessage(msg)
+                            .setPositiveButton("OK", null)
+                            .show();
+                }
+            });
+        }).start();
+    }
+
     // ---- game ---------------------------------------------------------------------------------
 
     private void startGame() {
+        // The in-game menu (the quick drawer) changes this file while the game runs; the launcher
+        // reads it back when the game closes.
+        settings.exportMenuSettings(this);
         Intent i = new Intent(this, SotcActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         startActivity(i);
@@ -354,6 +609,22 @@ public class LauncherActivity extends Activity {
     private File gameDir() {
         String g = settings.str("game_dir");
         return g.isEmpty() ? null : new File(g);
+    }
+
+    /**
+     * The user's own firmware modules (libSceUlt.sprx, libSceNgs2.sprx) for the audio stack,
+     * copied from their own PS4. Never shipped: the app only links what the user provides.
+     */
+    private String[] sysModulePaths() {
+        String dir = settings.str("sys_modules_dir");
+        if (dir.isEmpty()) return new String[0];
+        String[] names = {"libSceUlt.sprx", "libSceNgs2.sprx"};
+        java.util.List<String> found = new java.util.ArrayList<>();
+        for (String n : names) {
+            File f = new File(dir, n);
+            if (f.isFile()) found.add(f.getAbsolutePath());
+        }
+        return found.toArray(new String[0]);
     }
 
     private String gameDescription(File game) {
@@ -439,11 +710,20 @@ public class LauncherActivity extends Activity {
                 if (inside != null) f = inside;
             }
             if (!new File(f, "eboot.bin").isFile()) toast("Essa pasta não tem eboot.bin");
-            else settings.put("game_dir", f.getAbsolutePath());
-            showPage("game");
+            else {
+                settings.put("game_dir", f.getAbsolutePath());
+                wizardDone = true; // game_dir is now set, move to step 2
+            }
+            showPage(wizardDone ? "game" : "wizard");
         } else if (request == REQ_PREPARED_DIR) {
             if (!new File(path, "boot-linked.bin").isFile()) toast("Essa pasta não tem boot-linked.bin");
-            settings.put("prepared_dir", path);
+            else {
+                settings.put("prepared_dir", path);
+                wizardDone = true; // both set, wizard complete
+            }
+            showPage(wizardDone ? "game" : "wizard");
+        } else if (request == REQ_SYS_MODULES) {
+            settings.put("sys_modules_dir", path);
             showPage("game");
         }
     }

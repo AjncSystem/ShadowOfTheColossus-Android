@@ -15,6 +15,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #endif
+#include <boost/container/small_vector.hpp>
 #include <boost/preprocessor/stringize.hpp>
 #if defined(__x86_64__) || defined(_M_X64)
 #if defined(__x86_64__) || defined(_M_X64) // sotc-android: x86 intrinsics
@@ -2024,10 +2025,15 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
                 const u32 data_size = (header->type3.count.Value() - 2) * 4;
                 u64* address = write_data->Address<u64*>();
                 if (!write_data->wr_one_addr.Value()) {
-                    std::vector<u32> data(write_data->data, write_data->data + data_size / 4);
+                    // sotc: the payload goes to the draw thread, so it needs its own storage; the
+                    // small vector keeps the short writes (the arguments of an indirect draw) in
+                    // the closure itself: one allocation instead of two, thousands of times a
+                    // frame.
+                    boost::container::small_vector<u32, 16> data(write_data->data,
+                                                                 write_data->data + data_size / 4);
                     BackOrRun([this, address, data = std::move(data), data_size] {
                         if (rasterizer) {
-                            rasterizer->OnFence();
+                            rasterizer->OnGuestWrite();
                         }
                         std::memcpy(address, data.data(), data_size);
                         Core::MemoryManager::NoteHostWrite(std::bit_cast<VAddr>(address),
@@ -2475,10 +2481,14 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
             const u32 data_size = (header->type3.count.Value() - 2) * 4;
             if (!write_data->wr_one_addr.Value()) {
                 void* address = write_data->Address<void*>();
-                std::vector<u32> data(write_data->data, write_data->data + data_size / 4);
+                // sotc: the small vector keeps the short writes in the closure itself (one
+                // allocation instead of two), and a guest write does not advance the fence epoch
+                // (see Rasterizer::OnGuestWrite).
+                boost::container::small_vector<u32, 16> data(write_data->data,
+                                                             write_data->data + data_size / 4);
                 BackOrRun([this, address, data = std::move(data), data_size] {
                     if (rasterizer) {
-                        rasterizer->OnFence();
+                        rasterizer->OnGuestWrite();
                     }
                     std::memcpy(address, data.data(), data_size);
                     Core::MemoryManager::NoteHostWrite(reinterpret_cast<VAddr>(address), data_size,

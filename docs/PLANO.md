@@ -555,8 +555,30 @@ trouxemos e o memo da resolução dos buffers (como o `FindMemo` das texturas). 
 aparelho frio, em 960x540, o jogo já fica em **29–30 FPS**; o que falta é a estabilidade com o
 aparelho quente (24–28 FPS a 70 °C).
 
-## Memória e o limite do aparelho (28/11/2026, Odin 3)
+**O epoch do fence e o WRITE_DATA (29/11/2026).** O `SkipSameGeneral` (image.cpp) economiza a
+barreira de uma imagem GENERAL reusada: ela só é necessária uma vez por *label* (o jogo insere um
+end-of-pipe label onde precisa que as escritas UAV apareçam), não antes de cada draw — e cada uma
+dessas barreiras encerra a passagem de render (`Runtime::FlushBarriers` chama
+`scheduler.EndRendering`). O marcador do epoch, `g_sotc_fence_epoch`, avançava em `OnFence()`, e o
+`WRITE_DATA` chamava `OnFence()`: o jogo escreve os argumentos da maioria dos draws indiretos com
+`WRITE_DATA` (milhares por quadro), e cada um avançava o epoch, de modo que a economia nunca valia e
+cada uso de uma imagem GENERAL voltava a emitir a barreira. Um `WRITE_DATA` não é um label e não
+muda o que uma imagem GENERAL contém: agora ele só faz o que a escrita do convidado precisa (as
+downloads de imagem pendentes e as cópias de leitura que o jogo espera), em
+`Rasterizer::OnGuestWrite()`, e o epoch só avança nos labels (`SOTC_WRITE_FENCE_EPOCH=1` volta ao
+comportamento antigo).
 
+O payload do `WRITE_DATA` também parou de alocar: era um `std::vector` por pacote (e a closure ainda
+aloca); agora cabe num `small_vector` dentro da própria closure (uma alocação em vez de duas).
+
+**Medido no aparelho (30/11/2026): neutro.** A/B no mesmo APK alternando `SOTC_WRITE_FENCE_EPOCH`:
+mediana 18,8 FPS (antigo) contra 19,4 e 18,2 FPS (novo), em sessões de 5154, 5855 e 5556 comandos
+por quadro — a diferença por comando fica em ~4%, dentro do ruído. A correção é certa por
+construção (uma escrita do convidado não é um label) e economiza uma alocação por `WRITE_DATA`,
+mas **não move o FPS**: o epoch não estava no caminho crítico. Relatório e método:
+`docs/FPS-2026-11-29.md`.
+
+## Memória e o limite do aparelho (28/11/2026, Odin 3)
 O emulador guarda duas vezes os dados do jogo: a memória do próprio jogo (o *pool* do convidado,
 2,9–3,5 GB de RSS) e a cópia que a GPU lê (as arenas do cache de buffers, 2,28 GB). As texturas
 (751 MiB com o LOD leve) e o custo fixo (heap nativo 313 MB, "Gfx dev" 486 MB, EGL 53 MB) completam

@@ -3019,6 +3019,24 @@ void Rasterizer::OnSubmit() {
 
 void Rasterizer::OnFence() {
     ++VideoCore::g_sotc_fence_epoch;
+    OnGuestWrite();
+}
+
+// sotc: SOTC_WRITE_FENCE_EPOCH=1 restores the old behaviour: a WRITE_DATA also advanced the
+// fence epoch. The epoch is the "a label passed" marker of the GENERAL image barrier skip
+// (image.cpp: SkipSameGeneral): the game inserts an end-of-pipe label where it needs the UAV
+// writes visible, and the image needs the barrier once per label, not before every draw (each
+// of those barriers ends the dynamic render pass). A WRITE_DATA is not a label and cannot change
+// what a GENERAL image holds, but it advanced the epoch thousands of times per frame (the
+// arguments of most indirect draws are written with WRITE_DATA), so the skip never applied.
+void Rasterizer::OnGuestWrite() {
+    static const bool epoch = [] {
+        const char* v = std::getenv("SOTC_WRITE_FENCE_EPOCH");
+        return v && v[0] == '1';
+    }();
+    if (epoch) {
+        ++VideoCore::g_sotc_fence_epoch;
+    }
     texture_cache.ProcessDownloadImages();
     // sotc: SOTC_RB_PUSH: the game reads the masks once it sees this label: submit their copies
     // now (one submit per label that follows cull dispatches, not one per dispatch).

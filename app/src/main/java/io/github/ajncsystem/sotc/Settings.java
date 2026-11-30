@@ -73,6 +73,8 @@ final class Settings {
     static {
         DEFAULTS.put("game_dir", "");
         DEFAULTS.put("prepared_dir", "");
+        // Folder with the user's own firmware modules (libSceUlt.sprx, libSceNgs2.sprx) for audio.
+        DEFAULTS.put("sys_modules_dir", "");
         DEFAULTS.put("driver", "bundled:" + DriverInstaller.DEFAULT_PACKAGE);
         DEFAULTS.put("play_mode", "normal");
         DEFAULTS.put("fps_mode", "30");

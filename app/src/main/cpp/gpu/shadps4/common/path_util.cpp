@@ -103,7 +103,13 @@ static auto UserPaths = [] {
         } else {
             // sotc-android: no HOME before the app sets one; never reached when the activity
             // sets BB_GPU_USER_DIR before loading the library.
+            // On Android, /data/local/tmp may not be writable; try it but fall back to current dir.
             user_dir = std::filesystem::path("/data/local/tmp/shadPS4");
+            std::error_code ec;
+            if (!std::filesystem::create_directories(user_dir, ec)) {
+                // Fallback to current working directory (app's private dir when launched via am)
+                user_dir = std::filesystem::current_path() / "shadPS4";
+            }
         }
 #elif _WIN32
         // bbport: never shadPS4's %APPDATA% folder (an installed shadPS4 owns it); this runs

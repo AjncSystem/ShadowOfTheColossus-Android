@@ -7,13 +7,13 @@
 //    below rsp).
 //  - rdtsc redirected to a host clock when the cores disagree on the TSC (src/compat_win.c).
 // The first two come from the shadPS4 SotC fork (cpu_patches.cpp, module.cpp).
+#include "sotc_patches.h"
 #include <algorithm>
 #include <vector>
 #include "common/logging/log.h"
 #include "core/signals.h"
 #include "cpu_patches.h"
 #include "dwarf.h"
-#include "sotc_patches.h"
 
 extern "C" int sotc_patch_eboot(const SotcPatchRequest* request, SotcPatchResult* result) {
     *result = {};

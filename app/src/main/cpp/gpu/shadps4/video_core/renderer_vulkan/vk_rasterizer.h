@@ -146,6 +146,11 @@ public:
     /// sotc: copies the LOD feedback buffer to the host and clears it (sotc_lod_stats.h)
     void SotcLodFeedbackCycle();
     void OnFence();
+    /// sotc: the part of a fence a guest write needs: the pending image downloads and the
+    /// readback copies the game is waiting for. It does not advance the fence epoch: a WRITE_DATA
+    /// is not a label, and advancing it there made every GENERAL image use a barrier again (a
+    /// render pass break each), thousands of times per frame.
+    void OnGuestWrite();
 
     PipelineCache& GetPipelineCache() {
         return pipeline_cache;
