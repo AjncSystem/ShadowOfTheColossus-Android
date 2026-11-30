@@ -209,7 +209,15 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   (arenas próprias chegam a 3,6 GB).
 - Teste 15:24: `SOTC_ARENA_IMPORT=0` (só as arenas deixam de ser importadas; a memória do jogo
   continua importada para o resto): templo com **fachada limpa**, 0 arenas importadas, 22 FPS,
-  VRAM 4,0 GB. Falta: pontos (usuário) e memória ao longo do tempo.
+  VRAM 4,0 GB. Memória a cada 30 s: arenas com memória própria crescem sem parar
+  (3,3–3,4 GB em ~1200 arenas aos 565–615 s, VRAM 5,7 GB, MemAvailable caindo a 3 MB); o
+  lowmemorykiller matou o jogo aos 615 s ("low on swap and thrashing"). Mesmo resultado do
+  `SOTC_PC_MEMORY=0` (604 s).
+- **Conclusão**: arenas importadas = pontos coloridos (causa exata ainda desconhecida); arenas com
+  memória própria = sem pontos, mas crescem até o Android matar o jogo em ~10 min (no Adreno o
+  despejo de blocos frios está desligado, `MaybeEvictCold` retorna cedo). Provavelmente era a
+  "queda" do v0.77.1. Dois caminhos: achar o defeito das arenas importadas, ou limitar a memória
+  das arenas próprias (despejo/liberação de arenas frias).
 
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
