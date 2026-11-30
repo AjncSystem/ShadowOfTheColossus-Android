@@ -36,8 +36,18 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). Relatório
 - Nas 2 capturas aparece uma faixa escura reta no céu, por cima dos penhascos da direita
   (polígono chapado). Ainda não se sabe se é defeito ou o horizonte do jogo.
 
+### 11:02 — `a6bfe63` revertido (`6b4362b`)
+- Usuário: "essa nova quebrou tudo / o céu está todo ferrado". Na sessão sem carência (default novo)
+  o jogo começou nos penhascos, com céu bege lavado e uma faixa escura reta sobre os penhascos.
+- Revertido para a carência ligada (como antes). Reinstalado: começou no templo, céu nublado normal,
+  fachada limpa nesta captura, 22–24 FPS (a 1ª tentativa travou no carregamento, a 2ª foi).
+- **Não está provado que a carência causou o céu**: o teste das 10:51 com `SOTC_FAULT_GRACE=0` por
+  variável teve céu normal no templo. Pode ter sido o ponto de início diferente. E a fachada
+  também saiu limpa agora com a carência ligada: as manchas são intermitentes.
+- Conclusão provisória: a causa da fachada continua em aberto; "recarregar texturas" limpa as manchas.
+
 ### Falta
-1. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
+1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
    (foi criada contra eles).
 2. Ver a faixa escura no céu (11:00).
