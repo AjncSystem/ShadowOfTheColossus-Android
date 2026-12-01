@@ -41,6 +41,20 @@ feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterio
   ~35 s o jogo caiu com SIGSEGV em `BPE JobWorkerTh` (endereço 0x8: ponteiro nulo do jogo, a mesma
   assinatura da "queda no carregamento" antiga). A reconferência acha a arena tarde demais (a GPU já
   escreveu) ou há outro caminho de escrita. A importação continua inutilizável.
+- **Perfis de memória na demonstração (15 min cada):**
+  | Perfil | Quedas | Livre típica | FPS |
+  |---|---|---|---|
+  | normal (GC 60%, cache 1536 MB) | 1 em 3 rodadas | 0,45–0,6 GB | 29–30 |
+  | médio (45%, 1024 MB) | 1 (~13,5 min) | 0,3–0,5 GB | 27–30 |
+  | econômico (35%, 512 MB, 15 s, 32 MB) | 0 | 0,6–0,9 GB | 29–30 |
+  Texturas iguais nas capturas. **Econômico virou o padrão do perfil normal.** Rodada de confirmação
+  sem variáveis: 0,6–1,2 GB livres, 30 FPS, mas **morto aos ~11 min** (LOW_MEMORY; 5 s antes: 0,47
+  GB livres). O cache gira (soltou 3,1 GB e religou 2,4 GB) e fica em ~2,8 GB: o teto não segura.
+- O "swap is low" do lmkd não é swap cheio: o lmkd estima o swap livre pela RAM livre (taxa de
+  compressão); 5 s antes o swap tinha 6,7 GB livres. A causa é RAM.
+- Memória do processo por mapeamento (smaps, médio aos 6 min): memória do jogo `bb-guest-memory`
+  3,37 GB + 2,35 GB no swap; heap do port 0,39 + 0,53; kgsl 0,44; FEX ~0,1.
+- **Conclusão:** perfis ajudam pouco; a folga real só vem de tirar a cópia dos buffers (~2,5–2,8 GB).
 
 ## 01/12/2026 — quedas por memória: pista do PC e benchmark da demonstração
 

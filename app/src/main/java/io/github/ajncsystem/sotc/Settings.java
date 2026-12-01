@@ -303,10 +303,14 @@ final class Settings {
                 env.put("SOTC_ARENA_EVICT_STEP_MB", "64");
                 break;
             default:
-                env.put("SOTC_VRAM_GC_PERCENT", "60");
-                env.put("SOTC_ARENA_EVICT_MB", "1536");
-                env.put("SOTC_ARENA_EVICT_IDLE_S", "30");
-                env.put("SOTC_ARENA_EVICT_STEP_MB", "64");
+                // sotc-android: the economical numbers (01/12, attract demo 15 min each on the Odin 3,
+                // 12 GB): 60%/1536 MB left 0.45-0.6 GB free and the low memory killer closed the game
+                // 1 run in 3; 45%/1024 MB closed it at 13.5 min; 35%/512 MB kept 0.6-0.9 GB free,
+                // no closing, 29-30 FPS, textures as sharp.
+                env.put("SOTC_VRAM_GC_PERCENT", "35");
+                env.put("SOTC_ARENA_EVICT_MB", "512");
+                env.put("SOTC_ARENA_EVICT_IDLE_S", "15");
+                env.put("SOTC_ARENA_EVICT_STEP_MB", "32");
                 break;
         }
         if (light) env.put("SOTC_STAGING_KEEP_VRAM_MB", "0");
