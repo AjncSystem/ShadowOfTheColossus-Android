@@ -94,10 +94,44 @@ public class LauncherActivity extends Activity {
     }
 
     private boolean updateChecked = false;
+    private boolean permissionAsked = false;
+    private AlertDialog permissionDialog;
+
+    /** Opens Android's "All files access" page for this app. */
+    private void openFilePermission() {
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (Exception e) {
+            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+        }
+    }
+
+    /** sotc: the file permission is missing: a message that says why, with the way to grant it. */
+    private void askFilePermission() {
+        if (permissionDialog != null && permissionDialog.isShowing()) return;
+        permissionDialog = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(L.t("Permissão de arquivos", "File access"))
+                .setMessage(L.t("O jogo é lido de onde está (por exemplo \"PlayStation 4\" no cartão SD). "
+                                + "Para isso o Android pede \"Acesso a todos os arquivos\": toque em Liberar "
+                                + "e ligue a opção para este app.",
+                        "The game is read where it is (for example \"PlayStation 4\" on the SD card). "
+                                + "Android asks for \"All files access\" for that: tap Allow and turn it on "
+                                + "for this app."))
+                .setPositiveButton(L.t("Liberar", "Allow"), (d, w) -> openFilePermission())
+                .setNegativeButton(L.t("Agora não", "Not now"), null)
+                .show();
+    }
 
     @Override
     protected void onPostResume() {
         super.onPostResume();
+        // sotc: ask for the file permission once per start when it is missing (a new install, or
+        // after reinstalling), instead of only marking it in the list.
+        if (!permissionAsked && !Environment.isExternalStorageManager() && !"wizard".equals(page)) {
+            permissionAsked = true;
+            content.postDelayed(this::askFilePermission, 600);
+        }
         // sotc: one look for a newer release per launcher start, as SotC-PC (Updater).
         if (!updateChecked && settings.bool("check_updates")) {
             updateChecked = true;
@@ -230,8 +264,14 @@ public class LauncherActivity extends Activity {
         endCard();
         Button play = button(L.t("JOGAR", "PLAY"), true);
         play.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
-        play.setEnabled(perm && gameOk);
-        play.setOnClickListener(v -> autoPrepare(this::startGame));
+        play.setEnabled(gameOk);
+        play.setOnClickListener(v -> {
+            if (!Environment.isExternalStorageManager()) {
+                askFilePermission();  // sotc: say why and open the setting, instead of a dead button
+                return;
+            }
+            autoPrepare(this::startGame);
+        });
         LinearLayout.LayoutParams lp = matchWrap(dp(18), 0);
         lp.height = dp(84);
         content.addView(play, lp);
