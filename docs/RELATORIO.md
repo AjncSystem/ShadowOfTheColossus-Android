@@ -568,7 +568,8 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   efeito**, porque o aparelho tem **teto de frequência**: `scaling_max_freq` 2227 MHz nos núcleos 0–5
   (máx. 3532) e 2246 MHz fixo nos 6–7 (máx. 4320); GPU a 832 de 1100 MHz; `pservice cpugpumode=0`
   (modo de desempenho padrão do Odin). A CPU roda a ~metade do que pode.
-- Próximo: o usuário pôr o Odin 3 no modo de desempenho alto (configuração do aparelho) e medir.
+- Decisão do usuário: **fica no modo padrão** (o máximo esquenta demais). Otimizações de FPS precisam
+  render dentro do teto de ~2,2 GHz.
 
 ### Falta
 - **Jogo fecha ao minimizar** (relato do usuário, 01/12): investigar depois.
