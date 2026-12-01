@@ -518,6 +518,15 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   imagem correta. O driver v3 precisa ir junto no APK (`drivers/` está no `.gitignore`; como gerar
   em `patches/turnip/README.md`).
 
+### 00:20 — depois da fila 2
+- `SOTC_DRAW_SPLIT=1` + `SOTC_RB_AGE=1`: "dado pronto" **6–8 leituras por janela** (eram ~2.000):
+  a fila 2 tirou essa espera. Espera total de leituras 9,8 ms por quadro (antes 26–31). "Ainda
+  sendo escrito" ~1.050 / ~2 s por janela; os piores (`SOTC RB TOP`) vêm dos computes de
+  visibilidade `0xf94d23d4` e `0x2e0f474b`.
+- A thread de desenho voltou a ser o limite: ~4 ms ociosa por quadro (binds 19,6 ms).
+- `SOTC_VIS_DIRECT` testado de novo (A/B 2 min): ligado 21,8 / 23,4; **desligado 26,9 / 26,8**.
+  Piora ~4 FPS: fica desligado. O padrão atual (fila 2 + envio a cada 64) deu 26,8–26,9 aqui.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
