@@ -114,6 +114,7 @@ O gargalo é a **CPU da thread de desenho** (~36 ms por quadro), não a GPU.
 | `SOTC_RB_HOT=0`, `SOTC_POOL_RESERVE=0`, bissecção das chaves de otimização | pontos continuavam (a causa era a importação das arenas) |
 | Modo de desempenho máximo do Odin | o usuário recusou: esquenta demais |
 | Fonte CJK do sistema direto no ImGui | falha (CFF2); trocada por fonte própria |
+| Bit 60 `DrawFixedCostOpt` ligado (pular trabalho fixo do desenho) | 22,7 contra 23,1 FPS: sem ganho |
 
 ---
 

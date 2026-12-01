@@ -624,6 +624,11 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Resultado: marca das escritas 85 → 63 ms/s (1,42 → 0,96 µs por chamada); **22,8 FPS** média (n=11) contra 22,0.
 - Falta no ObtainBuffer: sync das leituras 46 ms/s, arena 28 ms/s, resto da marca 63 ms/s.
 
+### 01/12/2026 10:05 — bit 60 (`DrawFixedCostOpt`) ao vivo: sem ganho
+
+- Perfil depois da trava: tempo próprio espalhado em BindBuffers 9,3%, BindTextures 7,9%, BindResources 7,5%, ObtainBuffer 6,5%, memcpy 5%, kernel 5%.
+- A/B ao vivo pelo arquivo de chaves (torre, 30 s por janela): padrão (bit 60 ligado = caminho antigo) 23,17 / 23,02; otimização ativa 22,85 / 22,53. **Fica desligada.**
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
