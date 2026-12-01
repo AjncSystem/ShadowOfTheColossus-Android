@@ -629,6 +629,13 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Perfil depois da trava: tempo próprio espalhado em BindBuffers 9,3%, BindTextures 7,9%, BindResources 7,5%, ObtainBuffer 6,5%, memcpy 5%, kernel 5%.
 - A/B ao vivo pelo arquivo de chaves (torre, 30 s por janela): padrão (bit 60 ligado = caminho antigo) 23,17 / 23,02; otimização ativa 22,85 / 22,53. **Fica desligada.**
 
+### 01/12/2026 10:10–10:25 — binds: o que o perfil mostra de verdade
+
+- Perfil por linha (simpleperf do NDK no PC + `libmain.so` não reduzida + `llvm-addr2line`; roteiro em REGISTRO §6). **Com `SOTC_DRAW_SPLIT`/`SOTC_OBTAIN_STATS` ligados, 87–93% do tempo próprio de BindBuffers/BindResources/ObtainBuffer era a leitura do relógio** (`isb; mrs cntvct_el0` em `sotc_android_compat.h`): as medições distorciam o perfil. Sem elas, o perfil é espalhado.
+- Correção: tirado o `isb` (as medições ficam mais fiéis; sem efeito no jogo com elas desligadas).
+- Perfil real (só `SOTC_FPS=1`): kernel 17,7% da thread de desenho: `mprotect` 6,2% (SynchronizeMemory → UpdatePageWatchersForRegion, 89% vindo de DispatchDirect) e futex/`syscall` 7,5%; memcpy 6,4%; BindTextures 4,8%; tlsdesc 3,5%; memcmp 3,3%.
+- Teste: carência de faltas com janela de quadro (`SOTC_FAULT_GRACE_US=40000 SOTC_FAULT_GRACE_PAGES=256`): 22,30 contra 22,58 FPS. **Sem ganho.**
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento

@@ -10,7 +10,10 @@
 #endif
 static inline unsigned long long sotc_cntvct(void) {
     unsigned long long v;
-    __asm__ volatile("isb; mrs %0, cntvct_el0" : "=r"(v));
+    // No isb: it drains the pipeline on every read, and the vendored stats read the clock
+    // several times per binding (with SOTC_DRAW_SPLIT, ~85% of BindBuffers' own time in a profile).
+    // Without it a read may land a few instructions early, irrelevant at these scales.
+    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(v));
     return v;
 }
 #define __builtin_ia32_rdtsc() sotc_cntvct()

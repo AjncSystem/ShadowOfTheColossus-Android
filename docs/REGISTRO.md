@@ -115,6 +115,7 @@ O gargalo é a **CPU da thread de desenho** (~36 ms por quadro), não a GPU.
 | Modo de desempenho máximo do Odin | o usuário recusou: esquenta demais |
 | Fonte CJK do sistema direto no ImGui | falha (CFF2); trocada por fonte própria |
 | Bit 60 `DrawFixedCostOpt` ligado (pular trabalho fixo do desenho) | 22,7 contra 23,1 FPS: sem ganho |
+| Carência de faltas com janela de quadro (`SOTC_FAULT_GRACE_US=40000`, 256 páginas) | 22,3 contra 22,6 FPS: sem ganho |
 
 ---
 
@@ -157,7 +158,8 @@ O gargalo é a **CPU da thread de desenho** (~36 ms por quadro), não a GPU.
 | Instalar e abrir o jogo direto | `adb install -r <apk>`; `adb shell am start -n io.github.ajncsystem.sotc/.LauncherActivity --ez autostart true` |
 | Log e captura | `adb logcat` (tag `SotC-RT`); `adb exec-out screencap -p > captura.png` |
 | Mudar opções sem tocar na tela | editar `shared_prefs/sotc_launcher.xml` com `adb shell run-as io.github.ajncsystem.sotc sed -i ...` (`extra_env`, `ui_language`, `prepared_dir`) |
-| Medir FPS | média das linhas `SOTC FPS` com t ≥ 60 s, câmera parada na torre |
+| Medir FPS | média das linhas `SOTC FPS` com t ≥ 60 s, câmera parada na torre (com `SOTC_DRAW_SPLIT` o jogo fica mais lento: use só para ver a divisão) |
+| Perfil por linha de código | `simpleperf record -t <tid GpuDraw> -g` no aparelho; no PC: `simpleperf.exe report --sort vaddr_in_file` do NDK + `llvm-addr2line -e libmain.so` (a de `app/build/intermediates/merged_native_libs`) |
 | Abrir a gaveta pelo adb | `adb shell input swipe 5 540 500 540 300` |
 | Driver Turnip | WSL Debian, `~/turnip/turnip_workdir/mesa`, `ninja -C build-android-aarch64` (o `meson install` falha e não é preciso) |
 | Fontes CJK do menu | `python tools/make_menu_cjk_fonts.py <pasta com cjk.ttc>/`, depois de adicionar textos zh/ko ao `bbport_menu_text.inc` |
