@@ -735,6 +735,8 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Quedas no carregamento com `SOTC_MUTEX_SPIN_US=0`: **6/6 chegaram ao jogo** (a suspeita de 30/11 não se confirma).
 - Adotado: o launcher envia `SOTC_MUTEX_SPIN_US=0` (extra_env sobrescreve). CPU do aparelho a ~78–81 °C jogando; menos giro = menos calor em sessões longas.
 
+- CPU por thread (10 s, torre, sem giro nas travas): GpuDraw 75%, GpuComm 65%, GpuReco 48%, **sndx_out_thread 37%**, 4× JobWorker 29–36%, main 11%. A `sndx_out_thread` é o mixer de som do jogo (x86 via FEX); a saída de áudio do runtime dorme com `clock_nanosleep` (não gira). Sem outro giro à toa para cortar.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
