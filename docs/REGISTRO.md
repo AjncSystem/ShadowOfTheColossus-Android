@@ -14,7 +14,7 @@ dos releases do PC fica em [BASE-RELEASES-PC.md](BASE-RELEASES-PC.md).
 | Versão publicada | **v0.78.6** (Latest), 01/12/2026: https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases/tag/v0.78.6 |
 | Commit | `f130d93` no `main` e no branch `fix/arena-import-crash-memoria` (os dois iguais) |
 | Aparelho de teste | AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB), **modo de desempenho padrão** |
-| FPS | ~23 olhando a torre do Santuário (v0.78.3; antes ~19), mais no campo aberto (meta: 30) |
+| FPS | **~30 olhando a torre** (leitura direta das arenas; antes ~25, no começo de 01/12 ~19) |
 | Memória | o processo do jogo usa ~6 GB |
 | Imagem | sem pontos coloridos e sem fachada manchada |
 | Instalação | APK único: instalar, escolher a pasta do jogo, tocar em JOGAR |
@@ -65,7 +65,7 @@ O gargalo é a **CPU da thread de desenho** (~36 ms por quadro), não a GPU.
 | DrawReplay ligado | menos trabalho por quadro | `81c02b7` |
 | Cópias da fila 2 assíncronas (`SOTC_RB_Q2_ASYNC`) | torre 19,0 → 22,0 FPS | `17ea40e` |
 | Trava `pthread_rwlock` nas marcas da GPU + memo do `write_ticks` | torre 22,0 → 22,8 FPS | `3dc92d4` |
-| **Leitura direta das arenas** (memória unificada, `SOTC_RB_DIRECT`) | **torre 25,0 → 29,9 FPS** | (este) |
+| **Leitura direta das arenas** (memória unificada, `SOTC_RB_DIRECT`) | **torre 25,0 → 29,9 FPS** | `2834d8d` |
 
 ### 2.4 Driver de vídeo (Turnip próprio)
 - Turnip R3 com `VK_KHR_fragment_shader_barycentric` e **segunda fila gráfica** (v3), em
