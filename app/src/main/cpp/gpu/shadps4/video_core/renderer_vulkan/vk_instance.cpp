@@ -499,6 +499,8 @@ bool Instance::CreateDevice() {
     // advertises its compute family but loses the device within seconds under load (driver 617.42,
     // RTX 5090), so never the default.
     const u32 family_queue_count = family_properties[queue_family_index].queueCount;
+    std::fprintf(stderr, "GPU: graphics queue family %u has %u queue(s), %zu families\n",
+                 queue_family_index, family_queue_count, family_properties.size());
     const char* pq = std::getenv("SOTC_PRESENT_QUEUE");
     present_queue_family = queue_family_index;
     dedicated_present_queue = false;

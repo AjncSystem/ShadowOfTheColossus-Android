@@ -486,6 +486,15 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Nota: o padrão (envio a cada 64) deu 23,9 e 21,5 aqui contra 25,5 antes: o ruído entre sessões
   (aquecimento) é de ±2 FPS mesmo em 2 min.
 
+### 23:35 — fila própria para as cópias de leitura: bloqueado pelo driver
+- Ideia: mandar as cópias que o jogo espera por uma segunda fila da GPU, sem esperar o resto do
+  quadro. A fila extra que existe no código (`SOTC_CULL_QUEUE`) só é compilada em x86.
+- Log novo (`vk_instance.cpp`): **"GPU: graphics queue family 0 has 1 queue(s), 2 families"**. O
+  Turnip só oferece uma fila gráfica (a outra família é a de memória esparsa). Uma segunda fila
+  exigiria mudar o nosso Turnip (o KGSL tem contextos com prioridade), e mesmo assim o Adreno roda
+  um anel por vez com preempção: ganho incerto.
+- Estado do FPS: ~23–25,5 (ruído de ±2 entre sessões); limite = o jogo esperando resultados da GPU.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
