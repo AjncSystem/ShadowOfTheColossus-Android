@@ -722,6 +722,7 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Mudança: arenas `Backed` em memória visível ficam mapeadas (buffer.cpp); no caminho "dado já pronto" da leitura, se todas as arenas estão mapeadas e coerentes, aplica direto com memcpy (sem fila 2, sem espera). `SOTC_RB_DIRECT=0` volta ao antigo.
 - Segurança: `SOTC_RB_DIRECT_VERIFY=1` compara a leitura direta com a cópia da GPU: **267 mil cópias, 0 diferenças**.
 - A/B na torre: **29,91** contra 24,97 FPS; contador do overlay em 30 (verde); imagem limpa na captura. Usuário jogou em movimento no campo: **tudo limpo** (sem pontos nem manchas).
+- **Correção do usuário (jogando):** na torre fica em **26–27 FPS**; **30 FPS no mundo aberto** a caminho do 1º colosso. O 29,9 da medição automática é no ponto onde o save começa (câmera parada, de frente para o Santuário, mais longe).
 
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
