@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.png" alt="Shadow of the Colossus — Android" width="160">
+  <img src="assets/title.jpg" alt="Shadow of the Colossus — Android" width="100%">
 </p>
 
 # Shadow of the Colossus — Android
