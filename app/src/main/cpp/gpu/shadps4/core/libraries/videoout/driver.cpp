@@ -11,6 +11,7 @@
 #include <thread>
 #include <vector>
 #include <cstring>
+#include "core/libraries/videoout/sotc_perf_hint.h"
 #include "common/assert.h"
 #include "common/debug.h"
 #include "common/thread.h"
@@ -371,6 +372,7 @@ void VideoOutDriver::Flip(const Request& req) {
     });
     present_since_ns.store(0, std::memory_order_relaxed);
     SotcStats::flip_count.fetch_add(1, std::memory_order_relaxed);
+    SotcPerfHint::Frame(); // sotc-android: ADPF hint (sotc_perf_hint.h)
     {
         // sotc: a performance line in the event log every minute (average FPS, frames slower
         // than 50 ms, the slowest, video memory in use).

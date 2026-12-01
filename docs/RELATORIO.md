@@ -560,6 +560,16 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   **Piora**: abandonado; afinidade devolvida (`ff`). (1ª tentativa, com um núcleo por thread, o jogo
   fechou; pode ter sido o jogo minimizado, ver abaixo.)
 
+### 02:15 — teto de frequência do aparelho
+- Dica de desempenho ADPF (`sotc_perf_hint.h`, novo, chamado em `VideoOutDriver::Flip`): sessão com
+  as threads da GPU e os trabalhadores do jogo, alvo 33 ms, tempo real de cada quadro informado.
+  `SOTC_PERF_HINT=0` desliga.
+- A/B (câmera parada na torre, cena mais pesada que o campo): ligado 19,8, desligado 19,7. **Sem
+  efeito**, porque o aparelho tem **teto de frequência**: `scaling_max_freq` 2227 MHz nos núcleos 0–5
+  (máx. 3532) e 2246 MHz fixo nos 6–7 (máx. 4320); GPU a 832 de 1100 MHz; `pservice cpugpumode=0`
+  (modo de desempenho padrão do Odin). A CPU roda a ~metade do que pode.
+- Próximo: o usuário pôr o Odin 3 no modo de desempenho alto (configuração do aparelho) e medir.
+
 ### Falta
 - **Jogo fecha ao minimizar** (relato do usuário, 01/12): investigar depois.
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
