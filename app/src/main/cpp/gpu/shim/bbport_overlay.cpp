@@ -15,6 +15,9 @@
 #endif
 #include <array>
 #include <filesystem>
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 #include <fstream>
 #include <functional>
 #include <mutex>
@@ -561,6 +564,13 @@ const char* L(const char* pt, const char* en) {
 bool cjk_font_loaded = false;
 void EnsureCjkFont() {
     const int lang = MenuLanguage();
+#ifdef __ANDROID__
+    static bool logged = false;
+    if (!logged) {
+        logged = true;
+        __android_log_print(ANDROID_LOG_INFO, "SotC-RT", "SOTC menu language %d", lang);
+    }
+#endif
     if (cjk_font_loaded || (lang != kLangZh && lang != kLangKo)) {
         return;
     }
@@ -575,6 +585,21 @@ void EnsureCjkFont() {
             config.MergeMode = true;
             ImGui::GetIO().Fonts->AddFontFromFileTTF((fonts + file).c_str(), 18.0f, &config);
         }
+    }
+#elif defined(__ANDROID__)
+    // sotc-android: the launcher copies a TrueType font with the menu's Chinese or Korean
+    // characters (made from Noto Sans CJK, whose CFF2 outlines stb_truetype cannot read).
+    const char* env_font = std::getenv("SOTC_CJK_FONT");
+    const char* file = env_font ? env_font : "";
+    std::error_code ec;
+    if (*file && std::filesystem::exists(file, ec)) {
+        ImFontConfig config;
+        config.MergeMode = true;
+        ImFont* font = ImGui::GetIO().Fonts->AddFontFromFileTTF(file, 18.0f, &config);
+        __android_log_print(ANDROID_LOG_INFO, "SotC-RT", "SOTC menu CJK font: %s face %d -> %s", file,
+                            config.FontNo, font ? "ok" : "failed");
+    } else {
+        __android_log_print(ANDROID_LOG_INFO, "SotC-RT", "SOTC menu CJK font: %s not found", file);
     }
 #endif
 }

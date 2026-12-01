@@ -169,6 +169,31 @@ final class Settings {
         e.apply();
     }
 
+    /** Copies an APK asset to the app's files (once per size change); its path, or null. */
+    static String copyAsset(Context ctx, String name) {
+        File out = new File(ctx.getFilesDir(), name);
+        try (java.io.InputStream in = ctx.getAssets().open(name)) {
+            byte[] data = new byte[in.available()];
+            int n = 0;
+            while (n < data.length) {
+                int r = in.read(data, n, data.length - n);
+                if (r < 0) break;
+                n += r;
+            }
+            if (!out.isFile() || out.length() != n) {
+                //noinspection ResultOfMethodCallIgnored
+                out.getParentFile().mkdirs();
+                try (java.io.FileOutputStream o = new java.io.FileOutputStream(out)) {
+                    o.write(data, 0, n);
+                }
+            }
+            return out.getAbsolutePath();
+        } catch (Exception e) {
+            android.util.Log.w("SotC", "cannot copy asset " + name, e);
+            return null;
+        }
+    }
+
     static String label(String[][] list, String value) {
         for (String[] item : list) if (item[0].equals(value)) return L.tr(item[1]);
         return value;
@@ -275,6 +300,12 @@ final class Settings {
         env.put("SOTC_RELEASE_DEFER", "1");
         env.put("SOTC_IMAGE_DEDICATED", "1");
         env.put("SOTC_UI_LANG", L.code());
+        // Chinese and Korean in the in-game menu: a TrueType font with the menu's characters (the
+        // system's Noto CJK is a CFF2 font the menu's font loader cannot read).
+        if (L.code().equals("zh") || L.code().equals("ko")) {
+            String font = copyAsset(ctx, "fonts/sotc_menu_" + L.code() + ".ttf");
+            if (font != null) env.put("SOTC_CJK_FONT", font);
+        }
         env.put("BB_FSR1", str("upscaler").equals("fsr1") ? "1" : "0");
         if (str("sharpness").equals("off")) {
             env.put("BB_RCAS", "0");

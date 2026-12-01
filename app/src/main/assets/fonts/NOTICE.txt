@@ -1,0 +1,4 @@
+sotc_menu_zh.ttf and sotc_menu_ko.ttf are subsets of Noto Sans CJK (SC and KR, Regular),
+converted to TrueType outlines with only the characters of the in-game menu.
+Noto Sans CJK: Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org

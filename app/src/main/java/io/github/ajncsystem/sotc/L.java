@@ -7,11 +7,13 @@ import java.util.Map;
 
 /**
  * The launcher's language, as SotC-PC's launcher: "ui_language" is "" (automatic: the device's
- * language), "pt" or "en". Anything that is not Portuguese is English. The same code goes to the
+ * language) or pt, en, es, zh, ko, ru. Any other device language is English. The same code goes to the
  * game as SOTC_UI_LANG (the in-game menu and messages).
  */
 final class L {
-    static final String[][] UI_LANGUAGES = {{"", "Automático / Automatic"}, {"pt", "Português"}, {"en", "English"}};
+    static final String[][] UI_LANGUAGES = {{"", "Automático / Automatic"}, {"pt", "Português"}, {"en", "English"},
+            {"es", "Español"}, {"zh", "简体中文"}, {"ko", "한국어"}, {"ru", "Русский"}};
+    private static final String[] OTHER = {"es", "zh", "ko", "ru"};
 
     private static String lang = "pt";
 
@@ -19,10 +21,10 @@ final class L {
 
     /** Sets the language from the setting ("" = the device's). */
     static void set(String setting) {
-        if (setting == null || setting.isEmpty()) {
-            setting = Locale.getDefault().getLanguage().equals("pt") ? "pt" : "en";
-        }
-        lang = setting.equals("pt") ? "pt" : "en";
+        if (setting == null || setting.isEmpty()) setting = Locale.getDefault().getLanguage();
+        lang = "en";
+        if (setting.equals("pt")) lang = "pt";
+        for (String c : OTHER) if (setting.equals(c)) lang = c;
     }
 
     static String code() {
@@ -35,12 +37,27 @@ final class L {
 
     /** The text in the launcher's language. */
     static String t(String pt, String en) {
-        return pt() ? pt : en;
+        if (pt()) return pt;
+        String o = other(pt);
+        return o != null ? o : en;
+    }
+
+    /** The es/zh/ko/ru text (LT), or null in Portuguese and English. */
+    private static String other(String pt) {
+        for (int i = 0; i < OTHER.length; ++i) {
+            if (OTHER[i].equals(lang)) {
+                String[] v = LT.MAP.get(pt);
+                return v != null ? v[i] : null;
+            }
+        }
+        return null;
     }
 
     /** The labels of the option tables (Settings), written in Portuguese. */
     static String tr(String pt) {
         if (pt()) return pt;
+        String o = other(pt);
+        if (o != null) return o;
         String en = EN.get(pt);
         return en != null ? en : pt;
     }

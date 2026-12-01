@@ -14,7 +14,7 @@ The app builds the game image on the device the first time (no PC needed) and st
   <img src="docs/images/gameplay2.jpg" alt="Gameplay on the AYN Odin 3" width="100%">
 </p>
 
-> **Status (v0.78.1):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830).
+> **Status (v0.78.2):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830).
 > About 24–27 FPS in the open field with the device in its default performance mode, target 30 FPS.
 > Other Adreno 8xx devices should work but have not been tested. Please report what you see!
 
@@ -56,7 +56,8 @@ That's it. The video driver (a custom Turnip build) is included in the APK.
 > **Game and saves → System modules (audio)**. Without them the game runs silent.
 > These files are never shipped with the APK.
 
-> **Language:** the launcher and the in-game menu follow the device's language (Portuguese or English).
+> **Language:** the launcher and the in-game menu follow the device's language: Português, English,
+> Español, 简体中文, 한국어 or Русский.
 > Change it in **Game and saves → Launcher language**, as in the PC port.
 
 ## Features
@@ -149,4 +150,4 @@ Architecture and measurements: [docs/PLANO.md](docs/PLANO.md). Work log (Portugu
 
 ## License
 
-GPL-2.0-or-later (like SotC-PC). SDL3: zlib. libadrenotools: BSD-2-Clause. Turnip/Mesa: MIT.
+GPL-2.0-or-later (like SotC-PC). Menu fonts for Chinese and Korean: subsets of Noto Sans CJK, SIL OFL 1.1. SDL3: zlib. libadrenotools: BSD-2-Clause. Turnip/Mesa: MIT.

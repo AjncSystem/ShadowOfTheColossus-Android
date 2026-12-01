@@ -601,6 +601,13 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Conferido no Odin com en: launcher (Play, Game and saves) e gaveta "Quick settings" em inglês. Aparelho devolvido ao Automático.
 - README com capturas em inglês; release v0.78.1 publicada como Latest.
 
+### 01/12/2026 — v0.78.2: seis idiomas no launcher e no menu do jogo
+
+- Launcher: pt, en, es, zh, ko, ru (LT.java, 212 textos traduzidos; seletor com Automático + 6). O idioma vai ao jogo por SOTC_UI_LANG.
+- Menu do jogo: a tabela bbport_menu_text.inc (vinda do PC) ganhou os 37 textos próprios do Android (gaveta, controles na tela, ajuda).
+- Chinês/coreano no menu saíam como '�': a Noto Sans CJK do Android é CFF2 variável, que o stb_truetype do ImGui não lê (log: 'face 2 -> failed'). Solução: tools/make_menu_cjk_fonts.py gera fontes TrueType só com os caracteres do menu (zh 427 car., 109 KB; ko 345 car., 52 KB) em assets/fonts; o launcher copia e passa SOTC_CJK_FONT.
+- Conferido no Odin: launcher em zh e ru; gaveta do jogo em zh, ko e ru legíveis. Aparelho devolvido ao Automático.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
