@@ -115,6 +115,7 @@ O gargalo é a **CPU da thread de desenho** (~36 ms por quadro), não a GPU.
 | `SOTC_RB_HOT=0`, `SOTC_POOL_RESERVE=0`, bissecção das chaves de otimização | pontos continuavam (a causa era a importação das arenas) |
 | Modo de desempenho máximo do Odin | o usuário recusou: esquenta demais |
 | Fonte CJK do sistema direto no ImGui | falha (CFF2); trocada por fonte própria |
+| Comparação com o Daedalus AOT v0.2.0 (compila o código do jogo para ARM64) | 12–16 FPS contra ~23 no nosso, mesma cena e resolução: AOT não é o caminho para o FPS |
 | Bit 60 `DrawFixedCostOpt` ligado (pular trabalho fixo do desenho) | 22,7 contra 23,1 FPS: sem ganho |
 | Carência de faltas com janela de quadro (`SOTC_FAULT_GRACE_US=40000`, 256 páginas) | 22,3 contra 22,6 FPS: sem ganho |
 | `SOTC_FLUSH_US=1000` (envios menos frequentes) | 18,6 contra 22,5 FPS: muito pior |

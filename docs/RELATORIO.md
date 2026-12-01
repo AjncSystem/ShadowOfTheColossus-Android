@@ -642,6 +642,13 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - `SOTC_FLUSH_US=1000` (envios menos frequentes): **18,6** contra 22,5 FPS. Envio a cada 250 µs é necessário no Adreno.
 - `SOTC_REC_SPIN_US=300` (gravador gira antes de dormir): 23,32/22,64 na 1ª dupla, 23,08/23,12 na 2ª: **sem ganho** (ruído).
 
+### 01/12/2026 10:40–10:55 — comparação com o Daedalus AOT (erickmendes22, v0.2.0)
+
+- APK de 82,9 MB: `libbbrecomp.so` (compilador AOT, >70 MB) leva quase todo o tamanho. O nosso (17,7 MB) usa FEX (JIT).
+- Instalado no Odin como app separado (`com.sotc.android.daedalus`); usuário autorizou o acesso aos arquivos. Achou a pasta do jogo sozinho; compilação AOT na 1ª abertura ~5 min (`libbbrecomp.so`, ~600 MB); jogo 1.00 sem atualização; processo do jogo ~6,1 GB.
+- Cena parecida (frente do Santuário, perto da escadaria), 720p interno nos dois, modo padrão do Odin: **Daedalus 12–16 FPS** (contador deles: 16, 14, 12, 12, 14; GPU ~52%, CPU ~47%) contra **~23 FPS no nosso v0.78.3**.
+- Conclusão: o AOT não deixa o jogo mais rápido aqui; o limite é a parte de GPU (thread de desenho), que nos dois é código nativo. Seguir otimizando a thread de desenho.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
