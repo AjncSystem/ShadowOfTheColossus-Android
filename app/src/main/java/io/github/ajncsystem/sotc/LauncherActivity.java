@@ -211,7 +211,7 @@ public class LauncherActivity extends Activity {
             nav.addView(b, matchWrap(0, dp(6)));
         }
         ScrollView sideScroll = new ScrollView(this);
-        sideScroll.setBackgroundColor(0xE6171C22);  // the panel, a little see-through
+        sideScroll.setBackgroundColor(0xCC171C22);  // the panel, a little see-through
         sideScroll.setFillViewport(true);
         sideScroll.addView(side);
         root.addView(sideScroll, new LinearLayout.LayoutParams(dp(260), ViewGroup.LayoutParams.MATCH_PARENT));
@@ -233,7 +233,7 @@ public class LauncherActivity extends Activity {
         frame.addView(bg, new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         View dim = new View(this);
-        dim.setBackgroundColor(0xD9101418);
+        dim.setBackgroundColor(0x80101418);  // the artwork shows through
         frame.addView(dim, new android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         frame.addView(root, new android.widget.FrameLayout.LayoutParams(
@@ -264,7 +264,7 @@ public class LauncherActivity extends Activity {
     // ---- pages --------------------------------------------------------------------------------
 
     private void pagePlay() {
-        playBanner();
+        heading(L.t("Jogar", "Play"));
         File game = gameDir();
         File prepared = settings.preparedDir(this);
         boolean perm = Environment.isExternalStorageManager();
