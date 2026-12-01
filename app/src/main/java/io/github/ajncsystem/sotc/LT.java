@@ -168,6 +168,7 @@ final class LT {
         MAP.put("Permissão de arquivos", new String[]{"Acceso a archivos", "文件权限", "파일 권한", "Доступ к файлам"});
         MAP.put("Permita que este app instale apps e toque em Atualizar de novo.", new String[]{"Permite que esta app instale apps y toca Actualizar de nuevo.", "请允许此应用安装应用，然后再次点击“更新”。", "이 앱의 앱 설치를 허용한 뒤 업데이트를 다시 누르세요.", "Разрешите этому приложению устанавливать приложения и снова нажмите «Обновить»."});
         MAP.put("Personalizado", new String[]{"Personalizado", "自定义", "사용자 지정", "Свой"});
+        MAP.put("Português", new String[]{"Portugués", "葡萄牙语", "포르투갈어", "Португальский"});
         MAP.put("Português (Brasil)", new String[]{"Portugués (Brasil)", "葡萄牙语（巴西）", "포르투갈어 (브라질)", "Португальский (Бразилия)"});
         MAP.put("Português (Portugal)", new String[]{"Portugués (Portugal)", "葡萄牙语（葡萄牙）", "포르투갈어 (포르투갈)", "Португальский (Португалия)"});
         MAP.put("Precisas (padrão; o jogo precisa)", new String[]{"Precisas (predeterminado; el juego las necesita)", "精确（默认；游戏需要）", "정확 (기본, 게임에 필요)", "Точные (по умолчанию; нужны игре)"});

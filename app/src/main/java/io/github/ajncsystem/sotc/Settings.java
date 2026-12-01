@@ -51,7 +51,7 @@ final class Settings {
     static final String[][] PRESENT_MODES = {
             {"Fifo", "FIFO (VSync, padrão)"}, {"Mailbox", "Mailbox (baixa latência)"}, {"Immediate", "Immediate (pode cortar)"}};
     static final String[][] LANGUAGES = {
-            {"", "Automático (o do jogo)"}, {"15", "Português (Brasil)"}, {"7", "Português (Portugal)"},
+            {"", "Automático (o do jogo)"}, {"7", "Português"},
             {"1", "Inglês"}, {"3", "Espanhol"}, {"2", "Francês"}, {"4", "Alemão"}, {"5", "Italiano"}, {"0", "Japonês"}};
     static final String[][] AUDIO_CHANNELS = {{"2", "Estéreo (2)"}, {"6", "5.1 (6)"}, {"8", "7.1 (8)"}};
     static final String[][] READBACKS = {{"", "Precisas (padrão; o jogo precisa)"}, {"1", "Relaxadas (pode travar)"}};
@@ -121,6 +121,11 @@ final class Settings {
 
     Settings(Context ctx) {
         prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        // sotc-android: PS4 language ids: 7 Portuguese, 15 Norwegian, 17 Brazilian Portuguese.
+        // "Português (Brasil)" used to send 15 (the game came up in Norwegian) and the game has
+        // no Brazilian Portuguese (17 falls back to English): both go to its Portuguese, 7.
+        String lang = prefs.getString("language", "");
+        if (lang.equals("15") || lang.equals("17")) prefs.edit().putString("language", "7").apply();
         L.set(str("ui_language"));
     }
 

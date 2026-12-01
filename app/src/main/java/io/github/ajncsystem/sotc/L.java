@@ -82,7 +82,7 @@ final class L {
                 {"Leve (recomendado no Android)", "Light (recommended on Android)"}, {"Completo", "Full"},
                 {"FIFO (VSync, padrão)", "FIFO (VSync, default)"}, {"Mailbox (baixa latência)", "Mailbox (low latency)"},
                 {"Immediate (pode cortar)", "Immediate (may tear)"},
-                {"Automático (o do jogo)", "Automatic (the game's)"}, {"Português (Brasil)", "Portuguese (Brazil)"},
+                {"Automático (o do jogo)", "Automatic (the game's)"}, {"Português", "Portuguese"},
                 {"Português (Portugal)", "Portuguese (Portugal)"}, {"Inglês", "English"}, {"Espanhol", "Spanish"},
                 {"Francês", "French"}, {"Alemão", "German"}, {"Italiano", "Italian"}, {"Japonês", "Japanese"},
                 {"Estéreo (2)", "Stereo (2)"},

@@ -668,6 +668,13 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - `app/build.gradle`: o build debug assina com a chave de release quando `keystore.properties` existe (certificado conferido: debug e release `eb51bb…d1bf`). Assim o Odin aceita as atualizações do GitHub.
 - Troca no Odin (exige desinstalar uma vez): backup em `E:\sotc_backup_odin_2026-12-01` (internos 12 MB: shared_prefs, launcher_settings.json, controles; saves 16 arquivos). A cópia do `Android/data` inteiro (1,1 GB, 972 MB de cache de shaders) era lentíssima pela FUSE (~0,5 MB/s): o cache de shaders ficou de fora (refaz sozinho). Desinstalado, instalado o novo, restaurados internos e saves; launcher abriu com os ajustes. Faltou: o usuário liberar de novo a permissão de arquivos (a imagem se regenera ao tocar JOGAR).
 
+### 01/12/2026 12:10 — jogo em norueguês: código de idioma errado
+
+- O usuário via o jogo sempre em norueguês ("Trykk △ eller ✕..."). `Idioma do jogo = Português (Brasil)` mandava `BB_LANGUAGE=15`, que no PS4 é **norueguês** (7 = português, 17 = português do Brasil). Tabela herdada do launcher do PC (mesmo erro lá).
+- Teste no Odin: 17 → jogo em inglês (a versão europeia não tem pt-BR); 7 → português ("Definições, Gravação manual...").
+- Correção: a lista tem só "Português" (7); quem tinha 15 ou 17 salvo passa para 7 ao abrir (migração testada: 15 → 7, jogo em português).
+- Launcher: pede a permissão de arquivos com mensagem ao abrir e ao tocar JOGAR (`d780993`).
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
