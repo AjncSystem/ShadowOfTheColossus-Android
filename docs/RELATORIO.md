@@ -696,6 +696,13 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 
 - Imagens escolhidas pelo usuário: arte do título no topo da barra lateral (`launcher_title.jpg`) e ruínas com o colosso de fundo (`launcher_bg.jpg`, escurecida 50%); cartões, botões e barra lateral semitransparentes. Versões descartadas no caminho: pôster vertical (baixa resolução), faixa no topo do Jogar.
 
+### 01/12/2026 17:30 — proteções de página: contagem (`SOTC_CMD_STATS`)
+
+- Padrão (torre): 25,9 FPS, **380 proteções/quadro** (376 de buffers), **~26 MB protegidos/quadro** (~70 KB cada); carência marcou 32 páginas.
+- Carência longa (`SOTC_FAULT_GRACE_US=40000`, 1024 páginas): 23,3 FPS, **508** proteções, 1117 páginas marcadas, 34 MB reenviados: a regra por falta não pega o padrão e piora.
+- `SOTC_STREAM_THRESHOLD=16384` / `65536` (buffers pequenos de leitura copiados sem vigia): 25,3 / 24,4 FPS, proteções iguais (392 / 379): os protegidos são buffers grandes.
+- Conclusão: as proteções vêm de buffers grandes que a CPU reescreve todo quadro e os dispatches leem. Alavancas por variável esgotadas; um conserto precisa saber quais buffers são (instrumentar por endereço/programa).
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento

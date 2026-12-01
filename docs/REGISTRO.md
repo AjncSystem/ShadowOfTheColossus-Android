@@ -125,6 +125,7 @@ O gargalo é a **CPU da thread de desenho** (~36 ms por quadro), não a GPU.
 | `SOTC_REC_SPIN_US=300` (gravador gira antes de dormir) | duas duplas: +0,7 e −0,04 FPS: ruído |
 | `SOTC_REC_WAKE_EVERY=32` (acordar o gravador menos) | duas duplas: +0,85 e −0,08 FPS: ruído |
 | userfaultfd write-protect no lugar do `mprotect` | kernel 6.6 do Odin recusa o modo WP (EINVAL): indisponível |
+| `SOTC_STREAM_THRESHOLD` 16/64 KB (copiar buffers pequenos sem vigia) | 25,3/24,4 contra 25,9 FPS; proteções iguais (são buffers grandes) |
 
 ---
 
