@@ -127,6 +127,7 @@ O gargalo é a **CPU da thread de desenho** (~36 ms por quadro), não a GPU.
 | userfaultfd write-protect no lugar do `mprotect` | kernel 6.6 do Odin recusa o modo WP (EINVAL): indisponível |
 | `SOTC_STREAM_THRESHOLD` 16/64 KB (copiar buffers pequenos sem vigia) | 25,3/24,4 contra 25,9 FPS; proteções iguais (são buffers grandes) |
 | `SOTC_RB_PUSH=1` (copiar de volta logo após o culling) | 24,96 contra 25,90 FPS; proteções iguais |
+| Turnip `TU_DEBUG=sysmem` / `gmem` forçados | 24,3 / 18,9 contra ~25 FPS: o automático é o melhor |
 
 ---
 

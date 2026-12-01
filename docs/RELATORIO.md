@@ -710,6 +710,11 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - `SOTC_RB_PUSH=1` (copiar de volta logo após o culling): 24,96 contra 25,90 FPS, proteções iguais (411 contra 401). **Sem ganho.**
 - Conclusão: reduzir isso exigiria mudar o modelo das leituras da GPU (por exemplo, não trancar o que o jogo lê todo quadro e copiar sempre), um projeto grande e arriscado para a imagem.
 
+### 01/12/2026 18:10 — GPU: modo de renderização do Turnip
+
+- `TU_DEBUG=nomultipos,sysmem` (tudo direto na memória): 24,34 contra 24,82 FPS. `TU_DEBUG=nomultipos,gmem` (tudo em blocos): **18,94** contra 25,67. A escolha automática por passe já é a melhor.
+- Lembrete (22:15 de 30/11): GPU ~80% e thread de desenho ~80%; o limite é a serialização CPU↔GPU (o jogo espera o resultado do culling). Cortar trabalho da GPU sozinho não sobe o FPS.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
