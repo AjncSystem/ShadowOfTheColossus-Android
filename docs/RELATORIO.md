@@ -715,6 +715,14 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - `TU_DEBUG=nomultipos,sysmem` (tudo direto na memória): 24,34 contra 24,82 FPS. `TU_DEBUG=nomultipos,gmem` (tudo em blocos): **18,94** contra 25,67. A escolha automática por passe já é a melhor.
 - Lembrete (22:15 de 30/11): GPU ~80% e thread de desenho ~80%; o limite é a serialização CPU↔GPU (o jogo espera o resultado do culling). Cortar trabalho da GPU sozinho não sobe o FPS.
 
+### 01/12/2026 18:30 — leitura direta das arenas (`SOTC_RB_DIRECT`): **25,0 → 29,9 FPS**
+
+- A espera do jogo pelas leituras (~27 ms/quadro de "GPU") era a latência das ~35 cópias pequenas por quadro na fila 2 (~0,8 ms cada), de dados que a GPU já tinha terminado.
+- Tipos de memória do Turnip (log novo): tipo 0 `0x7` (device local + host visible + coherent) é o das arenas; 1 `0xf` (+cached); 2 `0xb`; 3 `0x11`. Memória unificada: a CPU pode ler as arenas.
+- Mudança: arenas `Backed` em memória visível ficam mapeadas (buffer.cpp); no caminho "dado já pronto" da leitura, se todas as arenas estão mapeadas e coerentes, aplica direto com memcpy (sem fila 2, sem espera). `SOTC_RB_DIRECT=0` volta ao antigo.
+- Segurança: `SOTC_RB_DIRECT_VERIFY=1` compara a leitura direta com a cópia da GPU: **267 mil cópias, 0 diferenças**.
+- A/B na torre: **29,91** contra 24,97 FPS; contador do overlay em 30 (verde); imagem limpa na captura. Falta: o usuário jogar em movimento (campo, rochas) para confirmar sem pontos coloridos.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento

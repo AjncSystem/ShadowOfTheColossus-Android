@@ -367,6 +367,14 @@ private:
         u64 tick, addr, size, program;
     };
     std::unordered_map<u64, WriteMark> write_ticks;
+    /// sotc-android: SOTC_RB_DIRECT_VERIFY: what a direct read of the arena gave, checked against
+    /// the GPU copy of the same bytes.
+    struct VerifySample {
+        const Buffer* arena;
+        u64 offset;
+        std::vector<u8> bytes;
+    };
+    std::vector<VerifySample> rb_verify_samples;
 
 public:
     /// sotc (SOTC_RB_AGE): the last GPU write that marked this 64 KiB page.

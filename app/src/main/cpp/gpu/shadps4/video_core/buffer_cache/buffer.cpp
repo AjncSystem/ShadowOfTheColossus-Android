@@ -128,6 +128,15 @@ void UniqueBuffer::Create(vk::BufferCreateInfo& buffer_ci, MemoryType mem_type,
         }
         ASSERT_MSG(memory, "Out of memory for a {} MiB buffer cache arena: {}", reqs.size >> 20,
                    vk::to_string(allocated));
+        static bool types_logged = false;  // sotc-android: which memory types the arenas get
+        if (!std::exchange(types_logged, true)) {
+            for (u32 i = 0; i < props->memoryTypeCount; ++i) {
+                std::fprintf(stderr, "SOTC memory type %u: flags %#x heap %u%s%s\n", i,
+                             props->memoryTypes[i].propertyFlags, props->memoryTypes[i].heapIndex,
+                             (reqs.memoryTypeBits >> i) & 1 ? " (arena ok)" : "",
+                             i == memory_type ? " <- arena" : "");
+            }
+        }
         memory_size = reqs.size;
         Vulkan::Check(device.bindBufferMemory(buffer, memory, 0));
     } else if (mem_type != MemoryType::Sparse) {
@@ -288,6 +297,25 @@ Buffer::Buffer(const Vulkan::Instance& instance, VAddr cpu_addr_, u64 size_bytes
             mapped_data = std::span<u8>{std::bit_cast<u8*>(alloc_info.pMappedData), size_bytes};
         }
         is_coherent = property_flags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    } else if (mem_type == MemoryType::Backed) {
+        // sotc-android: SOTC_RB_DIRECT (on): an arena whose memory the CPU can see (unified
+        // memory on the Adreno: Turnip's first device-local type is host-visible and coherent)
+        // stays mapped, so a readback of data the GPU already finished is a plain copy
+        // (BufferCache::BeginAsyncReadback) instead of a copy on the second queue and its wait.
+        static const bool direct = [] {
+            const char* v = std::getenv("SOTC_RB_DIRECT");
+            return !v || v[0] != '0';
+        }();
+        const VkPhysicalDeviceMemoryProperties* props = nullptr;
+        vmaGetMemoryProperties(instance.GetAllocator(), &props);
+        const VkMemoryPropertyFlags flags = props->memoryTypes[buffer.memory_type].propertyFlags;
+        if (direct && (flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)) {
+            const auto [result, ptr] = device.mapMemory(buffer.memory, 0, VK_WHOLE_SIZE);
+            if (result == vk::Result::eSuccess && ptr) {
+                mapped_data = std::span<u8>{static_cast<u8*>(ptr), size_bytes};
+                is_coherent = flags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+            }
+        }
     }
 }
 

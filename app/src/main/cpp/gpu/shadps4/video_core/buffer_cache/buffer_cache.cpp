@@ -666,6 +666,42 @@ void BufferCache::BeginAsyncReadback(AsyncReadback& readback) {
         }
         if (known && last_write != 0 && last_write < scheduler.CurrentTick() &&
             scheduler.IsFree(last_write)) {
+            // sotc-android: SOTC_RB_DIRECT (on): the GPU finished these bytes and the arenas are
+            // mapped (unified memory): copy them straight into guest memory, no GPU copy, no wait.
+            // SOTC_RB_DIRECT_VERIFY=1 also makes the GPU copy below and compares the two.
+            static const bool rb_verify = [] {
+                const char* v = std::getenv("SOTC_RB_DIRECT_VERIFY");
+                return v && v[0] == '1';
+            }();
+            bool all_mapped = !readback.pending.empty();
+            for (const auto& item : readback.pending) {
+                all_mapped = all_mapped && !item.arena->mapped_data.empty() && item.arena->is_coherent;
+            }
+            if (all_mapped && rb_verify) {
+                // Compare: the arena's bytes now against a GPU copy of them.
+                for (auto& item : readback.pending) {
+                    for (const auto& copy : item.copies) {
+                        const u8* direct = item.arena->mapped_data.data() + copy.srcOffset;
+                        std::vector<u8> cpu(direct, direct + copy.size);
+                        rb_verify_samples.push_back({item.arena, copy.srcOffset, std::move(cpu)});
+                    }
+                }
+                // falls through to the GPU copy, which applies and checks (FinishVerify)
+            } else if (all_mapped) {
+                for (auto& item : readback.pending) {
+                    for (auto& copy : item.copies) {
+                        copy.dstOffset = copy.srcOffset;
+                    }
+                    ApplyDownloads(std::span<const ReadbackItem>(&item, 1),
+                                   item.arena->mapped_data.data(), 0);
+                }
+                SubtractDownloaded(readback.pending);
+                if (readback.is_write) {
+                    MarkWrittenByGuest(readback.device_addr, readback.size);
+                }
+                SotcStats::readback_ahead.fetch_add(1, std::memory_order_relaxed);
+                return; // readback.waiting stays false: the guest thread goes on
+            }
             const auto q2_download =
                 staging_pool.Request(total, VideoCore::MemoryType::HostCached, 0, true);
             for (auto& item : readback.pending) {
@@ -700,7 +736,7 @@ void BufferCache::BeginAsyncReadback(AsyncReadback& readback) {
                 const char* v = std::getenv("SOTC_RB_Q2_ASYNC");
                 return !v || v[0] != '0';
             }();
-            if (q2_async) {
+            if (q2_async && rb_verify_samples.empty()) {
                 readback.download_buffer = q2_download.buffer;
                 readback.download_size = q2_download.size;
                 readback.download_offset = q2_download.offset;
@@ -714,6 +750,45 @@ void BufferCache::BeginAsyncReadback(AsyncReadback& readback) {
             }
             scheduler.SubmitSecondQueueAndWait(last_write);
             q2_download.buffer->Invalidate(q2_download.offset, q2_download.size);
+            if (!rb_verify_samples.empty()) {
+                // sotc-android: SOTC_RB_DIRECT_VERIFY: the direct read against the GPU copy.
+                static u64 checked = 0, bad = 0, bad_bytes = 0;
+                static auto last = std::chrono::steady_clock::now();
+                size_t s = 0;
+                for (const auto& item : readback.pending) {
+                    for (const auto& copy : item.copies) {
+                        if (s >= rb_verify_samples.size()) {
+                            break;
+                        }
+                        const auto& sample = rb_verify_samples[s++];
+                        const u8* gpu = q2_download.mapped + (copy.dstOffset - q2_download.offset);
+                        ++checked;
+                        if (std::memcmp(gpu, sample.bytes.data(), sample.bytes.size()) != 0) {
+                            ++bad;
+                            for (size_t i = 0; i < sample.bytes.size(); ++i) {
+                                bad_bytes += gpu[i] != sample.bytes[i];
+                            }
+                            if (bad <= 10) {
+                                std::fprintf(stderr,
+                                             "SOTC RB DIRECT VERIFY: mismatch at arena %#llx+%#llx, %zu bytes\n",
+                                             static_cast<unsigned long long>(sample.arena->cpu_addr),
+                                             static_cast<unsigned long long>(sample.offset),
+                                             sample.bytes.size());
+                            }
+                        }
+                    }
+                }
+                rb_verify_samples.clear();
+                const auto now = std::chrono::steady_clock::now();
+                if (now - last > std::chrono::seconds(10)) {
+                    last = now;
+                    std::fprintf(stderr,
+                                 "SOTC RB DIRECT VERIFY: %llu copies checked, %llu differ (%llu bytes)\n",
+                                 static_cast<unsigned long long>(checked),
+                                 static_cast<unsigned long long>(bad),
+                                 static_cast<unsigned long long>(bad_bytes));
+                }
+            }
             ApplyDownloads(readback.pending, q2_download.mapped, q2_download.offset);
             SubtractDownloaded(readback.pending);
             staging_pool.FreeDeferred(q2_download);

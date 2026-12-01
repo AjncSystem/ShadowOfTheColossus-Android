@@ -64,7 +64,8 @@ O gargalo é a **CPU da thread de desenho** (~36 ms por quadro), não a GPU.
 | Dica de desempenho do Android (ADPF) para as threads do jogo, alvo 33 ms (`SOTC_PERF_HINT`) | ajuda o governador | `38c8953` |
 | DrawReplay ligado | menos trabalho por quadro | `81c02b7` |
 | Cópias da fila 2 assíncronas (`SOTC_RB_Q2_ASYNC`) | torre 19,0 → 22,0 FPS | `17ea40e` |
-| Trava `pthread_rwlock` nas marcas da GPU + memo do `write_ticks` | torre 22,0 → 22,8 FPS | (este) |
+| Trava `pthread_rwlock` nas marcas da GPU + memo do `write_ticks` | torre 22,0 → 22,8 FPS | `3dc92d4` |
+| **Leitura direta das arenas** (memória unificada, `SOTC_RB_DIRECT`) | **torre 25,0 → 29,9 FPS** | (este) |
 
 ### 2.4 Driver de vídeo (Turnip próprio)
 - Turnip R3 com `VK_KHR_fragment_shader_barycentric` e **segunda fila gráfica** (v3), em
