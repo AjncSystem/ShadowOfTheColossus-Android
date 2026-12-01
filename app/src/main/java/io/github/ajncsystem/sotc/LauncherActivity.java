@@ -179,16 +179,23 @@ public class LauncherActivity extends Activity {
         side.setOrientation(LinearLayout.VERTICAL);
         side.setBackgroundColor(0x00000000);
         side.setPadding(dp(16), dp(20), dp(16), dp(16));
-        // The port's own art (the swordsman, as SotC-PC's window icon).
+        // sotc: the title art (chosen by the player who runs the project), full width of the
+        // side panel, rounded corners; the title is in the art, so no title text.
         android.widget.ImageView art = new android.widget.ImageView(this);
-        art.setImageResource(R.drawable.launcher_art);
+        art.setImageResource(R.drawable.launcher_title);
         art.setAdjustViewBounds(true);
-        LinearLayout.LayoutParams artLp = new LinearLayout.LayoutParams(dp(96), dp(96));
-        artLp.bottomMargin = dp(10);
+        art.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        art.setClipToOutline(true);
+        art.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(12));
+            }
+        });
+        LinearLayout.LayoutParams artLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        artLp.bottomMargin = dp(4);
         side.addView(art, artLp);
-        TextView title = text("Shadow of the\nColossus", 22, ACCENT);
-        title.setTypeface(Typeface.SERIF, Typeface.BOLD);
-        side.addView(title);
         TextView sub = text("Android · v" + BuildConfigLite.VERSION, 13, DIM);
         sub.setPadding(0, dp(4), 0, dp(18));
         side.addView(sub);
