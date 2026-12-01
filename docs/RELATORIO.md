@@ -27,6 +27,14 @@ feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterio
   ~2,5 GB). Jogo ~4,5 GB + arenas ~2,5 + imagens ~1,3 + sistema passa dos 11 GB do Odin. A importação
   antiga (`SOTC_ARENA_IMPORT`) não economizava (prendia a memória) e dava pontos. Caminho do
   ROADMAP item 1: ligar o cache de buffers à memória do jogo alocada pela GPU (`sotc_guest_memory`).
+- **Reteste da importação (`SOTC_ARENA_IMPORT=1`) medindo a memória livre** (o PSS de 30/11 contava
+  as páginas importadas duas vezes: como mmap do processo e como memória da GPU). Aos 55 s: 215 arenas
+  importadas, cache próprio 750 MiB (vs 1,18 GB), GPU mapeada 1,05 GB (vs 1,33), RSS 5,76 GB (páginas
+  presas), memória livre 2,13 GB (parecida). **Aos ~100 s o jogo caiu sozinho**: `SearchBinaryInfo:
+  Unreachable code! Shader binary info not found` — o código de um shader na memória do jogo virou
+  lixo. Com a importação a GPU escreve direto nas páginas do jogo: algo escreveu onde não devia (mesma
+  família dos pontos coloridos). Suspeita: arenas importadas presas a páginas físicas que o jogo já
+  remapeou (só a 1ª página da arena é conferida, `runtime_memory_backing_pointer(arena->cpu_addr)`).
 
 ## 01/12/2026 — quedas por memória: pista do PC e benchmark da demonstração
 
