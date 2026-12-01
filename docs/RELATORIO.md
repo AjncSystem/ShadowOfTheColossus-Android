@@ -462,6 +462,18 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   (`written_by_current`), onde o ahead não se aplica: a GPU nem começou. Imagem correta. Fica como
   estava (desligado no Adreno).
 
+### 22:50 — envio periódico (`SOTC_FLUSH_EVERY`)
+- O padrão do código só liga o envio periódico (a cada 256 comandos) em NVIDIA/AMD, mas o launcher
+  do Android sempre passa `SOTC_FLUSH_US=250` (`Settings.java:301`), o que o liga com 256: já estava
+  ativo.
+- A/B 2 min: `=256` 21,9 / 23,1 FPS; `=0` **16,2 / 16,7**. Pesa muito (~−7 FPS sem ele).
+- Lotes menores, A/B 2 min alternado (2 rodadas): 256 = 22,0 / 20,8; 128 = 23,7 / 23,8; **64 = 24,3 /
+  23,8** (~+2,5 FPS sobre 256). 32 x 64: 32 = 25,4 / 22,0 (instável), 64 = 23,8 / 23,4.
+- Mudança (`vk_rasterizer.cpp`): com `SOTC_FLUSH_US` (o launcher sempre passa), o Adreno (Qualcomm
+  0x5143) usa lotes de **64** em vez de 256. `SOTC_FLUSH_EVERY=N` continua mandando.
+- Padrão sem variável, 2 min: **25,5 FPS de média**, imagem correta (1ª tentativa morreu no
+  carregamento, a queda conhecida; a 2ª carregou).
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento

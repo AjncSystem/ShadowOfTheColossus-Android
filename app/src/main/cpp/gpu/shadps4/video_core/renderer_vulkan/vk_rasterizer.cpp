@@ -4166,7 +4166,10 @@ void Rasterizer::FlushPeriodic() {
         // An explicit SOTC_FLUSH_US turns the periodic submit on for any GPU (the launcher's
         // option for AMD and Intel cards, not tested there).
         if (const char* v = std::getenv("SOTC_FLUSH_US"); v && std::strtoull(v, nullptr, 10) != 0) {
-            return 256u;
+            // sotc-android: 64 on the Adreno (Qualcomm 0x5143): A/B of 2 min, 256 = 22.0 / 20.8 FPS,
+            // 128 = 23.7 / 23.8, 64 = 24.3 / 23.8 / 23.8 / 23.4, 32 = 25.4 / 22.0 (unstable). Earlier
+            // submits let the GPU start sooner and the readbacks wait less (30/11).
+            return instance.GetVendorID() == 0x5143 ? 64u : 256u;
         }
         // SotC: +20% fps in the open world (14-15 -> 18). Other games keep the upstream behavior.
         // Pink-shadPS4 advises turning it off on AMD (black screen); with readbacks ahead on a
