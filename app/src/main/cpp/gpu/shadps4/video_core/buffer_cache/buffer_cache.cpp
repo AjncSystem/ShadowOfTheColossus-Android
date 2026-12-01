@@ -2034,13 +2034,63 @@ std::pair<const Buffer*, u64> BufferCache::ObtainBuffer(VAddr device_addr, u32 s
         stream_buffer.Commit();
         return {&stream_buffer, offset};
     }
+    // sotc-android: SOTC_OBTAIN_STATS=1: where ObtainBuffer's time goes (every 5 s).
+    static const bool obtain_stats = [] {
+        const char* v = std::getenv("SOTC_OBTAIN_STATS");
+        return v && v[0] == '1';
+    }();
+    struct ObStat {
+        u64 n[2]{}, arena[2]{}, sync[2]{}, mark[2]{}, bytes[2]{};
+        u64 last = 0;
+    };
+    static ObStat ob;
+    const u64 t0 = obtain_stats ? SotcStats::Ticks() : 0;
     const u64 first_block = device_addr >> block_shift;
     const u64 last_block = (device_addr + size - 1) >> block_shift;
     const auto* arena = GetArena(first_block, last_block);
     EnsureResident(arena, first_block, last_block);
+    const u64 t1 = obtain_stats ? SotcStats::Ticks() : 0;
     // SynchronizeMemory also syncs read-only texel buffers from an aliasing image (sotc: a second
     // SynchronizeMemoryFromImage call here repeated that work, re-tiling the image twice).
     SynchronizeMemory(arena, device_addr, size, is_written, is_texel_buffer);
+    const u64 t2 = obtain_stats ? SotcStats::Ticks() : 0;
+    struct ObFinish {
+        bool on;
+        ObStat& s;
+        int w;
+        u64 t0, t1, t2, size;
+        ~ObFinish() {
+            if (!on) {
+                return;
+            }
+            const u64 t3 = SotcStats::Ticks();
+            s.n[w]++;
+            s.arena[w] += t1 - t0;
+            s.sync[w] += t2 - t1;
+            s.mark[w] += t3 - t2;
+            s.bytes[w] += size;
+            const u64 now = SotcStats::NowNs();
+            if (s.last == 0) {
+                s.last = now;
+            } else if (now - s.last > 5'000'000'000ull) {
+                const double ms = SotcStats::TicksPerMs();
+                const double secs = (now - s.last) / 1e9;
+                for (int k = 0; k < 2; ++k) {
+                    if (s.n[k] == 0) {
+                        continue;
+                    }
+                    std::fprintf(stderr,
+                                 "SOTC OBTAIN %s: %.0f calls/s, %.1f KiB avg; per s: arena %.1f ms, "
+                                 "sync %.1f ms, mark %.1f ms\n",
+                                 k ? "written" : "read", s.n[k] / secs,
+                                 s.bytes[k] / 1024.0 / s.n[k], s.arena[k] / ms / secs,
+                                 s.sync[k] / ms / secs, s.mark[k] / ms / secs);
+                }
+                s = {};
+                s.last = now;
+            }
+        }
+    } ob_finish{obtain_stats, ob, is_written ? 1 : 0, t0, t1, t2, size};
     if (SotcStats::kBufHoistStats) [[unlikely]] { // sotc: test #50, counting only
         if (hoist_used_tick != scheduler.CurrentTick()) {
             hoist_used.Clear();
@@ -2111,8 +2161,16 @@ void BufferCache::AddGpuModified(VAddr addr, u64 size) {
         if ((SotcStats::kRbAge || instance.ReadbackOnSecondQueue()) && size != 0) {
             const WriteMark mark{scheduler.CurrentTick(), addr, size,
                                  SotcStats::current_program.load(std::memory_order_relaxed)};
-            for (u64 page = addr >> 16; page <= (addr + size - 1) >> 16; ++page) {
-                write_ticks[page] = mark;
+            // sotc-android: the same range written again in the same tick by the same program
+            // leaves every page's mark as it is (the same dispatch writes it every frame step).
+            // Only valid while no other range was marked in between, hence the one-entry memo.
+            static WriteMark last_mark{};
+            if (mark.tick != last_mark.tick || mark.addr != last_mark.addr ||
+                mark.size != last_mark.size || mark.program != last_mark.program) {
+                for (u64 page = addr >> 16; page <= (addr + size - 1) >> 16; ++page) {
+                    write_ticks[page] = mark;
+                }
+                last_mark = mark;
             }
         }
     }

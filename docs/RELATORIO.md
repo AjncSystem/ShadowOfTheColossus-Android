@@ -616,6 +616,14 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Resultado (mesma cena, 1 rodada, diferença grande): **22,0 FPS**; desenho 38,1 ms/quadro; begin 1,4 ms. Imagem limpa na captura.
 - Próximo alvo: binds de buffer 13,5 ms (obtain 9,4 ms) e dispatch 14,5 ms.
 
+### 01/12/2026 10:00 — ObtainBuffer: trava e marcas de escrita: 22,0 → 22,8 FPS
+
+- Medição nova `SOTC_OBTAIN_STATS=1` (a cada 5 s). Torre: leituras 401 mil chamadas/s (arena 27,6 + sync 46,2 + marca 15,6 ms/s); escritas 60 mil/s (arena 4,5 + sync 18,6 + **marca 85,4 ms/s**).
+- simpleperf com pilhas (thread de desenho, 10 s): 13% no kernel; 96% do `shared_mutex::unlock` vem de `AddGpuModified` (dispatches): o `std::shared_mutex` do libc++ chama `pthread_cond_broadcast` (syscall no Bionic) a cada desbloqueio.
+- Mudanças: `gpu_modified_mutex` virou `pthread_rwlock` (mesma interface); `write_ticks` pula a mesma faixa escrita de novo no mesmo tick pelo mesmo programa.
+- Resultado: marca das escritas 85 → 63 ms/s (1,42 → 0,96 µs por chamada); **22,8 FPS** média (n=11) contra 22,0.
+- Falta no ObtainBuffer: sync das leituras 46 ms/s, arena 28 ms/s, resto da marca 63 ms/s.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento

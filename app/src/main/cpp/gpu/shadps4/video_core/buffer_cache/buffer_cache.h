@@ -8,6 +8,7 @@
 
 #include <chrono>
 #include <shared_mutex>
+#include <pthread.h>
 #include <deque>
 #include <map>
 #include <memory>
@@ -347,7 +348,19 @@ private:
     RangeSet gpu_modified_ranges;
     /// sotc: gpu_modified_ranges is changed on the GPU side (the draw thread, see
     /// Liverpool::IsBackThreaded) and read by the command processor's SRT walkers (ReadClean).
-    std::shared_mutex gpu_modified_mutex;
+    /// sotc-android: a pthread rwlock, not std::shared_mutex: libc++'s unlock always calls
+    /// pthread_cond_broadcast, a futex syscall on Bionic even with no waiter (AddGpuModified on
+    /// every written binding: ~3% of the draw thread in the kernel). Same interface.
+    struct RwMutex {
+        pthread_rwlock_t rw = PTHREAD_RWLOCK_INITIALIZER;
+        void lock() { pthread_rwlock_wrlock(&rw); }
+        bool try_lock() { return pthread_rwlock_trywrlock(&rw) == 0; }
+        void unlock() { pthread_rwlock_unlock(&rw); }
+        void lock_shared() { pthread_rwlock_rdlock(&rw); }
+        bool try_lock_shared() { return pthread_rwlock_tryrdlock(&rw) == 0; }
+        void unlock_shared() { pthread_rwlock_unlock(&rw); }
+    };
+    RwMutex gpu_modified_mutex;
     /// sotc (SOTC_RB_AGE): the tick of the last GPU write per 64 KiB page, under
     /// gpu_modified_mutex.
     struct WriteMark {
