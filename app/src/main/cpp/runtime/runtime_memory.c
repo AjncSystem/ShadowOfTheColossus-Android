@@ -1094,10 +1094,11 @@ static int32_t place(void **inout, uint64_t size, int prot, int flags, uint64_t 
      * must hear that the old pages left (an arena imported from them would keep writing them).
      * The hook runs in flush_hooks, before the game goes on; with SOTC_ARENA_IMPORT it waits for
      * the GPU's queued work (Rasterizer::UnmapMemory). Retried from 42d1636, which lacked the
-     * wait. SOTC_REMAP_UNMAP_HOOK=0: no hook. */
+     * wait. On only with SOTC_ARENA_IMPORT=1 (alone it stained the Shrine facade on 30/11);
+     * SOTC_REMAP_UNMAP_HOOK=1/0 forces it. */
     {
         static int remap_hook=-1;
-        if (remap_hook<0) { const char *v=getenv("SOTC_REMAP_UNMAP_HOOK"); remap_hook=!(v && v[0]=='0'); }
+        if (remap_hook<0) { const char *v=getenv("SOTC_REMAP_UNMAP_HOOK"), *imp=getenv("SOTC_ARENA_IMPORT"); remap_hook=v ? v[0]=='1' : (imp && imp[0]=='1'); }
         if (remap_hook && (flags & MAP_FIXED_FLAG))
             for (size_t i=vma_index(address); i<vma_count && V(i).start<address+size; ++i)
                 if (V(i).kind!=KIND_RESERVED && V(i).end>address) {
