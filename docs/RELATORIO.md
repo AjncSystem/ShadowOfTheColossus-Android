@@ -662,6 +662,12 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Teste no Odin com o build marcado 0.78.2: aviso da v0.78.3 apareceu sozinho; Android pediu "Permitir desta fonte" (usuário ligou); download 0→100%; "Quer atualizar esse app?"; ATUALIZAR → recusado por assinatura (app instalado é debug), launcher mostrou o motivo. Com APKs da release (mesma assinatura) a instalação passa.
 - Launcher: letras ~15% maiores. v0.78.4 publicada (quem tem 0.78.3 instala esta à mão uma vez; depois, pelo launcher).
 
+### 01/12/2026 11:40–12:05 — builds de teste com a chave oficial
+
+- O teste da atualização falhou no Odin com `INSTALL_FAILED_UPDATE_INCOMPATIBLE`: o app instalado era debug (chave de teste) e a release usa a chave oficial.
+- `app/build.gradle`: o build debug assina com a chave de release quando `keystore.properties` existe (certificado conferido: debug e release `eb51bb…d1bf`). Assim o Odin aceita as atualizações do GitHub.
+- Troca no Odin (exige desinstalar uma vez): backup em `E:\sotc_backup_odin_2026-12-01` (internos 12 MB: shared_prefs, launcher_settings.json, controles; saves 16 arquivos). A cópia do `Android/data` inteiro (1,1 GB, 972 MB de cache de shaders) era lentíssima pela FUSE (~0,5 MB/s): o cache de shaders ficou de fora (refaz sozinho). Desinstalado, instalado o novo, restaurados internos e saves; launcher abriu com os ajustes. Faltou: o usuário liberar de novo a permissão de arquivos (a imagem se regenera ao tocar JOGAR).
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento

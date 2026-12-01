@@ -86,6 +86,11 @@ android {
     buildTypes {
         debug {
             jniDebuggable true
+            // sotc-android: with the release keystore present, test builds carry the release
+            // signature too, so a device with a test build takes the GitHub updates (Updater).
+            if (hasReleaseKeystore) {
+                signingConfig signingConfigs.release
+            }
         }
         release {
             minifyEnabled false
