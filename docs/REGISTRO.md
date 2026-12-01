@@ -11,10 +11,10 @@ dos releases do PC fica em [BASE-RELEASES-PC.md](BASE-RELEASES-PC.md).
 
 | | |
 |---|---|
-| Versão publicada | **v0.78.2** (Latest), 01/12/2026: https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases/tag/v0.78.2 |
+| Versão publicada | **v0.78.3** (Latest), 01/12/2026: https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases/tag/v0.78.3 |
 | Commit | `f130d93` no `main` e no branch `fix/arena-import-crash-memoria` (os dois iguais) |
 | Aparelho de teste | AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB), **modo de desempenho padrão** |
-| FPS | ~24–27 no campo aberto, ~20 olhando a torre do Santuário (meta: 30) |
+| FPS | ~23 olhando a torre do Santuário (v0.78.3; antes ~19), mais no campo aberto (meta: 30) |
 | Memória | o processo do jogo usa ~6 GB |
 | Imagem | sem pontos coloridos e sem fachada manchada |
 | Instalação | APK único: instalar, escolher a pasta do jogo, tocar em JOGAR |
@@ -28,6 +28,7 @@ dos releases do PC fica em [BASE-RELEASES-PC.md](BASE-RELEASES-PC.md).
 | v0.78 | 01/12 | runtime do PC 0.78, FPS ~20→~26, pontos/fachada corrigidos, minimizar sem fechar, interface nova, "só escolher a pasta", README em inglês |
 | v0.78.1 | 01/12 | idioma do launcher (pt/en), como no PC |
 | v0.78.2 | 01/12 | seis idiomas no launcher e no menu do jogo; fonte CJK do menu |
+| v0.78.3 | 01/12 | FPS na torre 19,0 → ~23 (cópias da fila 2 assíncronas, trava mais leve nas marcas da GPU) |
 
 ---
 
