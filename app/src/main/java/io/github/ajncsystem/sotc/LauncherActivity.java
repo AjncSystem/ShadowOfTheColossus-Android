@@ -173,29 +173,22 @@ public class LauncherActivity extends Activity {
     private void buildFrame() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.HORIZONTAL);
-        root.setBackgroundColor(BG);
+        root.setBackgroundColor(0x00000000);
 
         LinearLayout side = new LinearLayout(this);
         side.setOrientation(LinearLayout.VERTICAL);
-        side.setBackgroundColor(PANEL);
+        side.setBackgroundColor(0x00000000);
         side.setPadding(dp(16), dp(20), dp(16), dp(16));
-        // sotc: the poster (chosen by the player who runs the project), as a small frame at the
-        // top of the side panel: the whole poster, small and centred, rounded corners.
-        android.widget.ImageView poster = new android.widget.ImageView(this);
-        poster.setImageResource(R.drawable.launcher_poster);
-        poster.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        poster.setAdjustViewBounds(true);
-        poster.setClipToOutline(true);
-        poster.setOutlineProvider(new android.view.ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, android.graphics.Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(12));
-            }
-        });
-        LinearLayout.LayoutParams posterLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(220));
-        posterLp.gravity = Gravity.CENTER_HORIZONTAL;
-        posterLp.bottomMargin = dp(6);
-        side.addView(poster, posterLp);
+        // The port's own art (the swordsman, as SotC-PC's window icon).
+        android.widget.ImageView art = new android.widget.ImageView(this);
+        art.setImageResource(R.drawable.launcher_art);
+        art.setAdjustViewBounds(true);
+        LinearLayout.LayoutParams artLp = new LinearLayout.LayoutParams(dp(96), dp(96));
+        artLp.bottomMargin = dp(10);
+        side.addView(art, artLp);
+        TextView title = text("Shadow of the\nColossus", 22, ACCENT);
+        title.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        side.addView(title);
         TextView sub = text("Android · v" + BuildConfigLite.VERSION, 13, DIM);
         sub.setPadding(0, dp(4), 0, dp(18));
         side.addView(sub);
@@ -211,7 +204,7 @@ public class LauncherActivity extends Activity {
             nav.addView(b, matchWrap(0, dp(6)));
         }
         ScrollView sideScroll = new ScrollView(this);
-        sideScroll.setBackgroundColor(PANEL);
+        sideScroll.setBackgroundColor(0xE6171C22);  // the panel, a little see-through
         sideScroll.setFillViewport(true);
         sideScroll.addView(side);
         root.addView(sideScroll, new LinearLayout.LayoutParams(dp(260), ViewGroup.LayoutParams.MATCH_PARENT));
@@ -223,7 +216,22 @@ public class LauncherActivity extends Activity {
         content.setPadding(dp(28), dp(22), dp(28), dp(28));
         contentScroll.addView(content);
         root.addView(contentScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-        setContentView(root);
+        // sotc: the artwork (chosen by the player who runs the project) behind everything, darkened
+        // so the cards read; the Play page also shows it clear, as a banner (playBanner).
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+        frame.setBackgroundColor(BG);
+        android.widget.ImageView bg = new android.widget.ImageView(this);
+        bg.setImageResource(R.drawable.launcher_bg);
+        bg.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        frame.addView(bg, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        View dim = new View(this);
+        dim.setBackgroundColor(0xD9101418);
+        frame.addView(dim, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        frame.addView(root, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(frame);
     }
 
     private void showPage(String name) {
@@ -249,7 +257,7 @@ public class LauncherActivity extends Activity {
     // ---- pages --------------------------------------------------------------------------------
 
     private void pagePlay() {
-        heading(L.t("Jogar", "Play"));
+        playBanner();
         File game = gameDir();
         File prepared = settings.preparedDir(this);
         boolean perm = Environment.isExternalStorageManager();
@@ -1001,6 +1009,34 @@ public class LauncherActivity extends Activity {
     private void add(View v, LinearLayout.LayoutParams lp) {
         if (card == null) card(null);
         card.addView(v, lp);
+    }
+
+    /** sotc: the Play page's banner: the artwork, full width, rounded corners (its title is in the art). */
+    private void playBanner() {
+        endCard();
+        android.widget.ImageView banner = new android.widget.ImageView(this);
+        banner.setImageResource(R.drawable.launcher_bg);
+        // Fill the width, anchored at the top (the title is at the art's top).
+        banner.setScaleType(android.widget.ImageView.ScaleType.MATRIX);
+        banner.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or2, ob) -> {
+            android.graphics.drawable.Drawable d = banner.getDrawable();
+            if (d == null || d.getIntrinsicWidth() <= 0) return;
+            float k = Math.max((float) (r - l) / d.getIntrinsicWidth(), (float) (bt - t) / d.getIntrinsicHeight());
+            android.graphics.Matrix m = new android.graphics.Matrix();
+            m.setScale(k, k);
+            m.postTranslate(((r - l) - d.getIntrinsicWidth() * k) / 2f, 0);
+            banner.setImageMatrix(m);
+        });
+        banner.setClipToOutline(true);
+        banner.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(14));
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(230));
+        lp.bottomMargin = dp(4);
+        content.addView(banner, lp);
     }
 
     private void heading(String s) {
