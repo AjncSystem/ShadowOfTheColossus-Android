@@ -2353,6 +2353,7 @@ struct DrawerRow {
     std::function<void(int)> set;
     bool action = false;  // the row opens the full menu
     bool help = false;    // the row opens the help panel
+    std::string section;  // sotc: a section title shown above this row (empty: none)
 };
 
 std::vector<DrawerRow> drawer_rows;
@@ -2455,14 +2456,18 @@ void BuildDrawerRows() {
     // Help row: opens the help panel with FAQ and GitHub link
     drawer_rows.push_back(
         {L("Ajuda", "Help"), {L("Abrir", "Open")}, [] { return 0; }, [](int) { drawer_help_open = true; }, false, true});
+    // sotc: the sections, as the Daedalus side menu.
+    drawer_rows[0].section = L("VÍDEO E DESEMPENHO", "VIDEO AND PERFORMANCE");
+    drawer_rows[7].section = L("CONTROLES", "CONTROLS");
+    drawer_rows[9].section = L("MAIS", "MORE");
 }
 
-// sotc: the drawer's layout, in the pixels of the image.
+// sotc: the drawer's layout, in the pixels of the image. Laid out as the Daedalus port's side menu:
+// a full-height panel, gold section titles, and per row an icon, the name and its value below.
 struct DrawerLayout {
     float panel_w = 0.0f, panel_y = 0.0f, panel_h = 0.0f;
-    float header_h = 0.0f, row_h = 0.0f, gap = 0.0f;
+    float header_h = 0.0f, row_h = 0.0f, gap = 0.0f, section_h = 0.0f, footer_h = 0.0f;
     float handle_w = 0.0f, handle_h = 0.0f;
-    float value_x = 0.0f;  // where the value box starts, inside the panel
 };
 
 DrawerLayout DrawerLayoutFor(float W, float H) {
@@ -2471,18 +2476,40 @@ DrawerLayout DrawerLayoutFor(float W, float H) {
     }
     const float u = std::max(0.5f, std::min(W / 1920.0f, H / 1080.0f));
     DrawerLayout l;
-    l.panel_w = 500.0f * u;
-    l.header_h = 92.0f * u;
-    l.row_h = 60.0f * u;
-    l.gap = 8.0f * u;
-    l.handle_w = 32.0f * u;   // wider handle: easier to find and tap
+    l.panel_w = 720.0f * u;
+    l.header_h = 58.0f * u;
+    l.row_h = 78.0f * u;
+    l.gap = 0.0f;
+    l.section_h = 40.0f * u;
+    l.footer_h = 40.0f * u;
+    l.handle_w = 32.0f * u;  // wider handle: easier to find and tap
     l.handle_h = 150.0f * u;
-    const float rows_h = float(drawer_rows.size()) * (l.row_h + l.gap);
-    l.panel_h = std::min(H - 16.0f * u, l.header_h + rows_h + 52.0f * u);
-    l.panel_y = 8.0f * u;  // sotc: the panel hangs from the top: the rows read top to bottom
-    l.value_x = l.panel_w * 0.53f;
+    l.panel_y = 0.0f;
+    l.panel_h = H;
     return l;
 }
+
+// sotc: where each row and section title sits (y from the panel's top), for drawing and taps.
+struct DrawerItem {
+    int row;        // -1: a section title
+    float y, h;
+};
+std::vector<DrawerItem> DrawerItems(const DrawerLayout& l) {
+    std::vector<DrawerItem> items;
+    float y = l.header_h;
+    for (size_t i = 0; i < drawer_rows.size(); ++i) {
+        if (!drawer_rows[i].section.empty()) {
+            items.push_back({-1 - int(i), y, l.section_h});
+            y += l.section_h;
+        }
+        items.push_back({int(i), y, l.row_h});
+        y += l.row_h + l.gap;
+    }
+    return items;
+}
+
+// sotc: the choice list of a row (as Daedalus's dialog): -1 none.
+int drawer_pick = -1;
 
 // sotc: the drawer's value: the next (or the previous) one of the chosen row.
 void DrawerStep(int step) {
@@ -2494,6 +2521,10 @@ void DrawerStep(int step) {
         row.set(0);
         return;
     }
+    if (row.help) {
+        drawer_help_open = true;
+        return;
+    }
     const int count = int(row.values.size());
     int now = row.get();
     if (now < 0 || now >= count) {
@@ -2502,17 +2533,59 @@ void DrawerStep(int step) {
     row.set((now + step + count) % count);
 }
 
-// sotc: the drawer: the panel that slides in from the left edge, the handle that opens it and the
-// tap that changes a row. Present thread (under imgui_mutex).
+// sotc: the choice list's box (centred on the screen).
+struct PickBox {
+    float x, y, w, h, title_h, item_h, cancel_h;
+};
+PickBox DrawerPickBox(float W, float H, float u, size_t count) {
+    PickBox b;
+    b.w = 760.0f * u;
+    b.title_h = 84.0f * u;
+    b.item_h = 76.0f * u;
+    b.cancel_h = 76.0f * u;
+    b.h = b.title_h + b.item_h * float(count) + b.cancel_h;
+    b.x = (W - b.w) * 0.5f;
+    b.y = std::max(8.0f * u, (H - b.h) * 0.5f);
+    return b;
+}
+
+// sotc: a row's icon: sliders for a setting, a triangle for an action, a "?" for help.
+void DrawRowIcon(ImDrawList* d, ImVec2 c, float u, const DrawerRow& row, ImU32 color) {
+    if (row.help) {
+        d->AddCircle(c, 13.0f * u, color, 0, 2.0f * u);
+        const ImVec2 qs = MeasureText(17.0f * u, "?");
+        PutText(d, 17.0f * u, ImVec2(c.x - qs.x * 0.5f, c.y - qs.y * 0.5f), color, "?");
+    } else if (row.action) {
+        d->AddTriangleFilled(ImVec2(c.x - 8.0f * u, c.y - 11.0f * u), ImVec2(c.x - 8.0f * u, c.y + 11.0f * u),
+                             ImVec2(c.x + 11.0f * u, c.y), color);
+    } else {
+        const float w = 15.0f * u;
+        const float knob[3] = {-5.0f, 6.0f, -2.0f};
+        for (int i = 0; i < 3; ++i) {
+            const float ly = c.y + (float(i) - 1.0f) * 9.0f * u;
+            d->AddLine(ImVec2(c.x - w, ly), ImVec2(c.x + w, ly), color, 2.2f * u);
+            const float kx = c.x + knob[i] * u;
+            d->AddRectFilled(ImVec2(kx - 2.5f * u, ly - 5.0f * u), ImVec2(kx + 2.5f * u, ly + 5.0f * u), color,
+                             1.0f * u);
+        }
+    }
+}
+
+// sotc: the drawer: the panel that slides in from the left edge, the handle that opens it, the tap
+// that opens a row's choice list (or runs its action). Present thread (under imgui_mutex).
 void DrawDrawer() {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const ImVec2 o = vp->WorkPos;
     const float W = vp->WorkSize.x, H = vp->WorkSize.y;
     const float u = std::max(0.5f, std::min(W / 1920.0f, H / 1080.0f));
     const DrawerLayout l = DrawerLayoutFor(W, H);
+    const std::vector<DrawerItem> items = DrawerItems(l);
 
     // The slide: the panel comes in from the left edge.
     const bool open = drawer_open.load(std::memory_order_relaxed);
+    if (!open) {
+        drawer_pick = -1;
+    }
     float anim = drawer_anim.load(std::memory_order_relaxed);
     anim += ((open ? 1.0f : 0.0f) - anim) * std::min(1.0f, ImGui::GetIO().DeltaTime * 10.0f);
     drawer_anim.store(anim, std::memory_order_relaxed);
@@ -2525,7 +2598,7 @@ void DrawDrawer() {
                      ImGuiWindowFlags_NoInputs);
     ImDrawList* d = ImGui::GetWindowDrawList();
 
-    // The tap: the handle opens the drawer, a row changes its value, a tap outside closes it.
+    // The tap: the handle opens the drawer, a row opens its choice list, a tap outside closes it.
     if (drawer.tap) {
         drawer.tap = false;
         const float tx = drawer.tap_x * W, ty = drawer.tap_y * H;
@@ -2533,77 +2606,67 @@ void DrawDrawer() {
             if (tx <= l.handle_w + 16.0f * u) {
                 SetDrawerOpen(true);
             }
-        } else {
-            if (drawer_help_open) {
-                // Help panel tap handling
-                const float panel_x = o.x - l.panel_w * (1.0f - anim);
-                const float panel_y = o.y + l.panel_y;
-                const float help_w = l.panel_w * 0.9f;
-                const float help_h = l.panel_h * 0.85f;
-                const float help_x = panel_x + (l.panel_w - help_w) * 0.5f;
-                const float help_y = panel_y + (l.panel_h - help_h) * 0.5f;
-                // Close button area (top right)
-                const float close_size = 40.0f * u;
-                const float close_x = help_x + help_w - close_size;
-                const float close_y = help_y;
-                if (tx >= close_x && tx <= close_x + close_size && ty >= close_y && ty <= close_y + close_size) {
-                    drawer_help_open = false;
-                } else if (tx < help_x || tx > help_x + help_w || ty < help_y || ty > help_y + help_h) {
-                    // Tap outside help panel closes it
-                    drawer_help_open = false;
+        } else if (drawer_pick >= 0 && drawer_pick < int(drawer_rows.size())) {
+            DrawerRow& row = drawer_rows[size_t(drawer_pick)];
+            const PickBox b = DrawerPickBox(W, H, u, row.values.size());
+            const float lx = tx - o.x, ly = ty - o.y;
+            if (lx >= b.x && lx <= b.x + b.w && ly >= b.y && ly <= b.y + b.h) {
+                const float iy = ly - (b.y + b.title_h);
+                if (iy >= 0.0f && iy < b.item_h * float(row.values.size())) {
+                    row.set(int(iy / b.item_h));
                 }
-                // GitHub button area
-                const float btn_h = 48.0f * u;
-                const float btn_w = help_w * 0.7f;
-                const float btn_x = help_x + (help_w - btn_w) * 0.5f;
-                const float btn_y = help_y + help_h - btn_h - 20.0f * u;
-                if (tx >= btn_x && tx <= btn_x + btn_w && ty >= btn_y && ty <= btn_y + btn_h) {
-                    // Open GitHub link via Android intent
-                    #ifndef _WIN32
-                    // On Android, we'd need JNI to open a browser. For now, show toast with URL.
-                    toast_text = L("Copie o link: https://github.com/AjncSystem/ShadowOfTheColossus-Android",
-                                   "Copy link: https://github.com/AjncSystem/ShadowOfTheColossus-Android");
-                    toast_until_ms.store(NowMs() + 4000, std::memory_order_relaxed);
-                    #endif
+                drawer_pick = -1;  // a choice or "cancel"
+            } else {
+                drawer_pick = -1;
+            }
+        } else if (drawer_help_open) {
+            // Help panel tap handling
+            const float panel_x = o.x - l.panel_w * (1.0f - anim);
+            const float panel_y = o.y + l.panel_y;
+            const float help_w = l.panel_w * 0.92f;
+            const float help_h = l.panel_h * 0.85f;
+            const float help_x = panel_x + (l.panel_w - help_w) * 0.5f;
+            const float help_y = panel_y + (l.panel_h - help_h) * 0.5f;
+            const float close_size = 40.0f * u;
+            const float close_x = help_x + help_w - close_size;
+            const float close_y = help_y;
+            if (tx >= close_x && tx <= close_x + close_size && ty >= close_y && ty <= close_y + close_size) {
+                drawer_help_open = false;
+            } else if (tx < help_x || tx > help_x + help_w || ty < help_y || ty > help_y + help_h) {
+                drawer_help_open = false;
+            }
+            const float btn_h = 48.0f * u;
+            const float btn_w = help_w * 0.7f;
+            const float btn_x = help_x + (help_w - btn_w) * 0.5f;
+            const float btn_y = help_y + help_h - btn_h - 20.0f * u;
+            if (tx >= btn_x && tx <= btn_x + btn_w && ty >= btn_y && ty <= btn_y + btn_h) {
+#ifndef _WIN32
+                toast_text = L("Copie o link: https://github.com/AjncSystem/ShadowOfTheColossus-Android",
+                               "Copy link: https://github.com/AjncSystem/ShadowOfTheColossus-Android");
+                toast_until_ms.store(NowMs() + 4000, std::memory_order_relaxed);
+#endif
+            }
+        } else {
+            const float panel_x = o.x - l.panel_w * (1.0f - anim);
+            const float panel_y = o.y + l.panel_y;
+            if (tx >= panel_x && tx <= panel_x + l.panel_w && ty >= panel_y && ty <= panel_y + l.panel_h) {
+                for (const DrawerItem& it : items) {
+                    if (it.row < 0 || ty < panel_y + it.y || ty >= panel_y + it.y + it.h) {
+                        continue;
+                    }
+                    DrawerRow& row = drawer_rows[size_t(it.row)];
+                    drawer.row = it.row;
+                    if (row.action) {
+                        row.set(0);
+                    } else if (row.help) {
+                        drawer_help_open = true;
+                    } else {
+                        drawer_pick = it.row;  // the choice list
+                    }
+                    break;
                 }
             } else {
-                const float panel_x = o.x - l.panel_w * (1.0f - anim);
-                const float panel_y = o.y + l.panel_y;
-                if (tx >= panel_x && tx <= panel_x + l.panel_w && ty >= panel_y && ty <= panel_y + l.panel_h) {
-                    float y = panel_y + l.header_h;
-                    for (size_t i = 0; i < drawer_rows.size(); ++i) {
-                        const float ry = y, rb = y + l.row_h;
-                        y += l.row_h + l.gap;
-                        if (ty < ry || ty >= rb) {
-                            continue;
-                        }
-                        DrawerRow& row = drawer_rows[i];
-                        drawer.row = int(i);
-                        if (row.action) {
-                            row.set(0);
-                            break;
-                        }
-                        if (row.help) {
-                            drawer_help_open = true;
-                            break;
-                        }
-                        const float box_x = panel_x + l.value_x;
-                        const float box_w = (panel_x + l.panel_w - 12.0f * u) - box_x;
-                        // The arrows are the hit targets: the left one steps back; everything else in
-                        // the row (the label, the value, the right arrow) goes ahead.
-                        const float arrow_w = 34.0f * u;
-                        const bool on_left = tx >= box_x && tx < box_x + arrow_w;
-                        const int count = int(row.values.size());
-                        int now = row.get();
-                        if (now < 0 || now >= count) {
-                            now = 0;
-                        }
-                        row.set((now + (on_left ? -1 : 1) + count) % count);
-                        break;
-                    }
-                } else {
-                    SetDrawerOpen(false);
-                }
+                SetDrawerOpen(false);
             }
         }
     }
@@ -2613,157 +2676,158 @@ void DrawDrawer() {
         const float panel_y = o.y + l.panel_y;
         const ImVec2 pa(panel_x, panel_y), pb(panel_x + l.panel_w, panel_y + l.panel_h);
         // The game behind, dimmed.
-        d->AddRectFilled(o, ImVec2(o.x + W, o.y + H), IM_COL32(8, 10, 12, (int)(110.0f * anim)));
+        d->AddRectFilled(o, ImVec2(o.x + W, o.y + H), IM_COL32(8, 10, 12, (int)(120.0f * anim)));
 
         if (drawer_help_open) {
-            // Draw help panel overlay
-            const float help_w = l.panel_w * 0.9f;
+            const float help_w = l.panel_w * 0.92f;
             const float help_h = l.panel_h * 0.85f;
             const float help_x = panel_x + (l.panel_w - help_w) * 0.5f;
             const float help_y = panel_y + (l.panel_h - help_h) * 0.5f;
             const ImVec2 ha(help_x, help_y), hb(help_x + help_w, help_y + help_h);
-
-            // Background
-            d->AddRectFilled(ha, hb, IM_COL32(20, 22, 26, 250), 8.0f * u);
-            d->AddRect(ha, hb, Pal::GoldDeep, 2.0f * u);
-
-            // Close button (top right)
+            d->AddRectFilled(ha, hb, IM_COL32(20, 22, 26, 250), 12.0f * u);
+            d->AddRect(ha, hb, Pal::GoldDeep, 12.0f * u, 0, 1.5f * u);
             const float close_size = 40.0f * u;
             const ImVec2 ca(help_x + help_w - close_size, help_y), cb(help_x + help_w, help_y + close_size);
-            d->AddRectFilled(ca, cb, IM_COL32(180, 60, 60, 200), 6.0f * u, ImDrawFlags_RoundCornersBottomLeft);
+            d->AddRectFilled(ca, cb, IM_COL32(180, 60, 60, 200), 10.0f * u, ImDrawFlags_RoundCornersTopRight);
             const ImVec2 cs = MeasureText(20.0f * u, "✕");
             PutText(d, 20.0f * u, ImVec2(ca.x + (close_size - cs.x) * 0.5f, ca.y + (close_size - cs.y) * 0.5f),
                     IM_COL32(255, 255, 255, 255), "✕");
-
-            // Title
             PutText(d, 26.0f * u, ImVec2(help_x + 24.0f * u, help_y + 20.0f * u), Pal::GoldBright,
                     L("Ajuda e Suporte", "Help & Support"));
-
-            // Help content
-            float content_y = help_y + 60.0f * u;
+            float content_y = help_y + 64.0f * u;
             const float content_w = help_w - 48.0f * u;
-            const float text_px = 16.0f * u;
-
+            const float text_px = 17.0f * u;
             const char* help_lines[] = {
-                L("• Deslize da borda esquerda ou toque no handle para abrir este menu", "• Swipe from left edge or tap handle to open this menu"),
+                L("• Deslize da borda esquerda ou toque no handle para abrir este menu",
+                  "• Swipe from left edge or tap handle to open this menu"),
                 L("• L3 + R3 no controle abre/fecha o menu rápido", "• L3 + R3 on controller opens/closes quick menu"),
-                L("• Toque nas setas ◀ ▶ para mudar o valor de uma opção", "• Tap ◀ ▶ arrows to change a setting value"),
-                L("• 'Menu completo' abre todas as configurações (abas no topo)", "• 'Full menu' opens all settings (tabs at top)"),
-                L("• F7 = FPS 30/60/Ilimitado  |  F6 = Ritmo dos quadros  |  F8 = Geração de quadros", "• F7 = FPS 30/60/Unlimited  |  F6 = Frame pacing  |  F8 = Frame generation"),
-                L("• F10 = Mostrar/esconder barra de desempenho  |  F5 = Capturar texturas  |  F9 = Recarregar texturas", "• F10 = Show/hide perf bar  |  F5 = Capture textures  |  F9 = Reload textures"),
+                L("• Toque numa opção para ver e escolher os valores (no controle: ◀ ▶ trocam direto)",
+                  "• Tap a setting to see and pick its values (on a controller: ◀ ▶ change it at once)"),
+                L("• 'Menu completo' abre todas as configurações (abas no topo)",
+                  "• 'Full menu' opens all settings (tabs at top)"),
                 "",
                 L("Desempenho:", "Performance:"),
-                L("• Use FSR 1 + Nitidez Média para melhor equilíbrio FPS/qualidade", "• Use FSR 1 + Medium Sharpening for best FPS/quality balance"),
-                L("• Texturas 'Alta' é estável; 'Máxima' usa mais VRAM", "• 'High' textures are stable; 'Maximum' uses more VRAM"),
-                L("• Sombras distantes 'Ligado' ganha FPS mas pode piscar", "• Far shadows 'On' gains FPS but may flicker"),
-                L("• SOTC_PC_MEMORY=1 importa memória do jogo via Turnip (precisa reiniciar)", "• SOTC_PC_MEMORY=1 imports game memory via Turnip (needs restart)"),
-                "",
-                L("Problemas conhecidos:", "Known issues:"),
-                L("• Crash no carregamento ~1/3 das vezes (em investigação)", "• Crash on load ~1/3 runs (under investigation)"),
-                L("• 70°C = throttling térmico; CPU 76% é o gargalo (fast paths a caminho)", "• 70°C = thermal throttle; CPU 76% is the bottleneck (fast paths coming)"),
-                L("• Memória ~7.8 GB no Odin 3 (12 GB); link buffer cache → import vai baixar para ~5.5 GB", "• Memory ~7.8 GB on Odin 3 (12 GB); buffer cache → import link will drop to ~5.5 GB"),
+                L("• Use FSR 1 + Nitidez Média para melhor equilíbrio FPS/qualidade",
+                  "• Use FSR 1 + Medium Sharpening for best FPS/quality balance"),
+                L("• Texturas 'Alta' é estável; 'Máxima' usa mais VRAM",
+                  "• 'High' textures are stable; 'Maximum' uses more VRAM"),
+                L("• Sombras distantes 'Ligado' ganha FPS mas pode piscar",
+                  "• Far shadows 'On' gains FPS but may flicker"),
             };
-
             for (const char* line : help_lines) {
                 if (strlen(line) == 0) {
-                    content_y += 8.0f * u;
+                    content_y += 10.0f * u;
                     continue;
                 }
-                const char* text = L(line, line);  // Use localization
-                const ImVec2 ts = MeasureText(text_px, text, content_w);
-                PutText(d, text_px, ImVec2(help_x + 24.0f * u, content_y), Pal::Sand, text, content_w);
-                content_y += ts.y + 4.0f * u;
+                const ImVec2 ts = MeasureText(text_px, line, content_w);
+                PutText(d, text_px, ImVec2(help_x + 24.0f * u, content_y), Pal::Sand, line, content_w);
+                content_y += ts.y + 6.0f * u;
             }
-
-            // GitHub button
             const float btn_h = 48.0f * u;
             const float btn_w = help_w * 0.7f;
             const float btn_x = help_x + (help_w - btn_w) * 0.5f;
             const float btn_y = help_y + help_h - btn_h - 20.0f * u;
             const ImVec2 ba(btn_x, btn_y), bb(btn_x + btn_w, btn_y + btn_h);
-            d->AddRectFilled(ba, bb, IM_COL32(36, 41, 46, 255), 8.0f * u);
-            d->AddRect(ba, bb, Pal::Gold, 1.5f * u);
+            d->AddRectFilled(ba, bb, IM_COL32(36, 41, 46, 255), 10.0f * u);
+            d->AddRect(ba, bb, Pal::Gold, 10.0f * u, 0, 1.5f * u);
             const char* btn_text = L("Abrir GitHub do Porte", "Open Port GitHub");
             const ImVec2 bts = MeasureText(18.0f * u, btn_text);
             PutText(d, 18.0f * u, ImVec2(ba.x + (btn_w - bts.x) * 0.5f, ba.y + (btn_h - bts.y) * 0.5f),
                     Pal::GoldBright, btn_text);
-
-            // URL text below button
-            const char* url = "github.com/AjncSystem/ShadowOfTheColossus-Android";
-            const ImVec2 us = MeasureText(13.0f * u, url);
-            PutText(d, 13.0f * u, ImVec2(help_x + (help_w - us.x) * 0.5f, bb.y + 10.0f * u),
-                    Pal::SandDim, url);
-
         } else {
-            d->AddRectFilled(pa, pb, Pal::Panel);
-            d->AddRect(pa, pb, Pal::GoldDeep, 1.5f * u);
-            // The header: the title and the frame rate.
-            PutText(d, 22.0f * u, ImVec2(pa.x + 20.0f * u, pa.y + 16.0f * u), Pal::GoldBright,
-                    L("Ajustes rápidos", "Quick settings"));
-            char info[48];
-            std::snprintf(info, sizeof(info), "%.0f FPS", frame_ms_avg > 0.0f ? 1000.0f / frame_ms_avg : 0.0f);
-            PutText(d, 15.0f * u, ImVec2(pa.x + 20.0f * u, pa.y + 48.0f * u), Pal::SandDim, info);
-            d->AddLine(ImVec2(pa.x + 16.0f * u, pa.y + l.header_h - 14.0f * u),
-                       ImVec2(pb.x - 16.0f * u, pa.y + l.header_h - 14.0f * u), Pal::GoldDeep, 1.0f * u);
-            // The rows: the label, and the value between the arrows.
-            const float box_x = panel_x + l.value_x;
-            const float box_w = (pb.x - 12.0f * u) - box_x;
-            float y = panel_y + l.header_h;
-            for (size_t i = 0; i < drawer_rows.size(); ++i) {
-                const DrawerRow& row = drawer_rows[i];
-                const bool on = int(i) == drawer.row;
-                const ImVec2 ra(panel_x + 12.0f * u, y), rb(pb.x - 12.0f * u, y + l.row_h);
+            // The panel: full height, a gold line on its right edge.
+            d->AddRectFilled(pa, pb, IM_COL32(22, 25, 29, 246));
+            d->AddLine(ImVec2(pb.x, pa.y), ImVec2(pb.x, pb.y), Pal::GoldDeep, 1.5f * u);
+            const float pad = 36.0f * u;
+            // The top line: how to close it (as Daedalus's "swipe left or press A to go back").
+            PutText(d, 19.0f * u, ImVec2(pa.x + pad, pa.y + 20.0f * u), Pal::SandDim,
+                    L("L3 + R3 abre e fecha · toque fora fecha", "L3 + R3 opens and closes · a tap outside closes"));
+            for (const DrawerItem& it : items) {
+                const float y = panel_y + it.y;
+                if (it.row < 0) {
+                    // A section title: gold, uppercase, spaced.
+                    const DrawerRow& first = drawer_rows[size_t(-1 - it.row)];
+                    PutText(d, 22.0f * u, ImVec2(pa.x + pad, y + 10.0f * u), Pal::Gold, first.section.c_str());
+                    continue;
+                }
+                const DrawerRow& row = drawer_rows[size_t(it.row)];
+                const bool on = it.row == drawer.row;
+                const ImVec2 ra(pa.x + 14.0f * u, y), rb(pb.x - 14.0f * u, y + it.h);
                 if (on) {
-                    d->AddRectFilled(ra, rb, Pal::PanelSel, 3.0f * u);
+                    d->AddRectFilled(ra, rb, Pal::PanelSel, 10.0f * u);
                     d->AddRectFilled(ra, ImVec2(ra.x + 4.0f * u, rb.y), Pal::Gold, 2.0f * u);
                 }
-                const float label_px = 20.0f * u;
-                const std::string label = Fit(label_px, row.label, (box_x - ra.x) - 26.0f * u);
-                const ImVec2 ls = MeasureText(label_px, label.c_str());
-                PutText(d, label_px, ImVec2(ra.x + 18.0f * u, y + (l.row_h - ls.y) * 0.5f),
-                        on ? Pal::GoldBright : Pal::Sand, label.c_str());
-                const ImVec2 va(box_x, y), vb(box_x + box_w, y + l.row_h);
-                d->AddRectFilled(va, vb, on ? Pal::GoldFill : Pal::ValueBox, 3.0f * u);
-                const int now = row.get();
-                const std::string value =
-                    (now >= 0 && now < int(row.values.size())) ? row.values[size_t(now)] : std::string("—");
-                const float value_px = 18.0f * u;
-                const std::string text = Fit(value_px, value, box_w - 56.0f * u);
-                const ImVec2 ts = MeasureText(value_px, text.c_str());
-                PutText(d, value_px, ImVec2(va.x + (box_w - ts.x) * 0.5f, y + (l.row_h - ts.y) * 0.5f),
-                        on ? Pal::Ink : Pal::Sand, text.c_str());
-                if (!row.action && !row.help) {
-                    const ImVec2 as = MeasureText(13.0f * u, "◀");
-                    PutText(d, 13.0f * u, ImVec2(va.x + 10.0f * u, y + (l.row_h - as.y) * 0.5f),
-                            on ? Pal::Ink : Pal::GoldDeep, "◀");
-                    PutText(d, 13.0f * u, ImVec2(vb.x - 10.0f * u - as.x, y + (l.row_h - as.y) * 0.5f),
-                            on ? Pal::Ink : Pal::GoldDeep, "▶");
-                } else if (row.help) {
-                    // Help row: show a different indicator
-                    const ImVec2 as = MeasureText(13.0f * u, "?");
-                    PutText(d, 13.0f * u, ImVec2(vb.x - 10.0f * u - as.x, y + (l.row_h - as.y) * 0.5f),
-                            on ? Pal::Ink : Pal::GoldDeep, "?");
+                DrawRowIcon(d, ImVec2(pa.x + pad + 14.0f * u, y + it.h * 0.5f), u, row,
+                            on ? Pal::GoldBright : Pal::Gold);
+                const float text_x = pa.x + pad + 50.0f * u;
+                const float text_w = rb.x - text_x - 16.0f * u;
+                std::string value;
+                if (row.help || row.action) {
+                    value = row.values.empty() ? std::string() : row.values[0];
+                } else {
+                    const int now = row.get();
+                    value = (now >= 0 && now < int(row.values.size())) ? row.values[size_t(now)] : std::string("—");
                 }
-                y += l.row_h + l.gap;
+                const float name_px = 33.0f * u, value_px = 23.0f * u;
+                const std::string name = Fit(name_px, row.label, text_w);
+                const std::string val = Fit(value_px, value, text_w);
+                const float block = MeasureText(name_px, "Ag").y + 2.0f * u + MeasureText(value_px, "Ag").y;
+                const float ty0 = y + (it.h - block) * 0.5f;
+                PutText(d, name_px, ImVec2(text_x, ty0), on ? Pal::GoldBright : Pal::Sand, name.c_str());
+                PutText(d, value_px, ImVec2(text_x, ty0 + MeasureText(name_px, "Ag").y + 2.0f * u),
+                        Pal::SandDim, val.c_str());
             }
-            // The hint at the bottom.
-            PutText(d, 13.0f * u, ImVec2(pa.x + 20.0f * u, pb.y - 28.0f * u), Pal::SandDim,
-                    L("L3 + R3 abre e fecha · toque fora fecha", "L3 + R3 opens and closes · a tap outside closes"));
+            // The footer: the port and its version, and the frame rate.
+            static const std::string footer = [] {
+                const char* v = std::getenv("SOTC_PORT_VERSION");
+                return std::string("Shadow of the Colossus — Android v") + (v && *v ? v : "?");
+            }();
+            char fps[32];
+            std::snprintf(fps, sizeof(fps), "%.0f FPS", frame_ms_avg > 0.0f ? 1000.0f / frame_ms_avg : 0.0f);
+            const float fy = pb.y - l.footer_h + 10.0f * u;
+            PutText(d, 17.0f * u, ImVec2(pa.x + pad, fy), Pal::SandDim, footer.c_str());
+            const ImVec2 fs = MeasureText(17.0f * u, fps);
+            PutText(d, 17.0f * u, ImVec2(pb.x - pad - fs.x, fy), Pal::Gold, fps);
+
+            // The choice list of a row (as Daedalus's dialog): radio dots, "cancel" at the bottom.
+            if (drawer_pick >= 0 && drawer_pick < int(drawer_rows.size())) {
+                const DrawerRow& row = drawer_rows[size_t(drawer_pick)];
+                const PickBox b = DrawerPickBox(W, H, u, row.values.size());
+                const ImVec2 ba(o.x + b.x, o.y + b.y), bb(o.x + b.x + b.w, o.y + b.y + b.h);
+                d->AddRectFilled(o, ImVec2(o.x + W, o.y + H), IM_COL32(0, 0, 0, 90));
+                d->AddRectFilled(ba, bb, IM_COL32(40, 44, 50, 252), 14.0f * u);
+                d->AddRect(ba, bb, Pal::GoldDeep, 14.0f * u, 0, 1.2f * u);
+                PutText(d, 34.0f * u, ImVec2(ba.x + 30.0f * u, ba.y + 22.0f * u), Pal::GoldBright, row.label.c_str());
+                const int now = row.get();
+                for (size_t i = 0; i < row.values.size(); ++i) {
+                    const float iy = ba.y + b.title_h + b.item_h * float(i);
+                    const ImVec2 c(ba.x + 48.0f * u, iy + b.item_h * 0.5f);
+                    const bool sel = int(i) == now;
+                    d->AddCircle(c, 15.0f * u, sel ? Pal::Gold : Pal::SandDim, 0, 2.6f * u);
+                    if (sel) {
+                        d->AddCircleFilled(c, 8.0f * u, Pal::Gold);
+                    }
+                    const ImVec2 vs = MeasureText(31.0f * u, row.values[i].c_str());
+                    PutText(d, 31.0f * u, ImVec2(ba.x + 84.0f * u, iy + (b.item_h - vs.y) * 0.5f),
+                            sel ? Pal::GoldBright : Pal::Sand, row.values[i].c_str());
+                }
+                const char* cancel = L("Cancelar", "Cancel");
+                const ImVec2 cs = MeasureText(27.0f * u, cancel);
+                PutText(d, 27.0f * u, ImVec2(bb.x - 30.0f * u - cs.x, bb.y - b.cancel_h * 0.5f - cs.y * 0.5f), Pal::Gold,
+                        cancel);
+            }
         }
     } else {
         // The handle on the left edge: the way in.
         const float hx = o.x + 2.0f * u, hy = o.y + (H - l.handle_h) * 0.5f;
         const ImVec2 ha(hx, hy), hb(hx + l.handle_w, hy + l.handle_h);
-        // Background tab with a right-pointing arrow shape.
         // sotc: very transparent, so it does not hide the game.
         d->AddRectFilled(ha, hb, IM_COL32(200, 164, 98, 45), 6.0f * u, ImDrawFlags_RoundCornersRight);
-        // Three horizontal bars (hamburger menu icon).
         for (int i = 0; i < 3; ++i) {
             const float ly = hy + l.handle_h * (0.3f + 0.2f * float(i));
             d->AddLine(ImVec2(hx + 6.0f * u, ly), ImVec2(hx + l.handle_w - 6.0f * u, ly), IM_COL32(240, 230, 210, 80),
                        2.5f * u);
         }
-        // Small right arrow indicator.
         const float cx = hx + l.handle_w - 10.0f * u;
         const float cy = hy + l.handle_h * 0.5f;
         const float as = 6.0f * u;

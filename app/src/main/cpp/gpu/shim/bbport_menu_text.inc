@@ -226,5 +226,9 @@ static const MenuText kMenuText[] = {
     {"Arraste os controles para a posição desejada", "Arrastra los controles a la posición deseada", "将按键拖到想要的位置", "컨트롤을 원하는 위치로 끌어 놓으세요", "Перетащите кнопки, куда нужно"},
     {"Salvar", "Guardar", "保存", "저장", "Сохранить"},
     {"Cancelar", "Cancelar", "取消", "취소", "Отмена"},
+    {"VÍDEO E DESEMPENHO", "VÍDEO Y RENDIMIENTO", "视频与性能", "비디오 및 성능", "ВИДЕО И ПРОИЗВОДИТЕЛЬНОСТЬ"},
+    {"CONTROLES", "CONTROLES", "控制", "컨트롤", "УПРАВЛЕНИЕ"},
+    {"MAIS", "MÁS", "更多", "더 보기", "ЕЩЁ"},
+    {"• Toque numa opção para ver e escolher os valores (no controle: ◀ ▶ trocam direto)", "• Toca una opción para ver y elegir sus valores (en el mando: ◀ ▶ cambian directo)", "• 点击选项查看并选择数值（手柄：◀ ▶ 直接切换）", "• 옵션을 눌러 값을 보고 고르세요 (컨트롤러: ◀ ▶로 바로 변경)", "• Нажмите на пункт, чтобы выбрать значение (на геймпаде ◀ ▶ меняют сразу)"},
 };
 // clang-format on
