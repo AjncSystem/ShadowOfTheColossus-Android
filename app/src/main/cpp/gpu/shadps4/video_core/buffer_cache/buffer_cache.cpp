@@ -639,6 +639,67 @@ void BufferCache::BeginAsyncReadback(AsyncReadback& readback) {
         }
         return;
     }
+    // sotc-android: SOTC_RB_QUEUE2: every page of the copy was last written by work the GPU
+    // already finished: copy it on the second queue (its own KGSL context, higher priority) and
+    // apply it now, instead of behind the rest of the frame on the graphics queue.
+    if (!cull_copy && instance.ReadbackOnSecondQueue() && pending_binds.empty()) {
+        u64 last_write = 0;
+        bool known = true;
+        {
+            std::shared_lock lock{gpu_modified_mutex};
+            for (const auto& item : readback.pending) {
+                for (u64 page = item.addr >> 16;
+                     known && item.size && page <= (item.addr + item.size - 1) >> 16; ++page) {
+                    const auto it = write_ticks.find(page);
+                    if (it == write_ticks.end()) {
+                        known = false;
+                    } else {
+                        last_write = std::max(last_write, it->second.tick);
+                    }
+                }
+            }
+        }
+        if (known && last_write != 0 && last_write < scheduler.CurrentTick() &&
+            scheduler.IsFree(last_write)) {
+            const auto q2_download =
+                staging_pool.Request(total, VideoCore::MemoryType::HostCached, 0, true);
+            for (auto& item : readback.pending) {
+                for (auto& copy : item.copies) {
+                    copy.dstOffset += q2_download.offset;
+                }
+            }
+            const auto cmdbuf = scheduler.BeginSecondQueue();
+            const vk::MemoryBarrier2 pre_barrier = {
+                .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+                .srcAccessMask = vk::AccessFlagBits2::eMemoryWrite,
+                .dstStageMask = vk::PipelineStageFlagBits2::eTransfer,
+                .dstAccessMask = vk::AccessFlagBits2::eTransferRead,
+            };
+            cmdbuf.pipelineBarrier2(vk::DependencyInfo{.memoryBarrierCount = 1,
+                                                       .pMemoryBarriers = &pre_barrier});
+            for (const auto& item : readback.pending) {
+                cmdbuf.copyBuffer(item.arena->Handle(), q2_download.buffer->Handle(), item.copies);
+            }
+            const vk::MemoryBarrier2 host_barrier = {
+                .srcStageMask = vk::PipelineStageFlagBits2::eTransfer,
+                .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+                .dstStageMask = vk::PipelineStageFlagBits2::eHost,
+                .dstAccessMask = vk::AccessFlagBits2::eHostRead,
+            };
+            cmdbuf.pipelineBarrier2(vk::DependencyInfo{.memoryBarrierCount = 1,
+                                                       .pMemoryBarriers = &host_barrier});
+            scheduler.SubmitSecondQueueAndWait(last_write);
+            q2_download.buffer->Invalidate(q2_download.offset, q2_download.size);
+            ApplyDownloads(readback.pending, q2_download.mapped, q2_download.offset);
+            SubtractDownloaded(readback.pending);
+            staging_pool.FreeDeferred(q2_download);
+            if (readback.is_write) {
+                MarkWrittenByGuest(readback.device_addr, readback.size);
+            }
+            SotcStats::readback_ahead.fetch_add(1, std::memory_order_relaxed);
+            return; // readback.waiting stays false: the guest thread goes on
+        }
+    }
     // Held until FinishAsyncReadback: the pool must not hand it out again before.
     const auto download =
         staging_pool.Request(total, VideoCore::MemoryType::HostCached, 0, true);
@@ -2014,7 +2075,7 @@ void BufferCache::AddGpuModified(VAddr addr, u64 size) {
     {
         std::unique_lock gpu_modified_lock{gpu_modified_mutex};
         grew = gpu_modified_ranges.Add(addr, size);
-        if (SotcStats::kRbAge && size != 0) {
+        if ((SotcStats::kRbAge || instance.ReadbackOnSecondQueue()) && size != 0) {
             const WriteMark mark{scheduler.CurrentTick(), addr, size,
                                  SotcStats::current_program.load(std::memory_order_relaxed)};
             for (u64 page = addr >> 16; page <= (addr + size - 1) >> 16; ++page) {

@@ -495,6 +495,29 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   um anel por vez com preempção: ganho incerto.
 - Estado do FPS: ~23–25,5 (ruído de ±2 entre sessões); limite = o jogo esperando resultados da GPU.
 
+### 23:40–00:05 — segunda fila no Turnip para as cópias de leitura
+- Driver (`patches/turnip/sotc_second_queue.py`, novo): a família gráfica anuncia **2 filas**, cada
+  uma com o seu contexto KGSL (a opção `emulate_second_queue` do Mesa só criava um apelido da
+  primeira); a fila de índice 1 é criada com prioridade KGSL 1 (`TU_SOTC_Q1_PRIO`). Compilado no WSL
+  (`ninja -C build-android-aarch64`; o `meson install` falha por um problema do Python, desnecessário)
+  e empacotado como `drivers/Turnip_R3_barycentric_SotC.zip` **v3** (o v2 guardado no scratchpad).
+- Teste só do driver (o emulador ainda com 1 fila): templo com imagem correta, 20,9 FPS (templo é
+  mais pesado que o campo); log: "graphics queue family 0 has 2 queue(s)".
+- Emulador (`SOTC_RB_QUEUE2=1`): a instância reserva a fila extra (mesmo caminho do
+  `cull_queue_index`); o escalonador ganhou `BeginSecondQueue`/`SubmitSecondQueueAndWait` (espera o
+  semáforo do quadro no tick da escrita, que já passou); `BeginAsyncReadback` manda pela fila 2, e
+  aplica na hora, as leituras cujas páginas foram escritas por lotes já terminados (`write_ticks`
+  agora mantido também com essa chave). 1ª versão morreu: `FreeDeferred` exige área "reservada"
+  (`Request(..., true)`); corrigido.
+- Com a correção: ~2.150 leituras por janela de 5 s pela fila 2 (contador "ahead"), imagem correta,
+  26,3–26,6 FPS no fim da sessão.
+- A/B de 2 min alternado (janela ≥60 s): desligada 23,9 / 21,9; **ligada 25,4 / 23,1** (+1,2 a +1,5
+  FPS nas duas rodadas). Fica **ligada por padrão** (`SOTC_RB_QUEUE2=0` desliga; sem a 2ª fila no
+  driver, volta sozinho ao caminho antigo).
+- Padrão sem variável, 2 min: **25,3 FPS** de média, ~2.380 leituras por janela pela fila 2,
+  imagem correta. O driver v3 precisa ir junto no APK (`drivers/` está no `.gitignore`; como gerar
+  em `patches/turnip/README.md`).
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento

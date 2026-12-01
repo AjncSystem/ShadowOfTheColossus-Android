@@ -89,6 +89,10 @@ public:
 
     /// sotc: SOTC_CULL_QUEUE: a queue of the graphics family of its own for the visibility
     /// (cull) dispatches (sotc_cull_queue.h); null when off or the family has no queue left.
+    /// sotc-android: SOTC_RB_QUEUE2: readbacks of finished GPU writes go on the extra queue.
+    bool ReadbackOnSecondQueue() const {
+        return readback_queue2 && cull_queue;
+    }
     vk::Queue GetCullQueue() const {
         return cull_queue;
     }
@@ -655,6 +659,7 @@ private:
     vk::Queue graphics_queue;
     vk::Queue cull_queue; ///< sotc: SOTC_CULL_QUEUE
     u32 cull_queue_index{}; ///< sotc: its index in the graphics family (0: none)
+    bool readback_queue2{}; ///< sotc-android: SOTC_RB_QUEUE2 (the cull queue used for readbacks)
     std::vector<vk::PhysicalDevice> physical_devices;
     std::vector<std::string> available_extensions;
     std::unordered_map<vk::Format, vk::FormatProperties3> format_properties;

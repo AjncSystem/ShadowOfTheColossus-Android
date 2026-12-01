@@ -41,4 +41,20 @@ o de `build_turnip.sh` (`"name": "Turnip R3 + baricentricas (SotC)"`, `"packageV
 em `drivers/Turnip_R3_barycentric_SotC.zip`. Sem os bits exatos (pacote versão 1) a imagem sai
 errada: não use.
 
+## Segunda fila (v3, `sotc_second_queue.py`)
+
+A família gráfica anuncia 2 filas, cada uma com o seu contexto KGSL; a fila de índice 1 é criada
+com prioridade KGSL 1 (`TU_SOTC_Q1_PRIO` muda; menor = mais alta). O emulador manda por ela as
+cópias de leitura de dados que a GPU já terminou de escrever (`SOTC_RB_QUEUE2`, ligado por padrão;
+`=0` desliga), em vez de esperarem o resto do quadro na fila gráfica. A/B de 2 min no Odin 3:
++1,2 a +1,5 FPS. Aplicar depois dos outros patches:
+
+```sh
+python3 /caminho/SotC-Android/patches/turnip/sotc_second_queue.py
+ninja -C build-android-aarch64
+```
+
+Empacote `build-android-aarch64/src/freedreno/vulkan/libvulkan_freedreno.so` com o `meta.json`
+(`"packageVersion": "3"`) em `drivers/Turnip_R3_barycentric_SotC.zip`.
+
 Licença: MIT, como o Mesa.

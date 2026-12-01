@@ -412,6 +412,13 @@ public:
     /// Submits the command buffer from BeginAhead after all submitted work and waits for it.
     void SubmitAheadAndWait();
 
+    /// sotc-android: SOTC_RB_QUEUE2: a command buffer for the instance's second graphics-family
+    /// queue (readback copies of data whose writes already finished).
+    vk::CommandBuffer BeginSecondQueue();
+    /// Submits it on the second queue, after the work semaphore reached wait_tick (0: none),
+    /// and waits for it on the CPU.
+    void SubmitSecondQueueAndWait(u64 wait_tick);
+
     /// Attempts to execute operations whose tick the GPU has caught up with.
     void PopPendingOperations();
 
@@ -607,6 +614,9 @@ private:
     vk::UniqueCommandPool ahead_pool;
     vk::CommandBuffer ahead_cmdbuf;
     vk::UniqueFence ahead_fence;
+    vk::UniqueCommandPool q2_pool;   ///< sotc-android: SOTC_RB_QUEUE2
+    vk::CommandBuffer q2_cmdbuf;
+    vk::UniqueFence q2_fence;
     u64 ahead_sequence{};
     bool ahead_unfinished{};
     tracy::VkCtxScope* profiler_scope{};

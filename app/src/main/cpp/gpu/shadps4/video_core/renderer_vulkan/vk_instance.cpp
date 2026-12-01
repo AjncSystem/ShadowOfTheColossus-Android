@@ -527,8 +527,13 @@ bool Instance::CreateDevice() {
     const u32 graphics_family_queues = !cross_family && dedicated_present_queue ? 2u : 1u;
     {
         const char* cq = std::getenv("SOTC_CULL_QUEUE");
+        // sotc-android: SOTC_RB_QUEUE2=1 takes the same extra queue for the readback copies of
+        // data the GPU already wrote (BufferCache::BeginAsyncReadback); our Turnip gives the
+        // queue at index 1 its own KGSL context with a higher priority.
+        const char* rq = std::getenv("SOTC_RB_QUEUE2");
+        readback_queue2 = !rq || rq[0] != '0'; // on by default (A/B: +1.2-1.5 FPS, 01/12)
         cull_queue_index = 0;
-        if (cq && cq[0] != '0') {
+        if ((cq && cq[0] != '0') || readback_queue2) {
             if (family_queue_count > graphics_family_queues) {
                 cull_queue_index = graphics_family_queues;
             } else {

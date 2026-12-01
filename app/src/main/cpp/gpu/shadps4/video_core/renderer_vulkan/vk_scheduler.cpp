@@ -320,6 +320,64 @@ vk::CommandBuffer Scheduler::BeginAhead() {
     return ahead_cmdbuf;
 }
 
+vk::CommandBuffer Scheduler::BeginSecondQueue() {
+    const vk::Device device = instance.GetDevice();
+    if (!q2_pool) {
+        auto [pool_result, pool] = device.createCommandPoolUnique(vk::CommandPoolCreateInfo{
+            .flags = vk::CommandPoolCreateFlagBits::eTransient |
+                     vk::CommandPoolCreateFlagBits::eResetCommandBuffer,
+            .queueFamilyIndex = instance.GetGraphicsQueueFamilyIndex(),
+        });
+        ASSERT_MSG(pool_result == vk::Result::eSuccess, "Failed to create the queue 2 pool: {}",
+                   vk::to_string(pool_result));
+        q2_pool = std::move(pool);
+        auto [alloc_result, cmdbufs] = device.allocateCommandBuffers(vk::CommandBufferAllocateInfo{
+            .commandPool = *q2_pool,
+            .level = vk::CommandBufferLevel::ePrimary,
+            .commandBufferCount = 1,
+        });
+        ASSERT_MSG(alloc_result == vk::Result::eSuccess,
+                   "Failed to allocate the queue 2 command buffer: {}", vk::to_string(alloc_result));
+        q2_cmdbuf = cmdbufs[0];
+        auto [fence_result, fence] = device.createFenceUnique({});
+        ASSERT_MSG(fence_result == vk::Result::eSuccess, "Failed to create the queue 2 fence: {}",
+                   vk::to_string(fence_result));
+        q2_fence = std::move(fence);
+    } else {
+        Check(device.resetFences(*q2_fence));
+    }
+    Check(q2_cmdbuf.reset());
+    Check(q2_cmdbuf.begin(vk::CommandBufferBeginInfo{
+        .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit,
+    }));
+    return q2_cmdbuf;
+}
+
+void Scheduler::SubmitSecondQueueAndWait(u64 wait_tick) {
+    Check(q2_cmdbuf.end());
+    const vk::Semaphore work = work_semaphore.Handle();
+    const vk::PipelineStageFlags wait_stage = vk::PipelineStageFlagBits::eTransfer;
+    const vk::TimelineSemaphoreSubmitInfo timeline_si = {
+        .waitSemaphoreValueCount = wait_tick ? 1u : 0u,
+        .pWaitSemaphoreValues = &wait_tick,
+    };
+    const vk::SubmitInfo submit_info = {
+        .pNext = &timeline_si,
+        .waitSemaphoreCount = wait_tick ? 1u : 0u,
+        .pWaitSemaphores = &work,
+        .pWaitDstStageMask = &wait_stage,
+        .commandBufferCount = 1U,
+        .pCommandBuffers = &q2_cmdbuf,
+    };
+    // Only the command processor submits on this queue: no lock needed for it.
+    const auto result = instance.GetCullQueue().submit(submit_info, *q2_fence);
+    if (result == vk::Result::eErrorDeviceLost) {
+        instance.ReportDeviceFault();
+    }
+    ASSERT_MSG(result == vk::Result::eSuccess, "Queue 2 submit failed: {}", vk::to_string(result));
+    Check(instance.GetDevice().waitForFences(*q2_fence, true, std::numeric_limits<u64>::max()));
+}
+
 void Scheduler::SubmitAheadAndWait() {
     if (work_semaphore.HasMarker()) {
         work_semaphore.RecordMarker(ahead_cmdbuf, Semaphore::MarkerSlot::Ahead,
