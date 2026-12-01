@@ -402,6 +402,16 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   ~1 ms da thread de desenho (indiretos 15,1–15,7 → 14,4–14,8 ms; binds 20,8–21,6 → 20,4–20,5 ms) e
   dá ~+0,5 FPS (19,6–20,9 → 20,8–21,3). Pequeno e consistente, como no PC (1,2 ms). Fica ligado.
 
+### 21:10 — `mprotect` nos envios de buffer: sem ganho
+- O "hot pages" da máscara (bit 32768) não tem código neste port; o mecanismo equivalente é a
+  carência de faltas (`FaultGrace`, região `region_manager.h`): página com 2 faltas em 1–2 ms fica
+  sem proteção por 1–2 ms, até 32 páginas por janela.
+- Teste (2 sessões, `SOTC_DRAW_SPLIT=1` + simpleperf na thread de desenho): padrão = 31 marcas,
+  `mprotect` 3,5%, `ObtainBuffer` 12,5%, binds 21,7 ms, ~20,4 FPS; `SOTC_FAULT_GRACE_US=50000
+  SOTC_FAULT_GRACE_PAGES=512` = 1725 marcas, `mprotect` 3,7%, `ObtainBuffer` 14,4%, binds 21,7 ms,
+  ~20,5 FPS. **Sem ganho**: o `mprotect` restante vem de outro caminho (proteções de leitura /
+  páginas escritas pela GPU), e pesa só ~1 ms. Abandonado; launcher voltou ao padrão.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
