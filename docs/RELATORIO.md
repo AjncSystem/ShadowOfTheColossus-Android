@@ -448,6 +448,20 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   leituras por quadro no `DRAW_SPLIT`) e a GPU espera os comandos. Para 30 FPS é preciso quebrar
   essa espera (readbacks), não cortar trabalho.
 
+### 22:30 — readbacks: metade das esperas é por dado já pronto
+- `SOTC_DRAW_SPLIT=1`: espera de leituras ~26 ms por quadro [fila 2,3, envio 4,7, GPU 38,9 (várias
+  threads ao mesmo tempo), finalização 2,9].
+- `SOTC_RB_AGE=1` (janelas de 5 s): "dado pronto" ~1.650–1.890 leituras com ~1,9–2,2 s de espera
+  somada; "ainda sendo escrito" ~900–1.060 com ~2,5–3,1 s. Metade espera um dado que a GPU já tinha
+  escrito: a cópia entra no fim da fila do quadro.
+- `SOTC_RB_AHEAD` (cópia num lote próprio quando a escrita já foi enviada) vem ligado só em
+  NVIDIA/AMD; no Adreno estava desligado ("ahead 0").
+- A/B de 2 min alternado: `SOTC_RB_AHEAD=1` 21,3 / 25,0 FPS (18–30 leituras "ahead" por janela de
+  5 s); `=0` 22,4 / 22,7. **Inconclusivo**: o caminho quase não é usado (~25 de ~1.850 leituras de
+  dado pronto por janela). A maioria dos dados "prontos" foi escrita pelo lote **ainda não enviado**
+  (`written_by_current`), onde o ahead não se aplica: a GPU nem começou. Imagem correta. Fica como
+  estava (desligado no Adreno).
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
