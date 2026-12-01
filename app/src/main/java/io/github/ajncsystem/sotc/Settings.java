@@ -339,6 +339,9 @@ final class Settings {
         // Field near the Sanctuary: 10 -> 13 FPS. extra_env overrides both.
         env.put("SOTC_WAIT_MARKER", "1");
         env.put("SOTC_FLUSH_US", "250");
+        // sotc-android: no spin on contended game mutexes: same FPS at the 30 cap, ~14% less CPU
+        // (5.60 -> 4.82 cores at the Shrine, 01/12), so less heat; 6/6 loads reached gameplay.
+        env.put("SOTC_MUTEX_SPIN_US", "0");
         // The rest of ShadowOfTheColossus-Android-Aot's run-sotc-bionic.sh that our renderer has:
         // readback streaming, no texture upload budget (no zero-filled placeholders), shaders
         // translated on the command processor. With 720p: 13 -> 16 FPS.

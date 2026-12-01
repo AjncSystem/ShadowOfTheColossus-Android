@@ -729,6 +729,12 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Usuário parou na vista da torre onde via 26–27: log **29,9 FPS** (overlay 29); thread de desenho 27,6 ms/quadro (de 33), CP 17,5 ms, espera de leituras 9,6 ms (antes ~35), GPU 85%. Nessa vista e nesse momento o jogo está no limite de 30.
 - A diferença para os 26–27 vistos jogando é provavelmente aquecimento (frequência cai com o tempo), câmera em movimento (carregamento) ou o instante do contador.
 
+### 01/12/2026 18:55 — menos aquecimento: sem giro nas travas do jogo
+
+- CPU do processo do jogo (/proc/<pid>/stat, 30 s, torre, 30 FPS): padrão **5,60 núcleos**, 29,70 FPS; `SOTC_MUTEX_SPIN_US=0` **4,82 núcleos** (−14%), 29,94 FPS; + `SOTC_WAIT_SPIN_US=0` 4,75, 29,83 (quase nada a mais).
+- Quedas no carregamento com `SOTC_MUTEX_SPIN_US=0`: **6/6 chegaram ao jogo** (a suspeita de 30/11 não se confirma).
+- Adotado: o launcher envia `SOTC_MUTEX_SPIN_US=0` (extra_env sobrescreve). CPU do aparelho a ~78–81 °C jogando; menos giro = menos calor em sessões longas.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
