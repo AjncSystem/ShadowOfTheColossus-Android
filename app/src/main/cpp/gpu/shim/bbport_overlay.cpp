@@ -821,11 +821,16 @@ void BuildItems() {
                        {"off", L("Desligada", "Off")}}),
                "\"0\"")
         .shown = UpscalerIsTemporal;
-    AddRestart(
+    MenuItem& neo_item = AddRestart(
         kTabDisplay, "neo", L("Modo PS4 Pro", "PS4 Pro mode"),
         L("Os gráficos do PS4 Pro: mais detalhe e sombras melhores. Em telas mais largas que 16:9 ele fica desligado.",
           "The PS4 Pro graphics: more detail and better shadows. On screens wider than 16:9 it stays off."),
         OnOff(), "false");
+#ifdef __ANDROID__
+    neo_item.shown = [] { return false; };  // sotc-android: only the plain PS4 mode on Android
+#else
+    (void)neo_item;
+#endif
     AddRestart(kTabDisplay, "hdr", L("HDR do jogo", "Game HDR"),
                L("A renderização HDR do próprio jogo (pede um monitor HDR ligado no Windows).",
                  "The game's own HDR rendering (needs an HDR monitor turned on in Windows)."),

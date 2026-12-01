@@ -397,7 +397,6 @@ public class LauncherActivity extends Activity {
         if (settings.str("fps_mode").equals("60"))
             toggle(L.t("FPS dinâmico (cai para um passo estável quando 60 não dá)", "Dynamic FPS (drops to a stable step when 60 is out of reach)"), "fps_dynamic");
         label(L.t("Qualidade", "Quality"));
-        toggle(L.t("Modo PS4 Pro (Cinematográfico/Desempenho no menu do jogo)", "PS4 Pro mode (Cinematic/Performance in the game's menu)"), "neo");
         choice(L.t("Qualidade das texturas", "Texture quality"), Settings.TEXTURES, settings.str("textures"), v -> settings.put("textures", v));
         toggle(L.t("Texturas nítidas (filtro anisotrópico 16x)", "Sharp textures (16x anisotropic filtering)"), "af16");
         choice(L.t("Ampliação", "Upscaling"), Settings.UPSCALERS, settings.str("upscaler"), v -> settings.put("upscaler", v));
@@ -831,6 +830,7 @@ public class LauncherActivity extends Activity {
     private void startGame() {
         // The in-game menu (the quick drawer) changes this file while the game runs; the launcher
         // reads it back when the game closes.
+        settings.importMenuSettings(this);  // a menu change not yet read (autostart)
         settings.exportMenuSettings(this);
         Intent i = new Intent(this, SotcActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

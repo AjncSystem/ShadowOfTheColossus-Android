@@ -20,9 +20,9 @@ final class Settings {
     static final String PREFS = "sotc_launcher";
 
     // Choice lists: {value, label}.
+    // sotc-android: only the plain PS4 mode on Android (the user's decision): no PS4 Pro modes.
     static final String[][] PLAY_MODES = {
-            {"normal", "Normal (PS4 puro)"}, {"pro", "Pro (PS4 Pro + qualidade)"},
-            {"extreme", "Extremo (tudo no máximo)"}, {"custom", "Personalizado"}};
+            {"normal", "Normal (PS4 puro)"}, {"custom", "Personalizado"}};
     static final String[][] FPS_MODES = {
             {"30", "30 FPS (como no PS4)"}, {"60", "60 FPS (modo 60 do jogo)"}, {"unlimited", "Ilimitado (acima de 60)"}};
     static final String[][] TEXTURES = {
@@ -69,6 +69,10 @@ final class Settings {
             {"fx_blur", "Desfoque de profundidade", "blur"},
             {"fx_taa", "Antisserrilhado temporal (TAA)", ""}};
 
+    // Grass options of the in-game menu (values as on SotC-PC; "1"/"2" = as on PS4).
+    static final String[] GRASS_KEYS = {"grass_shadows", "grass_distance", "grass_height", "weed_distance",
+            "weed_height", "grass_fade", "grass_detail"};
+
     private static final Map<String, Object> DEFAULTS = new LinkedHashMap<>();
     static {
         DEFAULTS.put("game_dir", "");
@@ -77,6 +81,7 @@ final class Settings {
         DEFAULTS.put("sys_modules_dir", "");
         DEFAULTS.put("driver", "bundled:" + DriverInstaller.DEFAULT_PACKAGE);
         DEFAULTS.put("play_mode", "normal");
+        for (String k : GRASS_KEYS) DEFAULTS.put(k, k.equals("grass_shadows") ? "2" : "1");
         DEFAULTS.put("fps_mode", "30");
         DEFAULTS.put("fps_dynamic", true);
         DEFAULTS.put("neo", false);
@@ -124,6 +129,11 @@ final class Settings {
         // sotc-android: PS4 language ids: 7 Portuguese, 15 Norwegian, 17 Brazilian Portuguese.
         // "Português (Brasil)" used to send 15 (the game came up in Norwegian) and the game has
         // no Brazilian Portuguese (17 falls back to English): both go to its Portuguese, 7.
+        // sotc-android: the PS4 Pro modes left the list: a saved "pro"/"extreme" becomes custom.
+        String saved = prefs.getString("play_mode", "");
+        if (saved.equals("pro") || saved.equals("extreme")) {
+            prefs.edit().putString("play_mode", "custom").putBoolean("neo", false).apply();
+        }
         String lang = prefs.getString("language", "");
         if (lang.equals("15") || lang.equals("17")) prefs.edit().putString("language", "7").apply();
         L.set(str("ui_language"));
@@ -244,9 +254,19 @@ final class Settings {
         if (bool("perf_culling")) cvars.append("doIndexBufferCulling=0 doSunShadowIndexBufferCulling=0 ");
         if (bool("skip_logos")) cvars.append("skipSplash=1 ");
         if (bool("skip_film")) cvars.append("nointro ");
+        // Grass: shadow cascades and fade are engine cvars read at start (as on SotC-PC).
+        String grassShadows = str("grass_shadows");
+        if (grassShadows.equals("3") || grassShadows.equals("4")) {
+            for (String m : new String[]{"", "_BasePS4", "_Perf", "_Cinematic"})
+                cvars.append("r_virtualGeometryNumShadowCascades").append(m).append('=').append(grassShadows).append(' ');
+        }
+        String fade = str("grass_fade");
+        if (java.util.Arrays.asList("0.5", "0.75", "2", "3").contains(fade))
+            cvars.append("r_virtualGeometryFadeMultiplier=").append(fade).append(' ');
         cvars.append(str("engine_cvars"));
         env.put("SOTC_CVARS", cvars.toString().trim());
-        env.put("SOTC_GRASS", "1 1 1 1 1");
+        env.put("SOTC_GRASS", str("grass_distance") + " " + str("grass_height") + " " + str("weed_distance")
+                + " " + str("weed_height") + " " + str("grass_detail"));
         env.put("SOTC_RECORD_THREAD", bool("perf_record_thread") ? "1" : "0");
         if (!bool("perf_dma")) env.put("BB_DIRECT_MEMORY_ACCESS", "0");
 
@@ -294,7 +314,7 @@ final class Settings {
         env.put("SOTC_AUDIO_CHANNELS", str("audio_channels"));
         env.put("SOTC_SHADOW_REUSE", bool("shadow_reuse") ? "1" : "0");
         env.put("SOTC_OUTPUT_RES", str("output_res"));
-        env.put("SOTC_NEO", bool("neo") ? "1" : "0");
+        env.put("SOTC_NEO", "0");  // sotc-android: no PS4 Pro mode on Android
         env.put("SOTC_FRAMEGEN", "off");
 
         String textures = str("textures");
@@ -396,6 +416,7 @@ final class Settings {
         json.append("  \"textures\": \"").append(str("textures")).append("\",\n");
         json.append("  \"upscaler\": \"").append(str("upscaler")).append("\",\n");
         json.append("  \"sharpness\": \"").append(str("sharpness")).append("\",\n");
+        for (String k : GRASS_KEYS) json.append("  \"").append(k).append("\": \"").append(str(k)).append("\",\n");
         json.append("  \"show_fps\": ").append(bool("show_fps")).append(",\n");
         json.append("  \"shadow_reuse\": ").append(bool("shadow_reuse")).append("\n");
         json.append("}\n");
@@ -439,6 +460,11 @@ final class Settings {
             JSONObject json = new JSONObject(text);
             // The play mode keys first: changing one by hand makes the mode Custom (put).
             for (String key : new String[]{"fps_mode", "textures", "upscaler", "sharpness"}) {
+                if (!json.has(key)) continue;
+                String value = json.optString(key, str(key));
+                if (!value.equals(str(key))) put(key, value);
+            }
+            for (String key : GRASS_KEYS) {
                 if (!json.has(key)) continue;
                 String value = json.optString(key, str(key));
                 if (!value.equals(str(key))) put(key, value);

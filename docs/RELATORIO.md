@@ -4,6 +4,20 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 01/12/2026 — pendências: grama e modo PS4 Pro
+
+- **Grama do menu no Android:** o launcher só importava fps/texturas/upscaler; o `SOTC_GRASS` era fixo
+  em `1 1 1 1 1` e as sombras/esmaecimento nunca viravam cvar. Agora `Settings.java` importa e exporta
+  `grass_shadows/distance/height/weed_distance/weed_height/fade/detail`, monta `SOTC_GRASS` e as cvars
+  `r_virtualGeometryNumShadowCascades*=3` e `r_virtualGeometryFadeMultiplier` como o launcher do PC.
+  O launcher também importa o arquivo do menu antes de abrir o jogo (no autostart o onResume não
+  tinha rodado). **Testado no Odin:** com sombras 3, distância 2, esmaecimento 0,75 o ambiente do jogo
+  saiu com as cvars e `SOTC_GRASS=2 1 1 1 1`; jogo carregou e ficou a 30 FPS na torre (captura). Voltei
+  para o padrão do PS4.
+- **Modo PS4 Pro/Extremo removido** do launcher (lista Normal/Personalizado, `SOTC_NEO=0`, migração) e
+  escondido no menu do jogo. Captura do launcher conferida.
+- Ajuda desatualizada: já estava resolvida.
+
 ## 30/11/2026 — branch `fix/arena-import-crash-memoria`
 
 ### Feito

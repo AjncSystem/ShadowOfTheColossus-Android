@@ -153,12 +153,12 @@ O gargalo é a **CPU da thread de desenho** (~36 ms por quadro), não a GPU.
 ## 5. O que falta
 
 1. **Fechamento por memória em sessões longas** (principalmente em aparelhos de 8 GB).
-2. **As opções de grama do menu (sombras, esmaecimento) não são aplicadas no Android.**
+2. ~~Opções de grama do menu não aplicadas no Android~~ — **feito 01/12**: o launcher importa as 7 chaves de grama e gera `SOTC_GRASS` e as cvars de sombra/esmaecimento (como no PC).
 3. **FPS até 30** dentro do teto do modo padrão; o gargalo é a thread de desenho.
 4. Queda ocasional no carregamento (`BPE JobWorkerTh`, cerca de 1 em 3 sessões; problema antigo).
 5. `Vulkan device lost` raro (erro GPC do kgsl) em sessões longas.
-6. Textos desatualizados na aba Ajuda do menu do jogo ("Problemas conhecidos": queda 1/3, 7,8 GB).
-7. Os nomes "Modo PS4 Pro" e "Extremo" ainda aparecem no launcher (o Android só tem o modo normal).
+6. ~~Textos desatualizados na aba Ajuda~~ — já resolvido (conferido 01/12).
+7. ~~"Modo PS4 Pro"/"Extremo" no launcher~~ — **feito 01/12**: lista só Normal/Personalizado, `SOTC_NEO=0`, modo salvo pro/extremo vira personalizado; item "neo" escondido no menu do jogo.
 
 ---
 
