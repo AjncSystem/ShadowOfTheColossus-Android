@@ -23,3 +23,7 @@
   tela, travado no carregamento, jogo fechado) antes de continuar esperando.
 - Antes de dizer que algo foi corrigido, confira em mais de uma captura e na mesma situação em
   que o problema aparecia.
+
+## Releases
+
+- Notas de release em inglês, **profissionais e com todos os detalhes dos testes**: resumo; o que mudou (com a variável que desliga); ambiente de teste (aparelho, modo de desempenho, driver, versão do jogo, método); resultados (A/B automático e medição jogando, por cena); conferência de correção; o que foi testado e não ficou; limites conhecidos; como atualizar; SHA-256. Modelo: v0.78.7.
