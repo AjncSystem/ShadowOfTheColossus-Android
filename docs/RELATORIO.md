@@ -724,6 +724,11 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - A/B na torre: **29,91** contra 24,97 FPS; contador do overlay em 30 (verde); imagem limpa na captura. Usuário jogou em movimento no campo: **tudo limpo** (sem pontos nem manchas).
 - **Correção do usuário (jogando):** na torre fica em **26–27 FPS**; **30 FPS no mundo aberto** a caminho do 1º colosso. O 29,9 da medição automática é no ponto onde o save começa (câmera parada, de frente para o Santuário, mais longe).
 
+### 01/12/2026 18:40 — torre na vista do usuário (v0.78.6 debug com leitura direta)
+
+- Usuário parou na vista da torre onde via 26–27: log **29,9 FPS** (overlay 29); thread de desenho 27,6 ms/quadro (de 33), CP 17,5 ms, espera de leituras 9,6 ms (antes ~35), GPU 85%. Nessa vista e nesse momento o jogo está no limite de 30.
+- A diferença para os 26–27 vistos jogando é provavelmente aquecimento (frequência cai com o tempo), câmera em movimento (carregamento) ou o instante do contador.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
