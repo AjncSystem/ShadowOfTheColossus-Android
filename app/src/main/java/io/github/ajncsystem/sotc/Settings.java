@@ -89,7 +89,9 @@ final class Settings {
         DEFAULTS.put("vram_profile", "light");
         DEFAULTS.put("present_mode", "Fifo");
         DEFAULTS.put("show_fps", true);
-        DEFAULTS.put("ui_language", "");  // launcher language: "" = the device's, "pt", "en"
+        DEFAULTS.put("ui_language", "");
+        DEFAULTS.put("check_updates", true);  // look for a newer release at start (Updater)
+        DEFAULTS.put("skip_version", "");     // the release the player said "not now" to  // launcher language: "" = the device's, "pt", "en"
         DEFAULTS.put("shadow_reuse", false);  // the far shadows reused (the in-game menu's choice)
         DEFAULTS.put("skip_logos", false);
         DEFAULTS.put("skip_film", false);

@@ -93,6 +93,18 @@ public class LauncherActivity extends Activity {
         hideSystemBars();
     }
 
+    private boolean updateChecked = false;
+
+    @Override
+    protected void onPostResume() {
+        super.onPostResume();
+        // sotc: one look for a newer release per launcher start, as SotC-PC (Updater).
+        if (!updateChecked && settings.bool("check_updates")) {
+            updateChecked = true;
+            content.postDelayed(() -> checkUpdates(false), 2000);
+        }
+    }
+
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
@@ -434,6 +446,11 @@ public class LauncherActivity extends Activity {
 
         add(new View(this), matchWrap(dp(16), 0)); // spacer
 
+        label(L.t("Atualizações", "Updates"));
+        hint(L.t("Versão instalada: v", "Installed version: v") + BuildConfigLite.VERSION);
+        action(L.t("Procurar atualização", "Check for updates"), () -> checkUpdates(true));
+        toggle(L.t("Procurar atualizações ao abrir", "Check for updates at startup"), "check_updates");
+
         label(L.t("Atalhos no jogo (menu rápido: swipe borda esquerda / L3+R3)", "In game (quick menu: swipe from the left edge / L3+R3)"));
         hint(L.t("• FPS: 30 / 60 / Ilimitado\n", "• FPS: 30 / 60 / Unlimited\n")
                 + L.t("• Monitor de FPS: Escondido / Mostrado\n", "• FPS monitor: Hidden / Shown\n")
@@ -627,6 +644,126 @@ public class LauncherActivity extends Activity {
         startPreparation(prepared.getAbsolutePath(), afterSuccess);
     }
 
+
+    // ---- updates (Updater) --------------------------------------------------------------------
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        handleInstallStatus(intent);
+    }
+
+    /** The package installer's answer: ask the player to confirm, or say why it failed. */
+    private void handleInstallStatus(Intent intent) {
+        if (intent == null || !Updater.ACTION_STATUS.equals(intent.getAction())) return;
+        int status = intent.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999);
+        if (status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirm != null) startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } else if (status != android.content.pm.PackageInstaller.STATUS_SUCCESS) {
+            String msg = intent.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE);
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(L.t("Falha na atualização", "Update failed"))
+                    .setMessage(msg != null ? msg : String.valueOf(status))
+                    .setPositiveButton("OK", null).show();
+        }
+    }
+
+    private boolean checkingUpdate = false;
+
+    /** Looks for a newer release on GitHub (at start, or manual from the Help page). */
+    private void checkUpdates(boolean manual) {
+        if (checkingUpdate) return;
+        checkingUpdate = true;
+        if (manual) toast(L.t("Procurando atualização…", "Checking for updates…"));
+        new Thread(() -> {
+            Updater.Release r = null;
+            String error = null;
+            try {
+                r = Updater.latest();
+            } catch (Exception e) {
+                error = e.getMessage() != null ? e.getMessage() : e.toString();
+            }
+            final Updater.Release release = r;
+            final String err = error;
+            runOnUiThread(() -> {
+                checkingUpdate = false;
+                offerUpdate(release, err, manual);
+            });
+        }).start();
+    }
+
+    private void offerUpdate(Updater.Release r, String error, boolean manual) {
+        if (isFinishing()) return;
+        if (error != null || r == null || r.apkUrl.isEmpty()) {
+            if (manual) toast(L.t("Não foi possível procurar atualização: ", "Could not check for updates: ")
+                    + (error != null ? error : "?"));
+            return;
+        }
+        if (!Updater.isNewer(r.version, BuildConfigLite.VERSION)) {
+            if (manual) toast(String.format(L.t("Você já tem a versão mais recente (v%s).",
+                    "You have the latest version (v%s)."), BuildConfigLite.VERSION));
+            return;
+        }
+        if (!manual && r.version.equals(settings.str("skip_version"))) return;
+        String notes = Updater.shortNotes(r.notes);
+        String msg = String.format(L.t("Há uma versão nova: v%1$s (você tem v%2$s).",
+                "A new version is available: v%1$s (you have v%2$s)."), r.version, BuildConfigLite.VERSION)
+                + (notes.isEmpty() ? "" : "\n\n" + notes) + "\n\n"
+                + L.t("Baixar e instalar agora? Seus saves e ajustes são mantidos.",
+                "Download and install now? Your saves and settings are kept.");
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(L.t("Atualização disponível", "Update available"))
+                .setMessage(msg)
+                .setPositiveButton(L.t("Atualizar", "Update"), (d, w) -> installUpdate(r))
+                .setNegativeButton(L.t("Agora não", "Not now"), (d, w) -> settings.put("skip_version", r.version))
+                .show();
+    }
+
+    private void installUpdate(Updater.Release r) {
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            toast(L.t("Permita que este app instale apps e toque em Atualizar de novo.",
+                    "Allow this app to install apps, then tap Update again."));
+            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName())));
+            return;
+        }
+        android.app.ProgressDialog progress = new android.app.ProgressDialog(this);
+        progress.setTitle(L.t("Baixando a atualização", "Downloading the update"));
+        progress.setMessage("v" + r.version);
+        progress.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);
+        progress.setMax(100);
+        progress.setCancelable(false);
+        progress.show();
+        File apk = new File(getExternalCacheDir() != null ? getExternalCacheDir() : getCacheDir(), "update.apk");
+        new Thread(() -> {
+            String error = null;
+            try {
+                Updater.download(r, apk, (done, total) -> {
+                    if (total > 0) runOnUiThread(() -> progress.setProgress((int) (done * 100 / total)));
+                });
+            } catch (Exception e) {
+                error = e.getMessage() != null ? e.getMessage() : e.toString();
+            }
+            final String err = error;
+            runOnUiThread(() -> {
+                progress.dismiss();
+                String fail = err;
+                if (fail == null) {
+                    try {
+                        Updater.install(this, apk);
+                        return;
+                    } catch (Exception e) {
+                        fail = String.valueOf(e.getMessage());
+                    }
+                }
+                new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle(L.t("Falha na atualização", "Update failed"))
+                        .setMessage(fail).setPositiveButton("OK", null).show();
+            });
+        }).start();
+    }
+
     // ---- game ---------------------------------------------------------------------------------
 
     private void startGame() {
@@ -800,7 +937,7 @@ public class LauncherActivity extends Activity {
         c.setBackground(bg);
         content.addView(c, matchWrap(dp(12), 0));
         if (title != null) {
-            TextView t = text(title.toUpperCase(java.util.Locale.ROOT), 14, ACCENT);
+            TextView t = text(title.toUpperCase(java.util.Locale.ROOT), 16, ACCENT);
             t.setTypeface(Typeface.DEFAULT_BOLD);
             t.setLetterSpacing(0.08f);
             t.setPadding(0, 0, 0, dp(6));
@@ -832,13 +969,13 @@ public class LauncherActivity extends Activity {
     }
 
     private void value(String s) {
-        TextView t = text(s, 15, DIM);
+        TextView t = text(s, 17, DIM);
         t.setPadding(0, dp(2), 0, dp(6));
         add(t);
     }
 
     private void hint(String s) {
-        TextView t = text(s, 13, DIM);
+        TextView t = text(s, 15, DIM);
         t.setLineSpacing(0, 1.15f);
         t.setPadding(0, dp(2), 0, dp(6));
         add(t);
@@ -853,8 +990,8 @@ public class LauncherActivity extends Activity {
         l.addView(mark);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.addView(text(what, 16, TEXT));
-        col.addView(text(detail, 13, DIM));
+        col.addView(text(what, 18, TEXT));
+        col.addView(text(detail, 15, DIM));
         l.addView(col);
         add(l);
     }
@@ -869,14 +1006,14 @@ public class LauncherActivity extends Activity {
         r.setFocusable(true);
         r.setClickable(true);
         r.setBackground(rowBackground());
-        TextView t = text(title, 16, TEXT);
+        TextView t = text(title, 18, TEXT);
         r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         return r;
     }
 
     private void choice(String title, String[][] options, String current, Pick pick) {
         LinearLayout r = settingRow(title);
-        TextView pill = text(Settings.label(options, current) + "  ▾", 15, TEXT);
+        TextView pill = text(Settings.label(options, current) + "  ▾", 17, TEXT);
         pill.setPadding(dp(14), dp(9), dp(14), dp(9));
         GradientDrawable pb = rounded(ITEM, 0);
         pb.setCornerRadius(dp(10));
@@ -925,7 +1062,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void text(String title, String key, boolean multiline) {
-        TextView t = text(title, 15, TEXT);
+        TextView t = text(title, 17, TEXT);
         t.setPadding(0, dp(8), 0, dp(6));
         add(t);
         EditText e = new EditText(this);
@@ -981,7 +1118,7 @@ public class LauncherActivity extends Activity {
         Button b = new Button(this);
         b.setText(s);
         b.setTextColor(primary ? 0xFF101418 : TEXT);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         b.setAllCaps(primary);
         b.setPadding(dp(16), dp(12), dp(16), dp(12));
         b.setBackground(itemBackground(primary));

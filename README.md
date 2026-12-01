@@ -14,7 +14,7 @@ The app builds the game image on the device the first time (no PC needed) and st
   <img src="docs/images/gameplay2.jpg" alt="Gameplay on the AYN Odin 3" width="100%">
 </p>
 
-> **Status (v0.78.3):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830).
+> **Status (v0.78.4):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830).
 > About 24–27 FPS in the open field with the device in its default performance mode, target 30 FPS.
 > Other Adreno 8xx devices should work but have not been tested. Please report what you see!
 
@@ -50,6 +50,9 @@ This project does not contain the game, firmware or any Sony keys.
    on the device, which takes from a few seconds to a minute. Then the game starts.
 
 That's it. The video driver (a custom Turnip build) is included in the APK.
+
+**Updates:** from v0.78.4 on, the launcher checks GitHub at start and offers new versions: tap **Update**, allow
+"install unknown apps" for it the first time, and confirm. Saves and settings are kept.
 
 > **Sound (optional):** to get audio, copy `libSceUlt.sprx` and `libSceNgs2.sprx` from **your own PS4**
 > (they are in `/system/exe`) to a folder on the device and pick it in

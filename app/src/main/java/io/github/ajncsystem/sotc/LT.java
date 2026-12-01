@@ -33,6 +33,7 @@ final class LT {
         MAP.put("Abrir GitHub do Porte", new String[]{"Abrir el GitHub del port", "打开移植项目的 GitHub", "포트 GitHub 열기", "Открыть GitHub порта"});
         MAP.put("Abrir pasta do app", new String[]{"Abrir carpeta de la app", "打开应用文件夹", "앱 폴더 열기", "Открыть папку приложения"});
         MAP.put("Acesso direto à memória (DMA)", new String[]{"Acceso directo a memoria (DMA)", "直接内存访问（DMA）", "직접 메모리 접근 (DMA)", "Прямой доступ к памяти (DMA)"});
+        MAP.put("Agora não", new String[]{"Ahora no", "以后再说", "나중에", "Не сейчас"});
         MAP.put("Ajuda", new String[]{"Ayuda", "帮助", "도움말", "Справка"});
         MAP.put("Alemão", new String[]{"Alemán", "德语", "독일어", "Немецкий"});
         MAP.put("Alta", new String[]{"Alta", "高", "높음", "Высокая"});
@@ -42,11 +43,16 @@ final class LT {
         MAP.put("Antisserrilhado temporal (TAA)", new String[]{"Antialiasing temporal (TAA)", "时间性抗锯齿（TAA）", "시간적 안티에일리어싱 (TAA)", "Временное сглаживание (TAA)"});
         MAP.put("Apresentação", new String[]{"Presentación", "呈现模式", "표시 방식", "Режим вывода"});
         MAP.put("Atalhos no jogo (menu rápido: swipe borda esquerda / L3+R3)", new String[]{"En el juego (menú rápido: desliza desde el borde izquierdo / L3+R3)", "游戏内（快捷菜单：从左边缘滑动 / L3+R3）", "게임 중 (빠른 메뉴: 왼쪽 가장자리에서 밀기 / L3+R3)", "В игре (быстрое меню: свайп от левого края / L3+R3)"});
+        MAP.put("Atualizar", new String[]{"Actualizar", "更新", "업데이트", "Обновить"});
+        MAP.put("Atualização disponível", new String[]{"Actualización disponible", "有可用更新", "업데이트 있음", "Доступно обновление"});
+        MAP.put("Atualizações", new String[]{"Actualizaciones", "更新", "업데이트", "Обновления"});
         MAP.put("Automático (o do jogo)", new String[]{"Automático (el del juego)", "自动（游戏设置）", "자동 (게임 설정)", "Авто (как в игре)"});
         MAP.put("Automático (pela RAM do aparelho)", new String[]{"Automático (según la RAM del dispositivo)", "自动（按设备内存）", "자동 (기기 RAM 기준)", "Авто (по ОЗУ устройства)"});
         MAP.put("Autoteste do FEX ao abrir", new String[]{"Autoprueba de FEX al iniciar", "启动时运行 FEX 自检", "시작 시 FEX 자체 테스트", "Самотест FEX при запуске"});
         MAP.put("Avançado", new String[]{"Avanzado", "高级", "고급", "Дополнительно"});
         MAP.put("Baixa", new String[]{"Baja", "低", "낮음", "Низкая"});
+        MAP.put("Baixando a atualização", new String[]{"Descargando la actualización", "正在下载更新", "업데이트 다운로드 중", "Загрузка обновления"});
+        MAP.put("Baixar e instalar agora? Seus saves e ajustes são mantidos.", new String[]{"¿Descargar e instalar ahora? Tus partidas y ajustes se conservan.", "现在下载并安装？存档和设置会保留。", "지금 다운로드해 설치할까요? 저장 데이터와 설정은 유지됩니다.", "Скачать и установить сейчас? Сохранения и настройки останутся."});
         MAP.put("Barra de desempenho no topo (FPS, CPU, GPU, RAM, VRAM, bateria)", new String[]{"Barra de rendimiento arriba (FPS, CPU, GPU, RAM, VRAM, batería)", "顶部性能栏（FPS、CPU、GPU、内存、显存、电池）", "상단 성능 표시줄 (FPS, CPU, GPU, RAM, VRAM, 배터리)", "Панель производительности сверху (FPS, ЦП, ГП, ОЗУ, видеопамять, батарея)"});
         MAP.put("Baseado no SotC-PC, shadPS4, FEXCore e Turnip (Mesa freedreno). GPL-2.0.", new String[]{"Basado en SotC-PC, shadPS4, FEXCore y Turnip (Mesa freedreno). GPL-2.0.", "基于 SotC-PC、shadPS4、FEXCore 和 Turnip（Mesa freedreno）。GPL-2.0。", "SotC-PC, shadPS4, FEXCore, Turnip(Mesa freedreno) 기반. GPL-2.0.", "Основан на SotC-PC, shadPS4, FEXCore и Turnip (Mesa freedreno). GPL-2.0."});
         MAP.put("Bem-vindo ao Shadow of the Colossus", new String[]{"Bienvenido a Shadow of the Colossus", "欢迎来到 Shadow of the Colossus", "Shadow of the Colossus에 오신 것을 환영합니다", "Добро пожаловать в Shadow of the Colossus"});
@@ -85,11 +91,13 @@ final class LT {
         MAP.put("FIFO (VSync, padrão)", new String[]{"FIFO (VSync, predeterminado)", "FIFO（垂直同步，默认）", "FIFO (VSync, 기본)", "FIFO (VSync, по умолчанию)"});
         MAP.put("FPS dinâmico (cai para um passo estável quando 60 não dá)", new String[]{"FPS dinámicos (baja a un paso estable cuando no llega a 60)", "动态帧率（达不到 60 时降到稳定档位）", "동적 FPS (60이 안 되면 안정적인 단계로 낮춤)", "Динамический FPS (снижается до стабильного шага, если 60 не держится)"});
         MAP.put("FSR 1 (nítido)", new String[]{"FSR 1 (nítido)", "FSR 1（清晰）", "FSR 1 (선명)", "FSR 1 (чётко)"});
+        MAP.put("Falha na atualização", new String[]{"Falló la actualización", "更新失败", "업데이트 실패", "Ошибка обновления"});
         MAP.put("Falha na preparação", new String[]{"Falló la preparación", "准备失败", "준비 실패", "Ошибка подготовки"});
         MAP.put("Fechar", new String[]{"Cerrar", "关闭", "닫기", "Закрыть"});
         MAP.put("Francês", new String[]{"Francés", "法语", "프랑스어", "Французский"});
         MAP.put("Gera a imagem no próprio aparelho — não precisa de PC. Leva 30-60 segundos.", new String[]{"Crea la imagen en el propio dispositivo, sin PC. Tarda 30-60 segundos.", "直接在设备上生成镜像，无需电脑。需要 30-60 秒。", "기기에서 직접 이미지를 만듭니다. PC가 필요 없습니다. 30-60초 걸립니다.", "Создаёт образ прямо на устройстве, без ПК. Занимает 30-60 секунд."});
         MAP.put("Gravação de comandos Vulkan em thread própria", new String[]{"Grabación de comandos Vulkan en su propio hilo", "在独立线程中录制 Vulkan 命令", "Vulkan 명령을 별도 스레드에서 기록", "Запись команд Vulkan в отдельном потоке"});
+        MAP.put("Há uma versão nova: v%1$s (você tem v%2$s).", new String[]{"Hay una versión nueva: v%1$s (tienes v%2$s).", "有新版本：v%1$s（当前 v%2$s）。", "새 버전이 있습니다: v%1$s (현재 v%2$s).", "Доступна новая версия: v%1$s (у вас v%2$s)."});
         MAP.put("Idioma do jogo", new String[]{"Idioma del juego", "游戏语言", "게임 언어", "Язык игры"});
         MAP.put("Idioma do launcher", new String[]{"Idioma del launcher", "启动器语言", "런처 언어", "Язык лаунчера"});
         MAP.put("Ilimitado (acima de 60)", new String[]{"Ilimitado (más de 60)", "无限制（高于 60）", "무제한 (60 이상)", "Без ограничений (выше 60)"});
@@ -133,6 +141,7 @@ final class LT {
         MAP.put("Nome do jogador", new String[]{"Nombre del jugador", "玩家名称", "플레이어 이름", "Имя игрока"});
         MAP.put("Normal (PS4 puro)", new String[]{"Normal (PS4 puro)", "普通（原版 PS4）", "일반 (순수 PS4)", "Обычный (чистая PS4)"});
         MAP.put("Não deu para importar: ", new String[]{"No se pudo importar: ", "无法导入：", "가져올 수 없음: ", "Не удалось импортировать: "});
+        MAP.put("Não foi possível procurar atualização: ", new String[]{"No se pudo buscar actualización: ", "无法检查更新：", "업데이트를 확인할 수 없음: ", "Не удалось проверить обновления: "});
         MAP.put("Névoa atmosférica", new String[]{"Niebla atmosférica", "大气雾效", "대기 안개", "Атмосферный туман"});
         MAP.put("O app gera os arquivos necessários automaticamente a partir do seu dump — sem precisar de PC! ", new String[]{"La app crea los archivos necesarios a partir de tu dump, sin PC. ", "应用会根据你的 dump 自动生成所需文件，无需电脑。", "앱이 덤프에서 필요한 파일을 자동으로 만듭니다. PC가 필요 없습니다. ", "Приложение само создаёт нужные файлы из вашего дампа, без ПК. "});
         MAP.put("O controle do Odin 3 é o controle do PS4: A = ✕, B = ○, X = □, Y = △, L1/R1, L2/R2, ", new String[]{"Los controles del Odin 3 son el mando de PS4: A = ✕, B = ○, X = □, Y = △, L1/R1, L2/R2, ", "Odin 3 的按键即 PS4 手柄：A = ✕，B = ○，X = □，Y = △，L1/R1，L2/R2，", "Odin 3 컨트롤러는 PS4 패드입니다: A = ✕, B = ○, X = □, Y = △, L1/R1, L2/R2, ", "Кнопки Odin 3 — это геймпад PS4: A = ✕, B = ○, X = □, Y = △, L1/R1, L2/R2, "});
@@ -155,6 +164,7 @@ final class LT {
         MAP.put("Pasta do jogo não configurada", new String[]{"Carpeta del juego no configurada", "未设置游戏文件夹", "게임 폴더가 설정되지 않음", "Папка игры не задана"});
         MAP.put("Perfil de memória", new String[]{"Perfil de memoria", "内存配置", "메모리 프로필", "Профиль памяти"});
         MAP.put("Permissão de arquivos", new String[]{"Acceso a archivos", "文件权限", "파일 권한", "Доступ к файлам"});
+        MAP.put("Permita que este app instale apps e toque em Atualizar de novo.", new String[]{"Permite que esta app instale apps y toca Actualizar de nuevo.", "请允许此应用安装应用，然后再次点击“更新”。", "이 앱의 앱 설치를 허용한 뒤 업데이트를 다시 누르세요.", "Разрешите этому приложению устанавливать приложения и снова нажмите «Обновить»."});
         MAP.put("Personalizado", new String[]{"Personalizado", "自定义", "사용자 지정", "Свой"});
         MAP.put("Português (Brasil)", new String[]{"Portugués (Brasil)", "葡萄牙语（巴西）", "포르투갈어 (브라질)", "Португальский (Бразилия)"});
         MAP.put("Português (Portugal)", new String[]{"Portugués (Portugal)", "葡萄牙语（葡萄牙）", "포르투갈어 (포르투갈)", "Португальский (Португалия)"});
@@ -162,6 +172,9 @@ final class LT {
         MAP.put("Preparando o jogo", new String[]{"Preparando el juego", "正在准备游戏", "게임 준비 중", "Подготовка игры"});
         MAP.put("Preparação concluída com sucesso!", new String[]{"¡Preparación terminada!", "准备完成！", "준비 완료!", "Подготовка завершена!"});
         MAP.put("Pro (PS4 Pro + qualidade)", new String[]{"Pro (PS4 Pro + calidad)", "Pro（PS4 Pro + 画质）", "Pro (PS4 Pro + 품질)", "Pro (PS4 Pro + качество)"});
+        MAP.put("Procurando atualização…", new String[]{"Buscando actualización…", "正在检查更新…", "업데이트 확인 중…", "Поиск обновления…"});
+        MAP.put("Procurar atualização", new String[]{"Buscar actualización", "检查更新", "업데이트 확인", "Проверить обновления"});
+        MAP.put("Procurar atualizações ao abrir", new String[]{"Buscar actualizaciones al abrir", "启动时检查更新", "시작할 때 업데이트 확인", "Проверять обновления при запуске"});
         MAP.put("Procurar de novo", new String[]{"Buscar de nuevo", "重新搜索", "다시 찾기", "Искать снова"});
         MAP.put("Procurar no aparelho", new String[]{"Buscar en el dispositivo", "在设备上搜索", "기기에서 찾기", "Найти на устройстве"});
         MAP.put("Procurar novamente", new String[]{"Buscar de nuevo", "重新搜索", "다시 찾기", "Искать снова"});
@@ -194,8 +207,10 @@ final class LT {
         MAP.put("Ver Changelog (Releases)", new String[]{"Ver cambios (Releases)", "查看更新日志（Releases）", "변경 기록 보기 (Releases)", "Список изменений (Releases)"});
         MAP.put("Ver o relatório da última sessão", new String[]{"Ver el informe de la última sesión", "查看上次运行报告", "마지막 세션 보고서 보기", "Отчёт о последнем сеансе"});
         MAP.put("Versão do porte", new String[]{"Versión del port", "移植版本", "포트 버전", "Версия порта"});
+        MAP.put("Versão instalada: v", new String[]{"Versión instalada: v", "已安装版本：v", "설치된 버전: v", "Установленная версия: v"});
         MAP.put("Vibração", new String[]{"Vibración", "震动", "진동", "Вибрация"});
         MAP.put("Vinheta (cantos escurecidos)", new String[]{"Viñeta (esquinas oscurecidas)", "暗角（边角变暗）", "비네트 (모서리 어둡게)", "Виньетка (затемнённые углы)"});
+        MAP.put("Você já tem a versão mais recente (v%s).", new String[]{"Ya tienes la versión más reciente (v%s).", "已是最新版本（v%s）。", "최신 버전입니다 (v%s).", "У вас последняя версия (v%s)."});
         MAP.put("a jogatina; o launcher guarda a última escolha.", new String[]{"juegas; el launcher guarda la última elección.", "游戏时更改这些选项；启动器会保存最后的选择。", "플레이 중에 이 옵션을 바꿀 수 있고, 런처는 마지막 선택을 저장합니다.", "во время игры; лаунчер запоминает последний выбор."});
         MAP.put("acesso a todos os arquivos liberado", new String[]{"acceso a todos los archivos concedido", "已允许访问所有文件", "모든 파일 접근 허용됨", "доступ ко всем файлам разрешён"});
         MAP.put("ainda não preparada", new String[]{"aún no preparada", "尚未准备", "아직 준비되지 않음", "ещё не подготовлен"});

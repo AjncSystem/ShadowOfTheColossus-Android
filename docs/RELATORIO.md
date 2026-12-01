@@ -656,6 +656,12 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Menu do jogo (`4feb247` + este): gaveta de altura inteira, seções VÍDEO E DESEMPENHO / CONTROLES / MAIS, ícone + nome + valor embaixo; tocar abre a lista de escolhas (bolinhas, Cancelar); controle continua com ◀ ▶. Usuário pediu letras maiores (celular de tela pequena): nome 42, valor 30, lista 38; a gaveta rola com o dedo (barra de rolagem) e acompanha o item no controle.
 - Conferido no Odin: gaveta, rolagem até Ajuda, toque em Texturas abre a lista depois de rolar, Cancelar fecha.
 
+### 01/12/2026 11:15–11:35 — atualização automática no launcher (como o PC) e v0.78.4
+
+- `Updater.java`: ao abrir (2 s depois) lê a última release do GitHub; se mais nova e não recusada antes, mostra as novidades com Atualizar / Agora não; baixa o APK com barra de progresso e entrega ao PackageInstaller (o Android pede a confirmação). Ajuda → Atualizações: versão instalada, Procurar atualização, Procurar ao abrir. Permissões novas: INTERNET e REQUEST_INSTALL_PACKAGES; LauncherActivity singleTop (retorno do instalador). 6 idiomas.
+- Teste no Odin com o build marcado 0.78.2: aviso da v0.78.3 apareceu sozinho; Android pediu "Permitir desta fonte" (usuário ligou); download 0→100%; "Quer atualizar esse app?"; ATUALIZAR → recusado por assinatura (app instalado é debug), launcher mostrou o motivo. Com APKs da release (mesma assinatura) a instalação passa.
+- Launcher: letras ~15% maiores. v0.78.4 publicada (quem tem 0.78.3 instala esta à mão uma vez; depois, pelo launcher).
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
