@@ -649,6 +649,13 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Cena parecida (frente do Santuário, perto da escadaria), 720p interno nos dois, modo padrão do Odin: **Daedalus 12–16 FPS** (contador deles: 16, 14, 12, 12, 14; GPU ~52%, CPU ~47%) contra **~23 FPS no nosso v0.78.3**.
 - Conclusão: o AOT não deixa o jogo mais rápido aqui; o limite é a parte de GPU (thread de desenho), que nos dois é código nativo. Seguir otimizando a thread de desenho.
 
+### 01/12/2026 11:00–11:30 — launcher e menu do jogo no estilo do Daedalus (pedido do usuário)
+
+- Mantidas as nossas opções, funções e cores; só o layout segue o Daedalus.
+- Launcher (`7f2513a`): cartões com título dourado em maiúsculas, linhas nome à esquerda / valor (pílula ▾) ou chave à direita, explicações menores; Imagem e FPS e Controles e som divididos em seções (6 idiomas).
+- Menu do jogo (`4feb247` + este): gaveta de altura inteira, seções VÍDEO E DESEMPENHO / CONTROLES / MAIS, ícone + nome + valor embaixo; tocar abre a lista de escolhas (bolinhas, Cancelar); controle continua com ◀ ▶. Usuário pediu letras maiores (celular de tela pequena): nome 42, valor 30, lista 38; a gaveta rola com o dedo (barra de rolagem) e acompanha o item no controle.
+- Conferido no Odin: gaveta, rolagem até Ajuda, toque em Texturas abre a lista depois de rolar, Cancelar fecha.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento

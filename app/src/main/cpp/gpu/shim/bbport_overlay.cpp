@@ -2343,6 +2343,10 @@ struct DrawerState {
     float x = 0.0f, y = 0.0f;  // the pointer, as a fraction of the screen
     bool tap = false;          // a tap happened
     float tap_x = 0.0f, tap_y = 0.0f;
+    float scroll = 0.0f;      // sotc: the rows' scroll, in pixels of the image (DrawDrawer clamps it)
+    float last_y = 0.0f;      // the pointer's last y while scrolling (fraction of the screen)
+    bool scrolling = false;   // the press became a vertical drag inside the open drawer
+    float scroll_frac = 0.0f; // scroll requested by the gesture, as a fraction of the screen height
 };
 DrawerState drawer;  // under imgui_mutex
 
@@ -2476,12 +2480,12 @@ DrawerLayout DrawerLayoutFor(float W, float H) {
     }
     const float u = std::max(0.5f, std::min(W / 1920.0f, H / 1080.0f));
     DrawerLayout l;
-    l.panel_w = 720.0f * u;
-    l.header_h = 58.0f * u;
-    l.row_h = 78.0f * u;
+    l.panel_w = 880.0f * u;
+    l.header_h = 76.0f * u;
+    l.row_h = 104.0f * u;
     l.gap = 0.0f;
-    l.section_h = 40.0f * u;
-    l.footer_h = 40.0f * u;
+    l.section_h = 58.0f * u;
+    l.footer_h = 56.0f * u;
     l.handle_w = 32.0f * u;  // wider handle: easier to find and tap
     l.handle_h = 150.0f * u;
     l.panel_y = 0.0f;
@@ -2539,10 +2543,10 @@ struct PickBox {
 };
 PickBox DrawerPickBox(float W, float H, float u, size_t count) {
     PickBox b;
-    b.w = 760.0f * u;
-    b.title_h = 84.0f * u;
-    b.item_h = 76.0f * u;
-    b.cancel_h = 76.0f * u;
+    b.w = 940.0f * u;
+    b.title_h = 104.0f * u;
+    b.item_h = 96.0f * u;
+    b.cancel_h = 96.0f * u;
     b.h = b.title_h + b.item_h * float(count) + b.cancel_h;
     b.x = (W - b.w) * 0.5f;
     b.y = std::max(8.0f * u, (H - b.h) * 0.5f);
@@ -2580,6 +2584,28 @@ void DrawDrawer() {
     const float u = std::max(0.5f, std::min(W / 1920.0f, H / 1080.0f));
     const DrawerLayout l = DrawerLayoutFor(W, H);
     const std::vector<DrawerItem> items = DrawerItems(l);
+    // sotc: the rows scroll between the top line and the footer (big text on small phones).
+    const float view_top = l.header_h, view_bottom = l.panel_h - l.footer_h;
+    const float content_end = items.empty() ? 0.0f : items.back().y + items.back().h + 8.0f * u;
+    const float max_scroll = std::max(0.0f, content_end - view_bottom);
+    drawer.scroll += drawer.scroll_frac * H;
+    drawer.scroll_frac = 0.0f;
+    static int shown_row = -1;  // the controller's row is kept in view when it changes
+    if (drawer.row != shown_row) {
+        shown_row = drawer.row;
+        for (const DrawerItem& it : items) {
+            if (it.row != drawer.row) {
+                continue;
+            }
+            const float top = it.y - drawer.scroll, bottom = top + it.h;
+            if (top < view_top) {
+                drawer.scroll -= view_top - top;
+            } else if (bottom > view_bottom) {
+                drawer.scroll += bottom - view_bottom;
+            }
+        }
+    }
+    drawer.scroll = std::clamp(drawer.scroll, 0.0f, max_scroll);
 
     // The slide: the panel comes in from the left edge.
     const bool open = drawer_open.load(std::memory_order_relaxed);
@@ -2651,7 +2677,9 @@ void DrawDrawer() {
             const float panel_y = o.y + l.panel_y;
             if (tx >= panel_x && tx <= panel_x + l.panel_w && ty >= panel_y && ty <= panel_y + l.panel_h) {
                 for (const DrawerItem& it : items) {
-                    if (it.row < 0 || ty < panel_y + it.y || ty >= panel_y + it.y + it.h) {
+                    const float iy = panel_y + it.y - drawer.scroll;
+                    if (it.row < 0 || ty < iy || ty >= iy + it.h || ty < panel_y + view_top ||
+                        ty >= panel_y + view_bottom) {
                         continue;
                     }
                     DrawerRow& row = drawer_rows[size_t(it.row)];
@@ -2740,14 +2768,18 @@ void DrawDrawer() {
             d->AddLine(ImVec2(pb.x, pa.y), ImVec2(pb.x, pb.y), Pal::GoldDeep, 1.5f * u);
             const float pad = 36.0f * u;
             // The top line: how to close it (as Daedalus's "swipe left or press A to go back").
-            PutText(d, 19.0f * u, ImVec2(pa.x + pad, pa.y + 20.0f * u), Pal::SandDim,
+            PutText(d, 24.0f * u, ImVec2(pa.x + pad, pa.y + 22.0f * u), Pal::SandDim,
                     L("L3 + R3 abre e fecha · toque fora fecha", "L3 + R3 opens and closes · a tap outside closes"));
+            d->PushClipRect(ImVec2(pa.x, pa.y + view_top), ImVec2(pb.x, pa.y + view_bottom), true);
             for (const DrawerItem& it : items) {
-                const float y = panel_y + it.y;
+                const float y = panel_y + it.y - drawer.scroll;
+                if (y + it.h < pa.y + view_top || y > pa.y + view_bottom) {
+                    continue;
+                }
                 if (it.row < 0) {
                     // A section title: gold, uppercase, spaced.
                     const DrawerRow& first = drawer_rows[size_t(-1 - it.row)];
-                    PutText(d, 22.0f * u, ImVec2(pa.x + pad, y + 10.0f * u), Pal::Gold, first.section.c_str());
+                    PutText(d, 28.0f * u, ImVec2(pa.x + pad, y + 14.0f * u), Pal::Gold, first.section.c_str());
                     continue;
                 }
                 const DrawerRow& row = drawer_rows[size_t(it.row)];
@@ -2757,9 +2789,9 @@ void DrawDrawer() {
                     d->AddRectFilled(ra, rb, Pal::PanelSel, 10.0f * u);
                     d->AddRectFilled(ra, ImVec2(ra.x + 4.0f * u, rb.y), Pal::Gold, 2.0f * u);
                 }
-                DrawRowIcon(d, ImVec2(pa.x + pad + 14.0f * u, y + it.h * 0.5f), u, row,
+                DrawRowIcon(d, ImVec2(pa.x + pad + 18.0f * u, y + it.h * 0.5f), u * 1.35f, row,
                             on ? Pal::GoldBright : Pal::Gold);
-                const float text_x = pa.x + pad + 50.0f * u;
+                const float text_x = pa.x + pad + 66.0f * u;
                 const float text_w = rb.x - text_x - 16.0f * u;
                 std::string value;
                 if (row.help || row.action) {
@@ -2768,7 +2800,7 @@ void DrawDrawer() {
                     const int now = row.get();
                     value = (now >= 0 && now < int(row.values.size())) ? row.values[size_t(now)] : std::string("—");
                 }
-                const float name_px = 33.0f * u, value_px = 23.0f * u;
+                const float name_px = 42.0f * u, value_px = 30.0f * u;
                 const std::string name = Fit(name_px, row.label, text_w);
                 const std::string val = Fit(value_px, value, text_w);
                 const float block = MeasureText(name_px, "Ag").y + 2.0f * u + MeasureText(value_px, "Ag").y;
@@ -2776,6 +2808,15 @@ void DrawDrawer() {
                 PutText(d, name_px, ImVec2(text_x, ty0), on ? Pal::GoldBright : Pal::Sand, name.c_str());
                 PutText(d, value_px, ImVec2(text_x, ty0 + MeasureText(name_px, "Ag").y + 2.0f * u),
                         Pal::SandDim, val.c_str());
+            }
+            d->PopClipRect();
+            // sotc: the scroll bar, when the rows do not fit.
+            if (max_scroll > 0.0f) {
+                const float track = view_bottom - view_top;
+                const float bar = std::max(40.0f * u, track * track / (track + max_scroll));
+                const float by = pa.y + view_top + (track - bar) * (drawer.scroll / max_scroll);
+                d->AddRectFilled(ImVec2(pb.x - 8.0f * u, by), ImVec2(pb.x - 3.0f * u, by + bar), Pal::GoldDeep,
+                                 3.0f * u);
             }
             // The footer: the port and its version, and the frame rate.
             static const std::string footer = [] {
@@ -2785,9 +2826,9 @@ void DrawDrawer() {
             char fps[32];
             std::snprintf(fps, sizeof(fps), "%.0f FPS", frame_ms_avg > 0.0f ? 1000.0f / frame_ms_avg : 0.0f);
             const float fy = pb.y - l.footer_h + 10.0f * u;
-            PutText(d, 17.0f * u, ImVec2(pa.x + pad, fy), Pal::SandDim, footer.c_str());
-            const ImVec2 fs = MeasureText(17.0f * u, fps);
-            PutText(d, 17.0f * u, ImVec2(pb.x - pad - fs.x, fy), Pal::Gold, fps);
+            PutText(d, 22.0f * u, ImVec2(pa.x + pad, fy), Pal::SandDim, footer.c_str());
+            const ImVec2 fs = MeasureText(22.0f * u, fps);
+            PutText(d, 22.0f * u, ImVec2(pb.x - pad - fs.x, fy), Pal::Gold, fps);
 
             // The choice list of a row (as Daedalus's dialog): radio dots, "cancel" at the bottom.
             if (drawer_pick >= 0 && drawer_pick < int(drawer_rows.size())) {
@@ -2797,23 +2838,23 @@ void DrawDrawer() {
                 d->AddRectFilled(o, ImVec2(o.x + W, o.y + H), IM_COL32(0, 0, 0, 90));
                 d->AddRectFilled(ba, bb, IM_COL32(40, 44, 50, 252), 14.0f * u);
                 d->AddRect(ba, bb, Pal::GoldDeep, 14.0f * u, 0, 1.2f * u);
-                PutText(d, 34.0f * u, ImVec2(ba.x + 30.0f * u, ba.y + 22.0f * u), Pal::GoldBright, row.label.c_str());
+                PutText(d, 42.0f * u, ImVec2(ba.x + 34.0f * u, ba.y + 26.0f * u), Pal::GoldBright, row.label.c_str());
                 const int now = row.get();
                 for (size_t i = 0; i < row.values.size(); ++i) {
                     const float iy = ba.y + b.title_h + b.item_h * float(i);
-                    const ImVec2 c(ba.x + 48.0f * u, iy + b.item_h * 0.5f);
+                    const ImVec2 c(ba.x + 56.0f * u, iy + b.item_h * 0.5f);
                     const bool sel = int(i) == now;
-                    d->AddCircle(c, 15.0f * u, sel ? Pal::Gold : Pal::SandDim, 0, 2.6f * u);
+                    d->AddCircle(c, 19.0f * u, sel ? Pal::Gold : Pal::SandDim, 0, 3.0f * u);
                     if (sel) {
-                        d->AddCircleFilled(c, 8.0f * u, Pal::Gold);
+                        d->AddCircleFilled(c, 10.0f * u, Pal::Gold);
                     }
-                    const ImVec2 vs = MeasureText(31.0f * u, row.values[i].c_str());
-                    PutText(d, 31.0f * u, ImVec2(ba.x + 84.0f * u, iy + (b.item_h - vs.y) * 0.5f),
+                    const ImVec2 vs = MeasureText(38.0f * u, row.values[i].c_str());
+                    PutText(d, 38.0f * u, ImVec2(ba.x + 100.0f * u, iy + (b.item_h - vs.y) * 0.5f),
                             sel ? Pal::GoldBright : Pal::Sand, row.values[i].c_str());
                 }
                 const char* cancel = L("Cancelar", "Cancel");
-                const ImVec2 cs = MeasureText(27.0f * u, cancel);
-                PutText(d, 27.0f * u, ImVec2(bb.x - 30.0f * u - cs.x, bb.y - b.cancel_h * 0.5f - cs.y * 0.5f), Pal::Gold,
+                const ImVec2 cs = MeasureText(34.0f * u, cancel);
+                PutText(d, 34.0f * u, ImVec2(bb.x - 36.0f * u - cs.x, bb.y - b.cancel_h * 0.5f - cs.y * 0.5f), Pal::Gold,
                         cancel);
             }
         }
@@ -2915,11 +2956,21 @@ bool DrawerGesture(const SDL_Event& event) {
         drawer.dragged = false;
         drawer.press_x = fx;
         drawer.press_y = fy;
+        drawer.last_y = fy;
+        drawer.scrolling = false;
     }
     drawer.x = fx;
     drawer.y = fy;
     if (motion && drawer.press) {
         const float dx = fx - drawer.press_x;
+        const float dy = fy - drawer.press_y;
+        // sotc: a vertical drag inside the open drawer scrolls its rows.
+        if (open && !drawer.dragged && (drawer.scrolling || (std::fabs(dy) > 0.02f && std::fabs(dy) > std::fabs(dx)))) {
+            drawer.scrolling = true;
+            drawer.scroll_frac += drawer.last_y - fy;
+            drawer.last_y = fy;
+            return true;
+        }
         if (drawer.can_drag && dx > 0.04f) {
             drawer.dragged = true;
             SetDrawerOpen(true);
@@ -2931,12 +2982,13 @@ bool DrawerGesture(const SDL_Event& event) {
     if (up && drawer.press) {
         drawer.press = false;
         const float moved = std::fabs(fx - drawer.press_x) + std::fabs(fy - drawer.press_y);
-        if (!drawer.dragged && moved < 0.03f) {
+        if (!drawer.dragged && !drawer.scrolling && moved < 0.03f) {
             drawer.tap = true;
             drawer.tap_x = fx;
             drawer.tap_y = fy;
         }
         drawer.dragged = false;
+        drawer.scrolling = false;
     }
     return true;
 }
