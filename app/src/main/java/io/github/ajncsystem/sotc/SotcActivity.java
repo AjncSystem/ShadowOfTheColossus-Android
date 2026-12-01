@@ -42,6 +42,7 @@ public class SotcActivity extends SDLActivity {
         } catch (Exception e) {
             Log.e(TAG, "cannot set the native environment", e);
         }
+        MemWatch.start(this);
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }

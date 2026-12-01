@@ -4,6 +4,30 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 01/12/2026 (tarde) — leitores de memória e a causa das quedas
+
+- **#219 ligada por padrão** (`SOTC_CP_FREE_TASKS=1` no launcher; `=0` em extra_env desliga).
+- **Leitor no jogo** (`MemWatch.java`, tag `SotC-Mem`, `files/memlog.txt`): a cada 5 s RSS/swap do
+  jogo, memória da GPU (kgsl `gpumem_mapped`), memória livre e swap do aparelho, PSI.
+- **Leitor no launcher**: ao voltar, `getHistoricalProcessExitReasons` dá o motivo do fim do
+  processo `:game` e mostra uma janela ("O Android fechou o jogo por falta de memória" + última
+  linha do leitor). Na 1ª abertura listou 4 mortes anteriores com motivo 3 (LOW_MEMORY).
+- O log do jogo não mostra nada porque a morte é SIGKILL do lowmemorykiller (não dá para capturar).
+- Depois de uma morte por memória o Odin travou o adb (nem `echo`); o usuário reiniciou.
+- **kgsl do jogo** (demonstração, ~5 min): total 4,38 GB (pico 4,87): mapeada 3,03 GB + só GPU 1,35 GB.
+- **Rodadas de 15 min na demonstração:**
+  | Config | Quedas | Livre mín. | Cache de buffers |
+  |---|---|---|---|
+  | padrão + #219 (1ª rodada) | 1 (aos 85 s) | 0,17 GB | — |
+  | padrão + #219 (com leitores) | 0 | ~0,45 GB | ~2,6 GB |
+  | + `ARENA_EVICT_MB=512 IDLE_S=10 STEP_MB=128` | 0 | ~0,53 GB | 2,0–2,76 GB |
+  A limpeza agressiva libera (727 MiB em 47 passadas) mas o jogo volta a usar (287 MiB
+  religados): o cache fica em ~2,5 GB de dados em uso. Não resolve.
+- **Causa de fundo:** os buffers do jogo existem em duas cópias (memória do jogo + arenas da GPU,
+  ~2,5 GB). Jogo ~4,5 GB + arenas ~2,5 + imagens ~1,3 + sistema passa dos 11 GB do Odin. A importação
+  antiga (`SOTC_ARENA_IMPORT`) não economizava (prendia a memória) e dava pontos. Caminho do
+  ROADMAP item 1: ligar o cache de buffers à memória do jogo alocada pela GPU (`sotc_guest_memory`).
+
 ## 01/12/2026 — quedas por memória: pista do PC e benchmark da demonstração
 
 - **Pista no port de PC** (`I:\EMULADORES\Playstation 4\SotC-PC`): vazamento de ~60 MB/min (PR #219:

@@ -89,6 +89,7 @@ public class LauncherActivity extends Activity {
         super.onResume();
         // Back from the game: the in-game menu may have changed the settings (the quick drawer).
         settings.importMenuSettings(this);
+        reportGameExit();
         if (content != null) showPage(page);  // back from the game or the permission screen
         hideSystemBars();
     }
@@ -715,6 +716,53 @@ public class LauncherActivity extends Activity {
     }
 
     /** The package installer's answer: ask the player to confirm, or say why it failed. */
+    /**
+     * Why the game's process ended last time, from Android itself (the game cannot log a kill by
+     * the low memory killer: SIGKILL). Shown with the last line of the game's memory reader.
+     */
+    private void reportGameExit() {
+        android.content.SharedPreferences seen = getSharedPreferences("sotc_exit", MODE_PRIVATE);
+        long last = seen.getLong("last", 0);
+        long newest = last;
+        android.app.ActivityManager am = getSystemService(android.app.ActivityManager.class);
+        if (am == null) return;
+        android.app.ApplicationExitInfo found = null;
+        for (android.app.ApplicationExitInfo e : am.getHistoricalProcessExitReasons(getPackageName(), 0, 10)) {
+            if (e.getTimestamp() <= last || !e.getProcessName().endsWith(":game")) continue;
+            newest = Math.max(newest, e.getTimestamp());
+            android.util.Log.i(MemWatch.TAG, "game exit: reason " + e.getReason() + " status " + e.getStatus()
+                    + " pss " + e.getPss() / 1024 + " MB rss " + e.getRss() / 1024 + " MB: " + e.getDescription());
+            if (found == null || e.getTimestamp() > found.getTimestamp()) found = e;
+        }
+        seen.edit().putLong("last", newest).apply();
+        if (found == null) return;
+        int r = found.getReason();
+        String what;
+        if (r == android.app.ApplicationExitInfo.REASON_LOW_MEMORY
+                || (r == android.app.ApplicationExitInfo.REASON_SIGNALED && found.getStatus() == 9
+                    && found.getDescription() != null && found.getDescription().contains("min watermark"))) {
+            what = L.t("O Android fechou o jogo por falta de memória (RAM do aparelho esgotada).",
+                    "Android closed the game because the device ran out of memory (RAM).");
+        } else if (r == android.app.ApplicationExitInfo.REASON_CRASH || r == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) {
+            what = L.t("O jogo fechou por um erro.", "The game closed because of an error.");
+        } else if (r == android.app.ApplicationExitInfo.REASON_ANR) {
+            what = L.t("O jogo parou de responder e o Android o fechou.", "The game stopped responding and Android closed it.");
+        } else if (r == android.app.ApplicationExitInfo.REASON_SIGNALED) {
+            what = L.t("O Android encerrou o jogo (sinal " + found.getStatus() + ").",
+                    "Android ended the game (signal " + found.getStatus() + ").");
+        } else {
+            return;  // closed normally (exit, the user, an update)
+        }
+        String mem = MemWatch.lastLine(this, MemWatch.FILE);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(L.t("O jogo fechou", "The game closed"))
+                .setMessage(what + "\n\n" + L.t("Memória pouco antes:", "Memory just before:") + "\n"
+                        + (mem.isEmpty() ? "?" : mem)
+                        + (found.getDescription() != null ? "\n\n" + found.getDescription() : ""))
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
     private void handleInstallStatus(Intent intent) {
         if (intent == null || !Updater.ACTION_STATUS.equals(intent.getAction())) return;
         int status = intent.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999);

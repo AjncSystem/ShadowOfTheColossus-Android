@@ -362,6 +362,10 @@ final class Settings {
         // sotc-android: no spin on contended game mutexes: same FPS at the 30 cap, ~14% less CPU
         // (5.60 -> 4.82 cores at the Shrine, 01/12), so less heat; 6/6 loads reached gameplay.
         env.put("SOTC_MUTEX_SPIN_US", "0");
+        // Frees the frames of finished nested command buffer tasks (PR #219, ~60 MB a minute leaked
+        // otherwise): off on the PC since 0.60.6, blamed for garbage that SOTC_RB_HOT caused (T31).
+        // Without it the low memory killer closed the game twice in 15 min of the attract demo.
+        env.put("SOTC_CP_FREE_TASKS", "1");
         // The rest of ShadowOfTheColossus-Android-Aot's run-sotc-bionic.sh that our renderer has:
         // readback streaming, no texture upload budget (no zero-filled placeholders), shaders
         // translated on the command processor. With 720p: 13 -> 16 FPS.
