@@ -30,8 +30,8 @@ android {
         applicationId 'io.github.ajncsystem.sotc'
         minSdk 31
         targetSdk 36
-        versionCode 84
-        versionName '0.78.6'
+        versionCode 85
+        versionName '0.78.7'
 
         ndk {
             abiFilters 'arm64-v8a'
