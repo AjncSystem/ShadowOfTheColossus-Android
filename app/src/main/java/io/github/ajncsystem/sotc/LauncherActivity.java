@@ -59,6 +59,7 @@ public class LauncherActivity extends Activity {
     private ScrollView contentScroll;
     private String page = "play";
     private boolean wizardDone = false;
+    private boolean preparing = false; // an on-device preparation is running
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -205,7 +206,7 @@ public class LauncherActivity extends Activity {
         status("Permissão de arquivos", perm, perm ? "acesso a todos os arquivos liberado" : "toque em Jogo e saves para liberar");
         status("Jogo", gameOk, gameOk ? gameDescription(game) : "escolha a pasta do jogo (CUSA08809 ou CUSA08034)");
         status("Imagem preparada", prepOk, prepOk ? prepared.getAbsolutePath()
-                : "falta o boot-linked.bin do SotC-PC (Jogo e saves)");
+                : "é gerada sozinha ao tocar em JOGAR (30-60 s, só na primeira vez)");
         status("Driver de vídeo", true, driverTitle());
 
         choice("Modo de jogo", Settings.PLAY_MODES, settings.str("play_mode"), v -> {
@@ -214,22 +215,10 @@ public class LauncherActivity extends Activity {
         });
         hint(playModeHint(settings.str("play_mode")));
 
-        // Botão de preparação automática quando boot-linked.bin não existe
-        if (!prepOk && gameOk) {
-            Button prepare = button("PREPARAR AGORA (gera boot-linked.bin + content.bin no aparelho)", true);
-            prepare.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-            prepare.setOnClickListener(v -> startPreparation(prepared.getAbsolutePath()));
-            LinearLayout.LayoutParams prepLp = matchWrap(dp(12), 0);
-            prepLp.height = dp(72);
-            content.addView(prepare, prepLp);
-            hint("O app lê o eboot.bin e os módulos PRX (sce_module/), resolve imports e aplica ~700.000 relocações "
-                    + "para criar a imagem BBPROBE5. Leva 30-60 segundos.");
-        }
-
         Button play = button("JOGAR", true);
         play.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
-        play.setEnabled(perm && gameOk && prepOk);
-        play.setOnClickListener(v -> startGame());
+        play.setEnabled(perm && gameOk);
+        play.setOnClickListener(v -> autoPrepare(this::startGame));
         LinearLayout.LayoutParams lp = matchWrap(dp(18), 0);
         lp.height = dp(84);
         content.addView(play, lp);
@@ -268,6 +257,7 @@ public class LauncherActivity extends Activity {
                         toast("Nenhum CUSA08809/CUSA08034 com eboot.bin em \"PlayStation 4\"");
                     }
                     showPage("game");
+                    autoPrepare(null);
                 }});
         hint("A atualização (pasta CUSA08809-patch ao lado) é aplicada por cima automaticamente.");
 
@@ -484,6 +474,7 @@ public class LauncherActivity extends Activity {
                 settings.put("game_dir", autoGame.getAbsolutePath());
                 wizardDone = true;
                 showPage("wizard");
+                autoPrepare(null);
             });
             content.addView(useAuto, matchWrap(dp(12), dp(6)));
         } else {
@@ -558,6 +549,12 @@ public class LauncherActivity extends Activity {
     }
 
     private void startPreparation(String outputDir) {
+        startPreparation(outputDir, null);
+    }
+
+    /** Prepares the game on the device; runs afterSuccess (if any) once it worked. */
+    private void startPreparation(String outputDir, Runnable afterSuccess) {
+        if (preparing) return;
         String gameDir = settings.str("game_dir");
         if (gameDir.isEmpty()) {
             toast("Pasta do jogo não configurada");
@@ -572,6 +569,7 @@ public class LauncherActivity extends Activity {
         progress.setMax(100);
         progress.setCancelable(false);
         progress.show();
+        preparing = true;
 
         // Run preparation in background
         new Thread(() -> {
@@ -580,9 +578,11 @@ public class LauncherActivity extends Activity {
 
             runOnUiThread(() -> {
                 progress.dismiss();
+                preparing = false;
                 if (result == 0) {
                     toast("Preparação concluída com sucesso!");
                     showPage(page);  // refresh current page (play or game)
+                    if (afterSuccess != null) afterSuccess.run();
                 } else {
                     String msg = error.length() > 0 ? error.toString() : "Erro desconhecido (código " + result + ")";
                     new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -593,6 +593,20 @@ public class LauncherActivity extends Activity {
                 }
             });
         }).start();
+    }
+
+    /**
+     * Like the PC port, the player only picks the game folder: as soon as it is set and the
+     * image is not prepared yet, the preparation starts by itself.
+     */
+    private void autoPrepare(Runnable afterSuccess) {
+        if (settings.str("game_dir").isEmpty()) return;
+        File prepared = settings.preparedDir(this);
+        if (new File(prepared, "boot-linked.bin").isFile()) {
+            if (afterSuccess != null) afterSuccess.run();
+            return;
+        }
+        startPreparation(prepared.getAbsolutePath(), afterSuccess);
     }
 
     // ---- game ---------------------------------------------------------------------------------
@@ -715,6 +729,7 @@ public class LauncherActivity extends Activity {
                 wizardDone = true; // game_dir is now set, move to step 2
             }
             showPage(wizardDone ? "game" : "wizard");
+            autoPrepare(null);
         } else if (request == REQ_PREPARED_DIR) {
             if (!new File(path, "boot-linked.bin").isFile()) toast("Essa pasta não tem boot-linked.bin");
             else {

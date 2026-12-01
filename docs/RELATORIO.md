@@ -583,6 +583,13 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Teste: Home e Recentes (os dois botões do usuário) — o processo continuou vivo; minimizado 30 s e
   de volta pelos Recentes: mesma partida, imagem certa, ~22 FPS, tempo de jogo seguiu contando.
 
+### 01/12/2026 — v0.78: o jogador só escolhe a pasta do jogo
+
+- JOGAR prepara a imagem sozinho (boot-linked.bin) na primeira vez e abre o jogo; escolher a pasta também dispara a preparação.
+- Removido o botão PREPARAR AGORA da página Jogar (ficava em cima do JOGAR).
+- Teste no Odin (pasta vazia game_teste): 1 toque em JOGAR → preparação em ~1,5 s → processo :game iniciado e jogo carregando. Preferência devolvida ao padrão.
+- Versão 0.78 (versionCode 78).
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
