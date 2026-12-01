@@ -527,6 +527,31 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - `SOTC_VIS_DIRECT` testado de novo (A/B 2 min): ligado 21,8 / 23,4; **desligado 26,9 / 26,8**.
   Piora ~4 FPS: fica desligado. O padrão atual (fila 2 + envio a cada 64) deu 26,8–26,9 aqui.
 
+### 00:45 — perfil da thread de desenho com a fila 2
+- simpleperf (8 s, campo): `memcpy` 7,2%, kernel 7,1%, `BindTextures` 5,2%, `memcmp` 3,9%, `tlsdesc`
+  3,6%, `AddGpuModified` 3,0%.
+- `tlsdesc` espalhado (o maior chamador, `CheckProducer`, é 8,7% dele ≈ 0,3% da thread): não vale.
+- `memcpy` espalhado (aplicar leituras na memória do jogo, `DecideRebase`, `SynchronizeMemory`...).
+- `memcmp`: 65% atribuído a `BufferCache::CompareEviction` (comparação do despejo de arenas, que
+  deveria rodar numa thread própria) e 22% ao `ExecuteBackOp` (comparação do DrawReplay). A/B de 2 min:
+  despejo desligado 27,0 / 26,7, ligado 26,2 / 27,3: **sem diferença** (a atribuição era erro de
+  símbolo). O despejo fica.
+
+### 01:05 — grama: sombra e esmaecimento (sugestão do usuário)
+- O menu do jogo tem "Sombras da grama" e "Esmaecimento da grama", mas **nada no Android aplica**
+  esses valores (no PC é o launcher Python que os converte em cvars). No PC, sombras = 
+  `r_virtualGeometryNumShadowCascades[_BasePS4|_Perf|_Cinematic]` (só 3/4 eram aplicados; o "1,
+  perto" nem isso) e esmaecimento = `r_virtualGeometryFadeMultiplier`.
+- Teste pelo campo `engine_cvars` do launcher (vai para `SOTC_CVARS`): base, sombra da grama 1
+  cascata, esmaecimento 2, os dois; 2 rodadas de 2 min (aparelho parado):
+  base 26,8 / 26,5; sombra 1 cascata 27,3 / 27,0; esmaecimento 2 26,9 / 28,3; os dois 28,4 / 23,6.
+  Ganho de ~0,5–1 FPS, dentro do ruído, e o esmaecimento 2 **tira quase toda a grama** (captura: chão
+  pelado). A grama não é um consumidor grande de FPS neste aparelho. Launcher voltou ao padrão.
+- **Causa do ruído entre sessões** (usuário, 01/12): ele girava a câmera para o horizonte durante
+  vários testes; olhando o horizonte o jogo desenha muito mais. Testes de FPS só valem com o aparelho
+  parado (o script não mexe na câmera). Os A/B alternados de hoje continuam válidos nas conclusões,
+  mas os números absolutos dependem da câmera.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
