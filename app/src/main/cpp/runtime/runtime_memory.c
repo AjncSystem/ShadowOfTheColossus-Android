@@ -1090,6 +1090,21 @@ static int32_t place(void **inout, uint64_t size, int prot, int flags, uint64_t 
     }
     if (host_map(address,size,host_prot(prot),kind==KIND_RESERVED,phys)) return NO_MEMORY;
     void *mapped=(void *)address;
+    /* sotc-android: a MAP_FIXED mapping over guest memory replaces it without an unmap: the GPU
+     * must hear that the old pages left (an arena imported from them would keep writing them).
+     * The hook runs in flush_hooks, before the game goes on; with SOTC_ARENA_IMPORT it waits for
+     * the GPU's queued work (Rasterizer::UnmapMemory). Retried from 42d1636, which lacked the
+     * wait. SOTC_REMAP_UNMAP_HOOK=0: no hook. */
+    {
+        static int remap_hook=-1;
+        if (remap_hook<0) { const char *v=getenv("SOTC_REMAP_UNMAP_HOOK"); remap_hook=!(v && v[0]=='0'); }
+        if (remap_hook && (flags & MAP_FIXED_FLAG))
+            for (size_t i=vma_index(address); i<vma_count && V(i).start<address+size; ++i)
+                if (V(i).kind!=KIND_RESERVED && V(i).end>address) {
+                    uintptr_t a=V(i).start>address ? V(i).start : address, b=V(i).end<address+size ? V(i).end : address+size;
+                    queue_hook(HOOK_UNMAP,a,b-a);
+                }
+    }
     drop_range(address,address+size);
     if (vma_insert(vma_index(address),(Vma){address,address+size,kind,prot,type,phys})) return NO_MEMORY;
     if (kind==KIND_FLEXIBLE) flexible_bytes+=size;

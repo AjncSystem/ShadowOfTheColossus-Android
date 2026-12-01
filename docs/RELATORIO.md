@@ -55,6 +55,27 @@ feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterio
 - Memória do processo por mapeamento (smaps, médio aos 6 min): memória do jogo `bb-guest-memory`
   3,37 GB + 2,35 GB no swap; heap do port 0,39 + 0,53; kgsl 0,44; FEX ~0,1.
 - **Conclusão:** perfis ajudam pouco; a folga real só vem de tirar a cópia dos buffers (~2,5–2,8 GB).
+- **Espera da GPU no desmapeamento (`SOTC_IMPORT_UNMAP_WAIT`, com `SOTC_ARENA_IMPORT=1`):**
+  `Rasterizer::UnmapMemory` agora espera a GPU terminar o trabalho já enfileirado quando o trecho
+  toca uma arena importada (o cache guarda as faixas importadas, `ImportedOverlaps`), como o
+  `SOTC_VIS_DIRECT` já fazia; e o `place()` com `MAP_FIXED` volta a avisar a GPU (hunk do 42d1636).
+  Resultado: **~6 min sem queda e sem pontos** (antes caía em 35–100 s), 32 esperas, 30 FPS,
+  memória de vídeo 3,1 GB (vs 4,4). Mas: RAM do jogo **6,0–7,7 GB** (vs ~4,5: a importação prende
+  blocos de 64 MB inteiros), memória livre igual (0,63–0,89 GB); e aos ~6 min **device lost**
+  (`GetRenderFrame` esperando um quadro), logo depois de várias arenas importadas aposentadas por
+  remapeamento. O driver não deixou registro.
+  O usuário viu: caiu na **entrada da floresta** (troca de área; trocas de área e a torre central
+  são os pontos mais pesados do jogo).
+- **Blocos de importação de 2 MB** (`SOTC_PC_MEMORY_CHUNK_MB=2`, 6 min): sem queda, 30 FPS, RAM do
+  jogo ~5,7 GB (vs 6–7,7 com 64 MB), memória livre 0,7–1,1 GB — igual ao perfil econômico sem
+  importação. Só 234 arenas importadas; 1,64 GB do cache continua com memória própria (arenas maiores
+  que o bloco ou cruzando blocos não cabem). Conflito de fundo: importar prende (e traz para a RAM)
+  as páginas do jogo, que hoje o Android pode mandar para o swap (2,35 GB delas estavam no swap);
+  blocos grandes prendem demais, blocos pequenos importam pouco. **Ganho líquido de memória: nenhum
+  medido.**
+- PC, trocas de área: `SOTC_IMAGE_DEDICATED` (até 1,8 GB de vídeo presos; já ligado aqui) e
+  `SOTC_RELEASE_DEFER` (cada liberação esperava a GPU, 28–63 vezes por quadro; já ligado). A espera
+  nova da importação repete esse padrão: se a importação seguir, agrupar a espera por quadro.
 
 ## 01/12/2026 — quedas por memória: pista do PC e benchmark da demonstração
 

@@ -2998,6 +2998,11 @@ const Buffer* BufferCache::GetBackedArena(u64 first_block, u64 last_block) {
                 if (imported_arena->Handle()) {
                     imported_arena->imported_host_base = p;
                     imported_arena->imported_checked_gen = runtime_memory_generation() & ~1ull;
+                    {
+                        std::scoped_lock lock{imported_ranges_mutex};
+                        imported_ranges += boost::icl::interval_set<VAddr>::interval_type::right_open(
+                            base_addr, base_addr + size);
+                    }
                     ++imported_arena_count;
                     for (u64 page = start_page; page < end_page; ++page) {
                         address_space[page] = imported_arena;
@@ -3216,6 +3221,9 @@ void BufferCache::ReleaseRetiredArenas() {
             }
             if (arena.mem_type == MemoryType::Imported) {
                 --imported_arena_count; // the chunk stays with SotcGuestMemory
+                std::scoped_lock lock{imported_ranges_mutex};
+                imported_ranges -= boost::icl::interval_set<VAddr>::interval_type::right_open(
+                    arena.cpu_addr, arena.cpu_addr + arena.size_bytes);
             } else {
                 backed_arena_bytes -= arena.size_bytes;
                 released += arena.size_bytes;

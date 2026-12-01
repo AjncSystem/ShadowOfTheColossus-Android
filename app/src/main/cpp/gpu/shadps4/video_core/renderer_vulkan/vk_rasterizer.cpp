@@ -6684,6 +6684,38 @@ void Rasterizer::UnmapMemory(VAddr addr, u64 size) {
         std::scoped_lock lock{mapped_ranges_mutex};
         mapped_ranges -= decltype(mapped_ranges)::interval_type::right_open(addr, addr + size);
     }
+    // sotc-android: an arena imported from the game's memory (SOTC_ARENA_IMPORT) makes the GPU
+    // read and write these physical pages directly. When the game unmaps or remaps them, work
+    // already queued would still write the old pages, which may belong to something else by then
+    // (a shader's code turned to garbage, guest heap pointers zeroed). So the game waits here
+    // for the GPU to finish what was queued so far. SOTC_IMPORT_UNMAP_WAIT=0: no wait.
+    static const bool import_wait = [] {
+        const char* v = std::getenv("SOTC_IMPORT_UNMAP_WAIT");
+        return !v || v[0] != '0';
+    }();
+    if (import_wait && buffer_cache.ImportedOverlaps(addr, size)) {
+        u64 tick = 0;
+        const auto take = [this, &tick] {
+            tick = scheduler.CurrentTick();
+            Flush();
+        };
+        if (liverpool->IsBackThreaded() && !liverpool->OnBackThread()) {
+            liverpool->SendCommand<true>(take); // after the work already queued
+        } else {
+            take();
+        }
+        if (tick) {
+            static std::atomic<u64> waits{0};
+            const u64 n = waits.fetch_add(1, std::memory_order_relaxed) + 1;
+            if ((n & (n - 1)) == 0) {
+                std::fprintf(stderr, "SOTC IMPORT UNMAP WAIT: %llu waits (guest 0x%llx +%llu KiB)\n",
+                             static_cast<unsigned long long>(n), static_cast<unsigned long long>(addr),
+                             static_cast<unsigned long long>(size >> 10));
+            }
+            scheduler.WaitSubmitted(tick, false);
+            scheduler.GetWorkSemaphore()->Wait(tick);
+        }
+    }
     // sotc: SOTC_VIS_DIRECT v2: memory a visibility dispatch wrote directly is given back only once
     // the GPU finished the dispatches queued so far (a late write would land in memory the game
     // then maps elsewhere).

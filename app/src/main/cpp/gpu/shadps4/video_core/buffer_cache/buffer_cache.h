@@ -18,6 +18,8 @@
 #include <vector>
 #include <unordered_map>
 #include <boost/container/small_vector.hpp>
+#include <boost/icl/interval_set.hpp>
+#include <mutex>
 
 #include "common/interval_set.h"
 #include "common/types.h"
@@ -181,6 +183,18 @@ public:
     /// A GPU mapping changed: cached backing pointers may be stale. Any thread.
     void OnMappingChanged() {
         clean_map_generation.fetch_add(1, std::memory_order_release);
+    }
+
+    /// sotc-android: whether an arena imported from the game's memory (SOTC_ARENA_IMPORT) covers
+    /// part of [addr, addr + size): an unmap or remap there must wait for the GPU's queued work
+    /// first, which writes those physical pages directly. Any thread.
+    bool ImportedOverlaps(VAddr addr, u64 size) {
+        if (imported_arena_count == 0) {
+            return false;
+        }
+        std::scoped_lock lock{imported_ranges_mutex};
+        return boost::icl::intersects(imported_ranges,
+                                      boost::icl::interval_set<VAddr>::interval_type::right_open(addr, addr + size));
     }
 
     /// Synchronizes all buffers needed for DMA.
@@ -406,6 +420,9 @@ private:
     /// sotc: how many arenas are backed by an imported chunk (MemoryType::Imported); 0 when the
     /// import is off, so the staleness checks cost nothing there.
     u64 imported_arena_count{};
+    /// sotc-android: guest ranges of the imported arenas (ImportedOverlaps).
+    boost::icl::interval_set<VAddr> imported_ranges;
+    std::mutex imported_ranges_mutex;
     const Buffer* GetBackedArena(u64 first_block, u64 last_block);
     /// sotc: retires an imported arena whole: its address space pages go null and its buffer is
     /// freed two submissions later (like a merged-away arena), so the next use makes a fresh
