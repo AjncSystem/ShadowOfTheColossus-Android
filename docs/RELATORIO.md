@@ -17,6 +17,7 @@ feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterio
 - **Modo PS4 Pro/Extremo removido** do launcher (lista Normal/Personalizado, `SOTC_NEO=0`, migração) e
   escondido no menu do jogo. Captura do launcher conferida.
 - Ajuda desatualizada: já estava resolvida.
+- **v0.78.8 publicada (Latest)** com `SOTC_MUTEX_SPIN_US=0`, grama e sem modo Pro. APK release testado no Odin: 30,0 FPS (70–80 s). SHA-256 `b355d8ca…afab3`.
 
 ## 30/11/2026 — branch `fix/arena-import-crash-memoria`
 
