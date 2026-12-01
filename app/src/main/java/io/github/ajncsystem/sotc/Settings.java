@@ -89,6 +89,7 @@ final class Settings {
         DEFAULTS.put("vram_profile", "light");
         DEFAULTS.put("present_mode", "Fifo");
         DEFAULTS.put("show_fps", true);
+        DEFAULTS.put("ui_language", "");  // launcher language: "" = the device's, "pt", "en"
         DEFAULTS.put("shadow_reuse", false);  // the far shadows reused (the in-game menu's choice)
         DEFAULTS.put("skip_logos", false);
         DEFAULTS.put("skip_film", false);
@@ -118,6 +119,7 @@ final class Settings {
 
     Settings(Context ctx) {
         prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        L.set(str("ui_language"));
     }
 
     String str(String key) {
@@ -168,7 +170,7 @@ final class Settings {
     }
 
     static String label(String[][] list, String value) {
-        for (String[] item : list) if (item[0].equals(value)) return item[1];
+        for (String[] item : list) if (item[0].equals(value)) return L.tr(item[1]);
         return value;
     }
 
@@ -272,7 +274,7 @@ final class Settings {
         env.put("SOTC_POOL_FREEZE", "1");
         env.put("SOTC_RELEASE_DEFER", "1");
         env.put("SOTC_IMAGE_DEDICATED", "1");
-        env.put("SOTC_UI_LANG", "pt");
+        env.put("SOTC_UI_LANG", L.code());
         env.put("BB_FSR1", str("upscaler").equals("fsr1") ? "1" : "0");
         if (str("sharpness").equals("off")) {
             env.put("BB_RCAS", "0");

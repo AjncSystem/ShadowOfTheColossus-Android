@@ -594,6 +594,13 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 
 - README reescrito em inglês com 4 capturas (docs/images). APK release 17,6 MB com o Turnip v3 embutido; main avançado (fast-forward) para 442902d; tag v0.78; release marcada como pré-lançamento: https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases/tag/v0.78
 
+### 01/12/2026 — v0.78.1: idioma do launcher e do menu do jogo (como o port do PC)
+
+- Nova opção "Idioma do launcher" (Automático = idioma do aparelho, Português, English), na primeira tela e em Jogo e saves; vai ao jogo por SOTC_UI_LANG (antes fixo em pt).
+- Launcher todo traduzido (L.java: L.t(pt,en) e tabela das opções). A gaveta e o menu completo do jogo já eram bilíngues (vindos do PC).
+- Conferido no Odin com en: launcher (Play, Game and saves) e gaveta "Quick settings" em inglês. Aparelho devolvido ao Automático.
+- README com capturas em inglês; release v0.78.1 publicada como Latest.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento

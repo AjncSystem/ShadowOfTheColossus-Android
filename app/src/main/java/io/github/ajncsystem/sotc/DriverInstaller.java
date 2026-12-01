@@ -62,7 +62,7 @@ final class DriverInstaller {
 
     static List<Entry> discover(Context ctx) {
         List<Entry> out = new ArrayList<>();
-        out.add(new Entry("system", "Driver do sistema (Qualcomm)", "o driver Adreno que vem no aparelho"));
+        out.add(new Entry("system", L.tr("Driver do sistema (Qualcomm)"), L.tr("o driver Adreno que vem no aparelho")));
         try {
             String[] assets = ctx.getAssets().list("");
             if (assets != null) {
@@ -212,7 +212,7 @@ final class DriverInstaller {
             if (readMeta(check) == null) {
                 //noinspection ResultOfMethodCallIgnored
                 out.delete();
-                throw new IOException("o arquivo não é um pacote de driver (sem meta.json)");
+                throw new IOException(L.t("o arquivo não é um pacote de driver (sem meta.json)", "the file is not a driver package (no meta.json)"));
             }
         }
         return "file:" + out.getAbsolutePath();
