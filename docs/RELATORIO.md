@@ -1,6 +1,7 @@
 # Relatório de trabalho
 
-Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). Relatório anterior de FPS:
+Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo geral de tudo o que foi
+feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
 ## 30/11/2026 — branch `fix/arena-import-crash-memoria`
