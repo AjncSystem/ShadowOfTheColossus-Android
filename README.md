@@ -14,7 +14,7 @@ The app builds the game image on the device the first time (no PC needed) and st
   <img src="docs/images/gameplay2.jpg" alt="Gameplay on the AYN Odin 3" width="100%">
 </p>
 
-> **Status (v0.78.5):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830).
+> **Status (v0.78.6):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830).
 > About 24–27 FPS in the open field with the device in its default performance mode, target 30 FPS.
 > Other Adreno 8xx devices should work but have not been tested. Please report what you see!
 

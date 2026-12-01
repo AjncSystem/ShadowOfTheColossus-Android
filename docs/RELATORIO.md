@@ -692,6 +692,10 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Origem do mprotect da thread de desenho (~6%): 79% `SynchronizeMemory` em DispatchDirect (envio de memória reescrita pela CPU e nova proteção, ~300 vezes/quadro). As cópias de memória (6%) estão espalhadas (nenhuma >~1% da thread).
 - Teste nativo no Odin como o app (`run-as`, programa em scratchpad/uffd_test): `mprotect` proteger+desproteger 1 página num mapa de 256 MB = **3,99 µs**; `userfaultfd(UFFD_USER_MODE_ONLY)` abre, mas `UFFDIO_API` com `UFFD_FEATURE_PAGEFAULT_FLAG_WP` dá **EINVAL**: kernel 6.6.87-android15 sem write-protect do userfaultfd em ARM64. **Caminho fechado** neste aparelho.
 
+### 01/12/2026 — v0.78.6: arte no launcher
+
+- Imagens escolhidas pelo usuário: arte do título no topo da barra lateral (`launcher_title.jpg`) e ruínas com o colosso de fundo (`launcher_bg.jpg`, escurecida 50%); cartões, botões e barra lateral semitransparentes. Versões descartadas no caminho: pôster vertical (baixa resolução), faixa no topo do Jogar.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
