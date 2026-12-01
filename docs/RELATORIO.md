@@ -4,6 +4,15 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 01/12/2026 (noite) — v0.78.9
+
+- APK de release sem os drivers que sobraram em `drivers/` (`*_patched.so/.zip`, nunca usados; já
+  estavam na v0.78.8): `app/build.gradle` copia só os `.zip` para `build/generated/driver_assets`.
+  APK 18,2 → **11,6 MB**. (`ignoreAssetsPattern` não funcionou.)
+- Release 0.78.9 no Odin: abre a 30,0 FPS (85–90 s), 1,03 GB livres, fachada limpa (captura).
+- README da main reescrito com o histórico: releases, FPS, memória (benchmark e tabelas), defeitos de
+  imagem, o que foi testado e não ficou. SHA-256 `628f3396…0dad7`.
+
 ## 01/12/2026 (tarde) — leitores de memória e a causa das quedas
 
 - **#219 ligada por padrão** (`SOTC_CP_FREE_TASKS=1` no launcher; `=0` em extra_env desliga).

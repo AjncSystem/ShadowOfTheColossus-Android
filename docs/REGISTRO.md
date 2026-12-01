@@ -11,11 +11,11 @@ dos releases do PC fica em [BASE-RELEASES-PC.md](BASE-RELEASES-PC.md).
 
 | | |
 |---|---|
-| Versão publicada | **v0.78.7** (Latest), 01/12/2026: https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases/tag/v0.78.7 |
+| Versão publicada | **v0.78.9** (Latest), 01/12/2026: https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases/tag/v0.78.9 |
 | Commit | `f130d93` no `main` e no branch `fix/arena-import-crash-memoria` (os dois iguais) |
 | Aparelho de teste | AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB), **modo de desempenho padrão** |
 | FPS | jogando: **26–27 na torre, 30 no mundo aberto** (leitura direta das arenas, 01/12) |
-| Memória | o processo do jogo usa ~6 GB |
+| Memória | total ~9–10 GB no aparelho (jogo ~5,7 + cópia dos buffers ~2,5 + texturas ~1,3); o Android ainda fecha às vezes em sessões longas |
 | Imagem | sem pontos coloridos e sem fachada manchada |
 | Instalação | APK único: instalar, escolher a pasta do jogo, tocar em JOGAR |
 | Idiomas | launcher e menu do jogo em pt, en, es, zh, ko, ru |
@@ -33,6 +33,8 @@ dos releases do PC fica em [BASE-RELEASES-PC.md](BASE-RELEASES-PC.md).
 | v0.78.5 | 01/12 | jogo em português (o código 15 era norueguês; migra sozinho); pede a permissão de arquivos com mensagem |
 | v0.78.6 | 01/12 | launcher com arte (título na barra lateral, ruínas de fundo) e painéis semitransparentes |
 | v0.78.7 | 01/12 | leitura direta das arenas: mundo aberto 30 FPS, torre 26–27 (jogando) |
+| v0.78.8 | 01/12 | −14% de CPU (sem giro nas travas); grama do menu aplicada; sem modo PS4 Pro |
+| v0.78.9 | 01/12 | vazamento #219 corrigido; perfil de memória econômico no padrão; leitores de memória e motivo do fechamento; APK 18,2 → 11,6 MB |
 
 ---
 
@@ -152,7 +154,7 @@ O gargalo é a **CPU da thread de desenho** (~36 ms por quadro), não a GPU.
 
 ## 5. O que falta
 
-1. **Fechamento por memória em sessões longas** (principalmente em aparelhos de 8 GB).
+1. **Fechamento por memória em sessões longas** (principalmente em trocas de área; pior em aparelhos de 8 GB). Mais raro desde a v0.78.9; a folga real exige tirar a cópia dos buffers (a importação foi testada e não economiza; ver RELATORIO 01/12).
 2. ~~Opções de grama do menu não aplicadas no Android~~ — **feito 01/12**: o launcher importa as 7 chaves de grama e gera `SOTC_GRASS` e as cvars de sombra/esmaecimento (como no PC).
 3. **FPS até 30** dentro do teto do modo padrão; o gargalo é a thread de desenho.
 4. Queda ocasional no carregamento (`BPE JobWorkerTh`, cerca de 1 em 3 sessões; problema antigo).

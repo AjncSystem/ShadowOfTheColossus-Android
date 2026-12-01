@@ -14,8 +14,10 @@ The app builds the game image on the device the first time (no PC needed) and st
   <img src="docs/images/gameplay2.jpg" alt="Gameplay on the AYN Odin 3" width="100%">
 </p>
 
-> **Status (v0.78.8):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830).
-> About 24–27 FPS in the open field with the device in its default performance mode, target 30 FPS.
+> **Status (v0.78.9):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB) in its
+> **default** performance mode: **30 FPS in the open world**, 26–27 FPS in front of the Shrine of Worship
+> (the heaviest scene). Long sessions can still be closed by Android when the device runs out of RAM,
+> mostly at area changes; the launcher now tells you when that happens.
 > Other Adreno 8xx devices should work but have not been tested. Please report what you see!
 
 ## Screenshots
@@ -99,11 +101,109 @@ Changes apply live and are saved for the next session.
 - Minimizing the app no longer closes the game: it picks up where it was when you come back.
 - The game runs in its own process; closing it frees all its memory.
 
+- If Android closes the game (for example because the device ran out of memory), the launcher shows
+  why when you come back, with the game's memory a few seconds before.
+
 ## Known issues
 
-- Long sessions can close the game on devices with less RAM (memory use is about 6 GB).
-- The grass options in the full menu (shadows and fade) are not applied on Android yet.
-- FPS is below 30 in heavy areas; work in progress.
+- **Memory:** the game needs about 9–10 GB in total on the device (the PS4 game's own memory ~5.7 GB,
+  the GPU's copy of its buffers ~2.5 GB, textures ~1.3 GB). On the 12 GB Odin 3 Android can still close
+  the game in long sessions, mostly at area changes (forest entrance, central tower). Devices with 8 GB
+  will close it sooner. See [Memory](#memory) below.
+- **FPS:** 26–27 in front of the Shrine of Worship; 30 elsewhere.
+- Rare GPU hang (`Vulkan device lost`) in long sessions.
+
+## Development history
+
+Everything below was measured on the **AYN Odin 3** (Snapdragon 8 Elite, Adreno 830, 12 GB RAM) in its
+**default performance mode** (CPU capped at ~2.2 GHz; the maximum mode is not used, it runs too hot),
+with the bundled Turnip driver and the Europe game (CUSA08809, 1.01 with update). The day-by-day work
+log, with every measurement, is in Portuguese in [docs/RELATORIO.md](docs/RELATORIO.md); the summary
+is in [docs/REGISTRO.md](docs/REGISTRO.md).
+
+### Releases
+
+| Version | Date | What changed |
+|---|---|---|
+| v0.77 – v0.77.1 | 25–28 Nov 2026 | First public builds, on the SotC-PC 0.77 runtime |
+| v0.78 | 1 Dec | SotC-PC 0.78 runtime; FPS ~20 → ~26; colored dots on rocks and the stained Shrine facade fixed; minimizing no longer closes the game; new in-game UI; "pick the folder and play" (the image is built on the device) |
+| v0.78.1 | 1 Dec | Launcher in English and Portuguese, as in the PC port |
+| v0.78.2 | 1 Dec | Six languages (pt, en, es, zh, ko, ru) in the launcher and the in-game menu; CJK menu font |
+| v0.78.3 | 1 Dec | ~20% more FPS at the Shrine (19.0 → ~23): asynchronous second-queue copies, lighter GPU-mark lock |
+| v0.78.4 | 1 Dec | New look (cards, sections, large fonts, scrolling menu); automatic updates in the launcher |
+| v0.78.5 | 1 Dec | Game in Portuguese (language 15 was Norwegian); file-permission prompt |
+| v0.78.6 | 1 Dec | Launcher artwork, translucent panels |
+| v0.78.7 | 1 Dec | Direct reads of GPU results from unified memory: open world 30 FPS, Shrine 26–27 |
+| v0.78.8 | 1 Dec | −14% CPU at the same FPS (no lock spinning); in-game grass options applied; PS4 Pro modes removed |
+| **v0.78.9** | 1 Dec | Memory leak fixed (PC PR #219); more memory headroom by default; game-exit reason and memory readers; APK 18.2 → 11.6 MB |
+
+### Performance
+
+The frame is limited by the CPU of the draw thread (the GPU is ~80% busy), not by the GPU.
+
+| Change | Result (Shrine, camera still, default mode) |
+|---|---|
+| Starting point (v0.77) | ~19–20 FPS |
+| Fewer recorder wake-ups, command-processor drain target, submit every 64 draws on Adreno | ~+3 FPS |
+| Second GPU queue in our Turnip build for read-back copies (`SOTC_RB_QUEUE2`) | ~+1.5 FPS |
+| Android performance hint (ADPF) for the game threads | steadier clocks |
+| DrawReplay (from SotC-PC 0.78) fixed for Adreno and on | less work per frame |
+| Asynchronous second-queue copies (`SOTC_RB_Q2_ASYNC`) | 19.0 → 22.0 |
+| `pthread_rwlock` for the GPU-modified marks | 22.0 → 22.8 |
+| **Direct reads of finished GPU results** from unified memory (`SOTC_RB_DIRECT`; 267,216 copies verified byte by byte) | 25.0 → **29.9** (automatic test); played: open world 30, Shrine 26–27 |
+| No lock spinning (`SOTC_MUTEX_SPIN_US=0`) | same FPS, game CPU 5.60 → 4.82 cores (−14%) |
+
+Tried and **not** kept (measured, A/B on the same scene): recorder wake-ups every 32 (noise), recorder
+spin 300 µs (noise), submitting less often (18.6 vs 22.5, worse), longer fault grace (23.3 vs 25.9),
+small buffers copied without page tracking (no gain), pushing read-backs after culling (no gain), forced
+Turnip `sysmem`/`gmem` rendering (24.3 / 18.9 vs ~25), thread affinity (worse), userfaultfd
+write-protect (not available on the 6.6 kernel), visibility map written in place (`SOTC_VIS_DIRECT`, −4
+FPS), an ahead-of-time port of the game code (Daedalus AOT: 12–16 FPS vs ~23 here, same scene).
+
+### Memory
+
+Breakdown measured on the device (attract demo, default settings): the PS4 game's own memory ~5.7 GB
+(3.4 GB in RAM, 2.3 GB compressed in swap), the GPU's copy of the game's buffers ~2.5–2.8 GB, textures
+~1.3 GB, the port itself (heap, FEX) ~0.5 GB. When free memory drops under ~0.5 GB Android's low memory
+killer ends the game (SIGKILL: the game cannot log it).
+
+**Benchmark:** `tools/attract_bench.sh <minutes> [env]` holds X to skip the intro film and lets the title
+screen's attract demo run (Agro and Wander across the map, same route every time), logging RAM, swap,
+free memory and FPS every 30 s. The game's memory reader (`SotC-Mem` in logcat, `files/memlog.txt`) and
+the launcher's exit reason (Android's `ApplicationExitInfo`) tell when and why the game ended.
+
+15-minute runs of the attract demo:
+
+| Configuration | Closed by Android | Free memory (typical) | FPS |
+|---|---|---|---|
+| v0.78.8 (leak present) | 2 times | 0.3–1.0 GB | 29–30 |
+| + leak fix (PC PR #219) | 0–1 per run | 0.45–0.6 GB | 29–30 |
+| + "medium" memory profile | 1 (13.5 min) | 0.3–0.5 GB | 27–30 |
+| **+ "economical" profile = v0.78.9 default** | 0 and 1 in two runs | **0.6–1.2 GB** | 29–30 |
+
+What changed in v0.78.9 and why:
+
+- **Leak fix (PC PR #219, `SOTC_CP_FREE_TASKS=1`):** the frames of nested command-buffer tasks were never
+  freed (~60 MB/min on the PC). The PC turned the fix off in 0.60.6 suspecting it of colored garbage; its
+  own later investigation (T31) found the cause elsewhere (hot read-backs, off here) and cleared it.
+- **More headroom:** the normal memory profile now uses the economical texture-collection threshold
+  (35% instead of 60%) and buffer-cache limits. Textures look the same in screenshots of the same route.
+
+Tried for memory and **not** kept:
+
+- Stricter buffer-cache eviction alone: it frees memory but the game binds it again (3.1 GB evicted,
+  2.4 GB rebound in 11 min); the cache stays at ~2.5–2.8 GB of data in use.
+- Importing the game's memory into Vulkan instead of a GPU copy (`SOTC_ARENA_IMPORT=1`, off): it removes
+  the copy, but pinned pages can no longer go to swap, so free memory ended the same (0.7–1.1 GB); it
+  also corrupted game memory when the game remapped pages under in-flight GPU work. A GPU wait before
+  each unmap (`SOTC_IMPORT_UNMAP_WAIT`) removed the corruption, but a GPU hang remained at area changes.
+  Kept in the code, off by default.
+
+### Image fixes
+
+- Colored dots on rocks and a stained Shrine facade: caused by the imported buffer arenas; off by default.
+- Flat polygons flashing: `WRITE_DATA` advances the fence epoch again.
+- DrawReplay broke the image on Adreno until its "changed?" test moved to `ExecuteBackOp`.
 
 ## Build
 
