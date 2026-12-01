@@ -4,6 +4,33 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 01/12/2026 — quedas por memória: pista do PC e benchmark da demonstração
+
+- **Pista no port de PC** (`I:\EMULADORES\Playstation 4\SotC-PC`): vazamento de ~60 MB/min (PR #219:
+  quadros das corrotinas dos buffers de comando aninhados nunca liberados; 756 → 1706 MiB em 15 min).
+  A correção foi desligada na 0.60.6 por suspeita de lixo colorido (`SOTC_CP_FREE_TASKS=1` liga), mas o
+  T31 do PC mostrou depois que a causa do lixo eram as leituras quentes (`SOTC_RB_HOT`), com a #219
+  entre os descartados — e ela nunca foi religada. O Android herdou o mesmo código, desligado; aqui
+  `SOTC_RB_HOT=0` já é o padrão.
+- **Benchmark da demonstração** (`tools/attract_bench.sh <min> [env]`), versão Android do
+  `sotc_bench_attract.sh` do PC: segura X (via `BB_PAD_FILE`) dos 15 aos 30 s para pular o filme e,
+  parado na tela de título, o jogo roda a demonstração (Agro e Wander galopando pelo mapa, mesma
+  rota). Calibração: sem X o filme vai até ~100 s. Imprime RSS, swap, memória livre e FPS a cada
+  30 s. Rodada de 2 min: cavalo galopando a 30 FPS (captura). Também ficou pronto
+  `tools/ride_bench.sh` (volta do PC por `setPlayerPos`, não testado ainda).
+- Observação: na demonstração a memória livre do sistema cai para ~560–600 MB e o Android passa
+  páginas do jogo para o swap (RSS 4,9 → 2,0 GB, swap 0,7 GB em 4 min).
+- **A/B de 15 min na demonstração (uma rodada cada):**
+  - Sem a correção: o lowmemorykiller **matou o jogo 2 vezes** (~520 s e ~860 s; "min watermark is
+    breached and swap is low", jogo com 4,5 GB RSS + 0,9 GB swap; antes o sistema já tinha matado
+    teclado, launcher, gms). O jogo reabria sozinho.
+  - Com `SOTC_CP_FREE_TASKS=1`: **nenhuma queda em 15 min**, 29–30 FPS, mas com aperto (68 MB livres
+    aos 780 s, swap 0,6 → 0,88 GB). Ajuda, não resolve sozinha.
+  - O resto da memória: cache de buffers ~2,7 GB em ~2.500 arenas e memória de vídeo 4,5 GB contra
+    orçamento de 3,3 GB (`SOTC VRAM 4508/3345`).
+- Queda do Time Attack do PC (T38, página liberada duas vezes) é outra coisa e já está corrigida
+  aqui (`SOTC_POOL_OWNER`); a de agora é morte pelo sistema por falta de RAM.
+
 ## 01/12/2026 — pendências: grama e modo PS4 Pro
 
 - **Grama do menu no Android:** o launcher só importava fps/texturas/upscaler; o `SOTC_GRASS` era fixo
