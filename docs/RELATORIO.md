@@ -4,6 +4,13 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 01/12/2026 (noite) — documento das quedas por memória
+
+- Teste da hipótese "arenas grandes não devolvem memória" (5 min de demonstração): a limpeza soltou
+  1.139 MB e as arenas devolvidas somaram 1.410 MB; 457 de ~500 arenas criadas têm 2 MB. **Falsa.**
+- Criado `docs/MEMORIA-QUEDAS.md` com tudo o que sabemos sobre as quedas por memória, o que foi
+  descartado e os caminhos que sobram (próximo: medir o pico na troca de área).
+
 ## 01/12/2026 (noite) — v0.78.9
 
 - APK de release sem os drivers que sobraram em `drivers/` (`*_patched.so/.zip`, nunca usados; já

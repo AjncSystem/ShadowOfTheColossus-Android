@@ -1,0 +1,116 @@
+# Quedas por falta de memória — tudo o que sabemos (01/12/2026)
+
+Documento de trabalho para chegar a uma solução. Junta o que foi **medido**, o que foi
+**descartado** (com o motivo) e os **caminhos que sobram**. O diário com horários fica em
+[RELATORIO.md](RELATORIO.md); o resumo geral em [REGISTRO.md](REGISTRO.md).
+
+Aparelho de todas as medições: AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, **12 GB**, 10,9 GB
+utilizáveis), modo de desempenho padrão, jogo CUSA08809 1.01, v0.78.8/v0.78.9.
+
+---
+
+## 1. O que é a queda
+
+- **Não é erro do jogo.** É o *low memory killer* do Android (`lmkd`) matando o processo `:game`
+  com SIGKILL: `Kill 'io.github.ajncsystem.sotc:game' ... reason: min watermark is breached and swap
+  is low`. O Android registra como `ApplicationExitInfo` motivo 3 (`LOW_MEMORY`).
+- Por ser SIGKILL, **o log do jogo não mostra nada**: a última linha é normal e depois acaba.
+- O "swap is low" **não é o swap cheio**: o `lmkd` estima o swap livre pela RAM livre (taxa de
+  compressão). 5 s antes de uma morte havia 6,7 GB de swap livre e 0,47 GB de RAM livre.
+- Antes de matar o jogo, o sistema mata outros apps (teclado, launcher, gms, Shizuku).
+- Acontece principalmente nas **trocas de área** (ex.: entrada da floresta) e na **torre central**
+  (os pontos mais pesados do jogo, segundo o usuário).
+- Depois de uma morte por memória o Odin já travou uma vez (o adb parou de responder; foi preciso
+  reiniciar).
+
+## 2. Para onde vai a memória (medido)
+
+Demonstração da tela de título, configuração padrão (`/proc/<pid>/smaps`, contadores do kgsl e o
+leitor `SotC-Mem`):
+
+| Parte | Tamanho | Pode ir para o swap? |
+|---|---|---|
+| Memória do próprio jogo (o "PS4"), `memfd:bb-guest-memory` | **~5,7 GB** (3,4 RAM + 2,3 swap) | **sim** (o Android comprime) |
+| Cópia dos buffers do jogo na GPU (arenas do cache de buffers) | **~2,0–2,8 GB** em ~1.700 arenas, quase todas de 2 MB | **não** (memória do driver kgsl) |
+| Texturas e alvos de render (VMA + imagens) | ~1,3–1,6 GB | não |
+| Heap do port (scudo) | ~0,4 GB + 0,5 swap | sim |
+| FEX (JIT), framework, outros | ~0,1 GB | — |
+
+Contadores do kgsl do processo (~5 min): total 4,38 GB (pico 4,87), mapeado na CPU 3,03 GB, só GPU
+1,35 GB.
+
+**Ponto-chave:** ~4–4,5 GB do jogo são memória da GPU, que **não pode ir para o swap**. A memória do
+próprio jogo pode, e o Android já manda 2,3 GB dela para o swap. A pressão vem da parte fixa.
+
+## 3. Como medir
+
+- `tools/attract_bench.sh <min> [env]`: segura X para pular o filme e deixa a demonstração da tela de
+  título rodar sozinha (Agro e Wander pelo mapa, mesma rota, com trocas de área). A cada 30 s: RAM e
+  swap do jogo, memória livre do aparelho e FPS. Capturas a cada 2 min.
+- Leitor no jogo: tag `SotC-Mem` / `files/memlog.txt`, a cada 5 s.
+- Launcher: mostra o motivo do último fechamento (`ApplicationExitInfo`) e a última leitura.
+- Contar as mortes pelo log do `lmkd` **e** pela troca de processo (o jogo reabre sozinho e o log do
+  sistema rola rápido).
+- Uma rodada de 15 min tem muita variação: 0 ou 1 queda na mesma configuração. Comparar só com
+  várias rodadas.
+
+## 4. Resultados por configuração (15 min cada)
+
+| Configuração | Quedas | Livre típica | FPS |
+|---|---|---|---|
+| v0.78.8 (com o vazamento) | 2 | 0,3–1,0 GB | 29–30 |
+| + correção do vazamento #219 | 0, 1, 0 (três rodadas) | 0,45–0,6 GB | 29–30 |
+| + perfil médio (GC 45%, cache 1024 MB) | 1 | 0,3–0,5 GB | 27–30 |
+| **+ perfil econômico (GC 35%, cache 512 MB) = padrão v0.78.9** | 0 e 1 (duas rodadas) | **0,6–1,2 GB** | 29–30 |
+
+## 5. O que já foi feito (no padrão)
+
+| Mudança | Efeito | Versão |
+|---|---|---|
+| Vazamento #219 corrigido (`SOTC_CP_FREE_TASKS=1`) | menos quedas | v0.78.9 |
+| Perfil econômico no padrão | +~0,3 GB livres | v0.78.9 |
+| Leitores (`SotC-Mem`, motivo do fechamento) | diagnóstico | v0.78.9 |
+| Despejo das arenas próprias (`SOTC_NONSPARSE_EVICT`) | segura o cache | antes |
+| `SOTC_IMAGE_DEDICATED`, `SOTC_RELEASE_DEFER` (do PC) | menos memória de vídeo presa | antes |
+| Texturas no perfil leve (`SOTC_LOD_LEVEL=2`, sem staging na VRAM) | — | antes |
+
+## 6. Descartado (não repetir) e por quê
+
+| Tentativa | Por que não serve |
+|---|---|
+| Limpeza mais agressiva do cache (512 MB, 10 s, passos 128 MB) | Solta, mas o jogo volta a usar (3,1 GB soltos, 2,4 GB religados em 11 min); o cache fica em ~2,5 GB de dados **em uso** |
+| Hipótese "arenas grandes não devolvem memória" | Falsa: a limpeza soltou 1.139 MB e as arenas devolvidas somaram 1.410 MB; quase todas têm 2 MB |
+| Hipótese "explosão de alocação antes da morte" | Falsa: o "swap is low" é estimado pela RAM; o log não mostra alocação grande |
+| Perfil médio | menos folga que o normal; caiu aos 13,5 min |
+| **Importação da memória do jogo no Vulkan** (`SOTC_ARENA_IMPORT=1`) — tira a cópia | 1) corrompia a memória do jogo quando ele remapeia páginas (pontos coloridos, "Shader binary info not found", ponteiro nulo em `BPE JobWorkerTh`); 2) com a espera da GPU antes do desmapeamento (`SOTC_IMPORT_UNMAP_WAIT`) a corrupção sumiu por 6 min, mas a GPU travou (device lost) na entrada da floresta; 3) **não economiza**: as páginas importadas ficam presas e não vão mais para o swap — RAM do jogo 6,0–7,7 GB e memória livre igual. Blocos de 2 MB: RAM ~5,7 GB, mas só parte do cache importada; livre igual |
+| `SOTC_PC_MEMORY=0` (30/11) | sem ganho |
+| "Modo leve" de texturas | não muda a memória |
+| Aviso de remapeamento no `MAP_FIXED` sozinho (42d1636, 30/11) | manchou a fachada; hoje só liga com a importação |
+
+## 7. O que ainda não sabemos
+
+1. **Quanto dos ~2,5 GB do cache é realmente necessário ao mesmo tempo.** O jogo religa o que foi
+   solto, mas não sabemos se é tudo dentro do mesmo quadro ou ao longo de minutos.
+2. **Qual é o pico na troca de área**: quanto o cache e as texturas sobem em poucos segundos. O
+   leitor mede a cada 5 s; a morte acontece entre duas leituras.
+3. Se o pico vem do cache de buffers, das texturas (VMA) ou da memória do jogo.
+4. Se o **cache de arquivos do jogo** (o page cache do Android lendo o `content.bin`, ~13 GB) compete
+   com o jogo na troca de área.
+
+## 8. Caminhos possíveis (do mais provável para o menos)
+
+1. **Medir o pico da troca de área** com o leitor a cada 0,5 s só durante as trocas (ou disparado
+   pelo próprio cache quando cria muitas arenas de uma vez), separando cache, texturas e jogo. Sem
+   isso, qualquer correção é chute.
+2. **Achatar o pico em vez de reduzir a média:** na troca de área, despejar antes de criar (abrir
+   espaço *antes* de carregar a área nova), ou limitar quanta arena nova pode nascer por segundo.
+3. **Texturas:** o VMA estava em 1,58 GB, acima do orçamento de vídeo (4,4/3,3 GB). Um teto real
+   (não só um alvo do GC) para imagens poderia dar ~0,5 GB na hora do pico.
+4. **Cópia dos buffers só onde a GPU escreve:** buffers que a GPU só **lê** poderiam ser lidos direto
+   da memória do jogo (memória unificada do Adreno), sem a arena própria; a cópia ficaria só para o
+   que a GPU escreve. Precisa resolver a coerência que travou a importação, mas só para leitura.
+5. **Pedir ao Android mais memória para o jogo**: não há API para isso; o `oom_score_adj` já é 0
+   (primeiro plano).
+6. Aceitar o limite no Odin (12 GB) e documentar: quedas raras, principalmente nas trocas de área.
+
+**Próximo passo recomendado:** o caminho 1 (medir o pico), porque decide entre os caminhos 2, 3 e 4.
