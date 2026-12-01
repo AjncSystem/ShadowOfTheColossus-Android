@@ -76,6 +76,67 @@ extern "C" void bb_set_guest_image(uintptr_t base) {
 
 namespace VideoCore {
 
+// sotc-android: SOTC_PROTECT_TOP=1: who the page watchers protect, by 64 KiB region and by the
+// program being recorded (SotcStats::current_program), every 10 s the 15 busiest with their
+// rate, size and protection. To find the buffers behind the per-frame mprotect cost.
+static void NoteProtect(u64 addr, u64 size, Core::MemoryPermission perms) {
+    static const bool on = [] {
+        const char* v = std::getenv("SOTC_PROTECT_TOP");
+        return v && v[0] == '1';
+    }();
+    if (!on) {
+        return;
+    }
+    struct Agg {
+        u64 count = 0, bytes = 0, min_size = ~0ULL, max_size = 0;
+        int perms = 0;
+    };
+    static std::mutex m;
+    static std::unordered_map<u64, Agg> top;  // key: region (addr >> 16) ^ program << 1
+    static std::unordered_map<u64, std::pair<u64, u64>> keys;  // key -> (region, program)
+    static auto last = std::chrono::steady_clock::now();
+    const u64 program = SotcStats::current_program.load(std::memory_order_relaxed);
+    const u64 key = (addr >> 16) * 1000003ULL ^ program;
+    std::scoped_lock lock{m};
+    Agg& a = top[key];
+    keys[key] = {addr >> 16, program};
+    a.count++;
+    a.bytes += size;
+    a.min_size = std::min(a.min_size, size);
+    a.max_size = std::max(a.max_size, size);
+    a.perms = static_cast<int>(perms);
+    const auto now = std::chrono::steady_clock::now();
+    const double secs = std::chrono::duration<double>(now - last).count();
+    if (secs < 10.0) {
+        return;
+    }
+    std::vector<std::pair<u64, Agg>> items(top.begin(), top.end());
+    std::sort(items.begin(), items.end(),
+              [](const auto& x, const auto& y) { return x.second.count > y.second.count; });
+    u64 total = 0, total_bytes = 0;
+    for (const auto& it : items) {
+        total += it.second.count;
+        total_bytes += it.second.bytes;
+    }
+    std::fprintf(stderr, "SOTC PROTECT TOP: %.0f protects/s, %.0f KiB/s, %zu places\n", total / secs,
+                 total_bytes / 1024.0 / secs, items.size());
+    for (size_t i = 0; i < std::min<size_t>(items.size(), 15); ++i) {
+        const auto& [k, a] = items[i];
+        const auto [region, prog] = keys[k];
+        std::fprintf(stderr,
+                     "SOTC PROTECT TOP   region %#llx program %#llx: %.1f/s, %.1f KiB each "
+                     "(%llu-%llu KiB), perms %d\n",
+                     static_cast<unsigned long long>(region << 16),
+                     static_cast<unsigned long long>(prog), a.count / secs,
+                     a.bytes / 1024.0 / a.count, static_cast<unsigned long long>(a.min_size >> 10),
+                     static_cast<unsigned long long>(a.max_size >> 10), a.perms);
+    }
+    top.clear();
+    keys.clear();
+    last = now;
+}
+
+
 namespace {
 // sotc: the guest stack registry lock. SignalImpl::Protect holds it SHARED across the host
 // protect, so a stack registered meanwhile can never be protected after RegisterGuestStack made it
@@ -366,6 +427,7 @@ struct PageManager::Impl {
         const auto release_pending = [&] {
             if (range_pages > 0) {
                 if (SotcStats::kCmdStats) SotcStats::sys_protect_src[0].fetch_add(1, std::memory_order_relaxed);
+                NoteProtect(range_begin << PM_PAGE_BITS, range_pages << PM_PAGE_BITS, perms);
                 Protect(range_begin << PM_PAGE_BITS, range_pages << PM_PAGE_BITS, perms);
                 range_pages = 0;
                 potential_pages = 0;
@@ -446,6 +508,7 @@ struct PageManager::Impl {
         const auto release_pending = [&] {
             if (range_pages > 0) {
                 if (SotcStats::kCmdStats) SotcStats::sys_protect_src[1].fetch_add(1, std::memory_order_relaxed);
+                NoteProtect(range_begin << PM_PAGE_BITS, range_pages << PM_PAGE_BITS, perms);
                 Protect(range_begin << PM_PAGE_BITS, range_pages << PM_PAGE_BITS, perms);
                 range_pages = 0;
                 potential_pages = 0;

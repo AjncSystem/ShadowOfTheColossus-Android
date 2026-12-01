@@ -703,6 +703,13 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - `SOTC_STREAM_THRESHOLD=16384` / `65536` (buffers pequenos de leitura copiados sem vigia): 25,3 / 24,4 FPS, proteções iguais (392 / 379): os protegidos são buffers grandes.
 - Conclusão: as proteções vêm de buffers grandes que a CPU reescreve todo quadro e os dispatches leem. Alavancas por variável esgotadas; um conserto precisa saber quais buffers são (instrumentar por endereço/programa).
 
+### 01/12/2026 17:50 — quem gera as proteções (`SOTC_PROTECT_TOP=1`, novo)
+
+- Instrumentação no vigia de páginas (page_manager.cpp): por região de 64 KB e programa sendo gravado, top 15 a cada 10 s.
+- Torre: **~11 mil proteções/s** (~450/quadro), **~10,9 mil lugares diferentes**, ~5 KB cada. O topo é `perms 0` (trancar leitura e escrita) com os programas de computação `0x50784801`, `0x2e0f474b`, `0x4defcf7f`: páginas que um shader acabou de escrever são trancadas para que a leitura do jogo vire falta → leitura da GPU; `perms 3` (destrancar) vem depois, na leitura (programa 1). Não é a CPU reescrevendo buffers: é o mecanismo das leituras da GPU, muito espalhado.
+- `SOTC_RB_PUSH=1` (copiar de volta logo após o culling): 24,96 contra 25,90 FPS, proteções iguais (411 contra 401). **Sem ganho.**
+- Conclusão: reduzir isso exigiria mudar o modelo das leituras da GPU (por exemplo, não trancar o que o jogo lê todo quadro e copiar sempre), um projeto grande e arriscado para a imagem.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
