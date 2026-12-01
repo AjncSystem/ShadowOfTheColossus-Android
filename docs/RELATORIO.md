@@ -35,6 +35,12 @@ feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterio
   lixo. Com a importação a GPU escreve direto nas páginas do jogo: algo escreveu onde não devia (mesma
   família dos pontos coloridos). Suspeita: arenas importadas presas a páginas físicas que o jogo já
   remapeou (só a 1ª página da arena é conferida, `runtime_memory_backing_pointer(arena->cpu_addr)`).
+- **Reconferência de todas as páginas** (`SOTC_IMPORT_RECHECK`, ligada com a importação;
+  `runtime_memory_region_unchanged` exporta o registro de faixas alteradas do mapa de memória): aos
+  25 s achou **1 arena importada remapeada** (guest 0x107ea00000, 2 MiB) — a suspeita existe. Mas aos
+  ~35 s o jogo caiu com SIGSEGV em `BPE JobWorkerTh` (endereço 0x8: ponteiro nulo do jogo, a mesma
+  assinatura da "queda no carregamento" antiga). A reconferência acha a arena tarde demais (a GPU já
+  escreveu) ou há outro caminho de escrita. A importação continua inutilizável.
 
 ## 01/12/2026 — quedas por memória: pista do PC e benchmark da demonstração
 

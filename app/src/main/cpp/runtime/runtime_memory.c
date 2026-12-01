@@ -1879,6 +1879,13 @@ int runtime_memory_alias_release(uintptr_t address) {
     if (writable) __atomic_add_fetch(&alias_faults,1,__ATOMIC_RELAXED);
     return writable;
 }
+/* sotc-android: whether no map, unmap or remap touched [start,end) since even generation `since`
+ * (from runtime_memory_generation()); 0 when unknown (the log wrapped, or a write is under way
+ * there). The buffer cache's imported arenas re-check their pages only then. */
+int runtime_memory_region_unchanged(uintptr_t start, uintptr_t end, uint64_t since) {
+    if (!region_log_on() || (since & 1)) return 0;
+    return region_unchanged(start,end,since,__atomic_load_n(&table_generation,__ATOMIC_SEQ_CST));
+}
 uint64_t runtime_memory_generation(void) {
     if (runtime_disabled_optimizations & 1) return 1;
     return __atomic_load_n(&table_generation,__ATOMIC_ACQUIRE);

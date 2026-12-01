@@ -29,6 +29,8 @@
 extern "C" uintptr_t runtime_sotc_heap(void);
 extern "C" uintptr_t runtime_sotc_heap_table(void);
 extern "C" const unsigned char* runtime_memory_backing_pointer(uintptr_t address);
+extern "C" uint64_t runtime_memory_generation(void);
+extern "C" int runtime_memory_region_unchanged(uintptr_t start, uintptr_t end, uint64_t since);
 #include "video_core/buffer_cache/region_definitions.h"
 #include "video_core/page_manager.h"
 #include "video_core/renderer_vulkan/vk_graphics_pipeline.h"
@@ -2881,6 +2883,38 @@ const Buffer* BufferCache::GetBackedArena(u64 first_block, u64 last_block) {
         RetireArena(arena);
         covered = false;
     }
+    // sotc-android: the base page alone misses a remap of a later page of the arena: the GPU then
+    // keeps reading and writing physical pages that now belong to something else (a shader's
+    // code turned to garbage, "Shader binary info not found", with SOTC_ARENA_IMPORT=1). When the
+    // memory table changed over the arena's range since the last check, every page is checked
+    // again (SOTC_IMPORT_RECHECK=0: base page only, as before).
+    static const bool recheck = [] {
+        const char* v = std::getenv("SOTC_IMPORT_RECHECK");
+        return !v || v[0] != '0';
+    }();
+    if (covered && recheck && arena->mem_type == MemoryType::Imported) {
+        const u64 gen = runtime_memory_generation();
+        if (!(gen & 1) && gen != arena->imported_checked_gen &&
+            !runtime_memory_region_unchanged(arena->cpu_addr, arena->cpu_addr + arena->size_bytes,
+                                             arena->imported_checked_gen)) {
+            if (LinearBacking(arena->cpu_addr, arena->size_bytes) != arena->imported_host_base) {
+                static std::atomic<u64> stale{0};
+                const u64 n = stale.fetch_add(1, std::memory_order_relaxed) + 1;
+                if ((n & (n - 1)) == 0) {
+                    std::fprintf(stderr, "SOTC IMPORT RECHECK: %llu imported arenas found remapped "
+                                 "(guest 0x%llx, %llu MiB)\n", static_cast<unsigned long long>(n),
+                                 static_cast<unsigned long long>(arena->cpu_addr),
+                                 static_cast<unsigned long long>(arena->size_bytes >> 20));
+                }
+                RetireArena(arena);
+                covered = false;
+            } else {
+                arena->imported_checked_gen = gen;
+            }
+        } else if (!(gen & 1)) {
+            arena->imported_checked_gen = gen;
+        }
+    }
     if (covered) {
         return arena;
     }
@@ -2963,6 +2997,7 @@ const Buffer* BufferCache::GetBackedArena(u64 first_block, u64 last_block) {
                     &arenas.emplace_back(instance, base_addr, size, chunk_memory, chunk_offset);
                 if (imported_arena->Handle()) {
                     imported_arena->imported_host_base = p;
+                    imported_arena->imported_checked_gen = runtime_memory_generation() & ~1ull;
                     ++imported_arena_count;
                     for (u64 page = start_page; page < end_page; ++page) {
                         address_space[page] = imported_arena;

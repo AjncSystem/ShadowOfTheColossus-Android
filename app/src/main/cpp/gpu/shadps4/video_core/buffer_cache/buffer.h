@@ -184,6 +184,9 @@ struct Buffer {
     /// is only valid while this still resolves to the same pointer (the buffer cache retires
     /// it otherwise — the chunk would hold pages that belong to something else now).
     const u8* imported_host_base{};
+    /// sotc-android: memory table generation at which every page of an imported arena was last
+    /// seen at imported_host_base + offset (SOTC_IMPORT_RECHECK).
+    mutable u64 imported_checked_gen{};
     UniqueBuffer buffer;
 };
 
