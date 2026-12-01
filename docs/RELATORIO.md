@@ -675,6 +675,11 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Correção: a lista tem só "Português" (7); quem tinha 15 ou 17 salvo passa para 7 ao abrir (migração testada: 15 → 7, jogo em português).
 - Launcher: pede a permissão de arquivos com mensagem ao abrir e ao tocar JOGAR (`d780993`).
 
+### 01/12/2026 12:05 — v0.78.5 publicada e atualização automática testada de ponta a ponta
+
+- Odin com a 0.78.4 (chave oficial): ao abrir, o aviso da v0.78.5 apareceu sozinho (a 1ª abertura, 11 s após publicar, ainda via a API em cache); ATUALIZAR → download → "Quer atualizar esse app?" → ATUALIZAR → **0.78.5 instalada** (lastUpdateTime 12:05:48), saves mantidos. O Android fecha o app depois de atualizar (normal).
+- Agora o Odin está com o APK de release (não depurável: `run-as` não funciona até instalar um build de teste por cima, que tem a mesma chave).
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
