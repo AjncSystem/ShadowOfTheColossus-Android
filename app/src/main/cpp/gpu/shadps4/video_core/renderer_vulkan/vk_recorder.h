@@ -182,6 +182,7 @@ private:
     static constexpr size_t MaxChunksInFlight = 256; ///< Allow up to 64 MiB of queued commands before the producer waits for the recording thread to
 ///< catch up
     static constexpr u32 PublishBatch = 32;
+    u32 publishes_since_wake = 0; ///< sotc-android: SOTC_REC_WAKE_EVERY (PublishAll)
 
     // State written by the producer while it adds commands and publishes batches to the recording
     // thread

@@ -752,6 +752,22 @@ void CommandRecorder::PublishAll() {
     // sotc: pairs with the consumer's "sleeping, fence, re-check": without it the store and the
     // sleeping-flag load could reorder and a wake be missed (2 ms on Windows, SleepTime).
     std::atomic_thread_fence(std::memory_order_seq_cst);
+    // sotc-android: SOTC_REC_WAKE_EVERY=N wakes a sleeping recorder only every N published
+    // batches (Kick, the submit points, always wakes it). With 8 cores or fewer the recorder does
+    // not spin, so almost every 32-command batch was a futex wake: pthread_cond_signal was ~8%
+    // of the draw thread (30/11). A sleep that misses a wake ends at the idle timeout anyway.
+    static const u32 wake_every = [] {
+        const char* v = std::getenv("SOTC_REC_WAKE_EVERY");
+        // Default 8 with 8 logical CPUs or fewer (Odin 3: ~6 ms less on the draw thread, ~20.5 -> ~23
+        // FPS; 32 starved the recorder and lost FPS), 1 (every batch) above.
+        const unsigned cpus = std::thread::hardware_concurrency();
+        const long n = v ? std::strtol(v, nullptr, 10) : (cpus != 0 && cpus <= 8 ? 8 : 1);
+        return static_cast<u32>(n < 1 ? 1 : n);
+    }();
+    if (wake_every > 1 && ++publishes_since_wake < wake_every) {
+        return;
+    }
+    publishes_since_wake = 0;
     WakeIfSleeping();
 }
 

@@ -412,6 +412,19 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   ~20,5 FPS. **Sem ganho**: o `mprotect` restante vem de outro caminho (proteções de leitura /
   páginas escritas pela GPU), e pesa só ~1 ms. Abandonado; launcher voltou ao padrão.
 
+### 21:30 — menos despertares do gravador: ~+3 FPS
+- `pthread_cond_signal` (~8,7% da thread de desenho) vem do `PublishAll` do gravador: com ≤8 núcleos
+  o gravador não gira (`spin 0`) e dorme quando esvazia a fila; cada lote de 32 comandos (~200 por
+  quadro) virava um `notify_one`.
+- Mudança (`vk_recorder.cpp`): `SOTC_REC_WAKE_EVERY=N` acorda o gravador só a cada N lotes publicados
+  (o `Kick`, nos envios, sempre acorda; o timeout de 2 ms cobre o resto). Padrão **8 com ≤8 núcleos**,
+  1 acima.
+- Medido (mesmo campo, `SOTC_DRAW_SPLIT=1`): N=1 binds 20,9–21,9 ms, ~20,5 FPS, `cond_signal` 8,7%;
+  N=8 (2 sessões) draw 5,3–5,5 / indiretos 12,5–12,9 / dispatch 10,3–11,2 / binds 18,7–19,0 ms,
+  21,6–23,6 FPS, `cond_signal` 2,9%; N=4 parecido; N=32 **pior** (19–20 FPS, binds 22–24 ms: o gravador
+  atrasa e a thread de desenho espera por ele).
+- Padrão sem variável, 2 min: **23,7 FPS de média** (antes ~20,5 no mesmo lugar); imagem correta.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
