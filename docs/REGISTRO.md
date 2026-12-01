@@ -11,7 +11,7 @@ dos releases do PC fica em [BASE-RELEASES-PC.md](BASE-RELEASES-PC.md).
 
 | | |
 |---|---|
-| Versão publicada | **v0.78.4** (Latest), 01/12/2026: https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases/tag/v0.78.4 |
+| Versão publicada | **v0.78.5** (Latest), 01/12/2026: https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases/tag/v0.78.5 |
 | Commit | `f130d93` no `main` e no branch `fix/arena-import-crash-memoria` (os dois iguais) |
 | Aparelho de teste | AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB), **modo de desempenho padrão** |
 | FPS | ~23 olhando a torre do Santuário (v0.78.3; antes ~19), mais no campo aberto (meta: 30) |
@@ -30,6 +30,7 @@ dos releases do PC fica em [BASE-RELEASES-PC.md](BASE-RELEASES-PC.md).
 | v0.78.2 | 01/12 | seis idiomas no launcher e no menu do jogo; fonte CJK do menu |
 | v0.78.3 | 01/12 | FPS na torre 19,0 → ~23 (cópias da fila 2 assíncronas, trava mais leve nas marcas da GPU) |
 | v0.78.4 | 01/12 | visual do Daedalus (cartões no launcher; menu do jogo com seções, lista de escolhas, letras grandes e rolagem) com as nossas cores; atualização automática pelo launcher |
+| v0.78.5 | 01/12 | jogo em português (o código 15 era norueguês; migra sozinho); pede a permissão de arquivos com mensagem |
 
 ---
 
