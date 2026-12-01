@@ -437,6 +437,17 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   média de 2 min sem variável deu 23,5 (antes 23,7): **sem ganho de FPS mensurável**. Mantida (tira
   syscalls, sem custo). O overlay mostra a GPU em ~80%: o limite pode ter voltado a ser a GPU.
 
+### 22:15 — GPU com o código novo e grama em A/B confiável
+- `SOTC_GPU_TIMES=1` + `SOTC_DRAW_SPLIT=1`: GPU ~50 ms de trabalho por quadro com os carimbos
+  (span 66–67 ms; G-buffer 16,6–17,7, compute 14,7–15,2, pré-passada 10,3–10,7, sombra 4,8–5,1); a
+  thread de desenho agora tem ~13 ms ociosa por quadro (antes ~8,5). FPS ~23.
+- Grama em A/B de 2 min alternado (sem variável x `SOTC_GRASS=0.5`): 25,3 / 21,8 x 24,0 / 22,4.
+  **Sem ganho**, e a mesma configuração variou 3,5 FPS entre rodadas (aquecimento do aparelho?).
+- O overlay mostra a GPU em ~78–80%, não 100%: nem a GPU nem a thread de desenho estão saturadas. O
+  que limita é a serialização CPU↔GPU: o jogo espera os resultados da GPU (~26 ms de espera de
+  leituras por quadro no `DRAW_SPLIT`) e a GPU espera os comandos. Para 30 FPS é preciso quebrar
+  essa espera (readbacks), não cortar trabalho.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
