@@ -11,13 +11,17 @@ An Android ARM64 port of [Shadow of the Colossus — PC](https://github.com/Ajnc
 The app builds the game image on the device the first time (no PC needed) and starts the game.
 
 <p align="center">
-  <img src="docs/images/gameplay2.jpg" alt="Gameplay on the AYN Odin 3" width="100%">
+  <img src="docs/images/gameplay2.jpg" alt="Open world at 30 FPS on the AYN Odin 3 (v0.78.9)" width="100%">
 </p>
 
 > **Status (v0.78.9):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB) in its
-> **default** performance mode: **30 FPS in the open world**, 26–27 FPS in front of the Shrine of Worship
-> (the heaviest scene). Long sessions can still be closed by Android when the device runs out of RAM,
-> mostly at area changes; the launcher now tells you when that happens.
+> **default** performance mode (no maximum mode needed):
+>
+> - **30 FPS** in the open world (the game's own cap);
+> - **26–27 FPS** while playing in front of the Shrine of Worship, the heaviest scene;
+> - long sessions can still be closed by Android when the device runs out of RAM, mostly at area changes
+>   (rarer since v0.78.9; the launcher tells you when it happens).
+>
 > Other Adreno 8xx devices should work but have not been tested. Please report what you see!
 
 ## Screenshots
