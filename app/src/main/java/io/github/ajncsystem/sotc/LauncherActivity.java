@@ -215,6 +215,7 @@ public class LauncherActivity extends Activity {
         });
         hint(playModeHint(settings.str("play_mode")));
 
+        endCard();
         Button play = button(L.t("JOGAR", "PLAY"), true);
         play.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
         play.setEnabled(perm && gameOk);
@@ -273,7 +274,7 @@ public class LauncherActivity extends Activity {
             prepare.setOnClickListener(v -> startPreparation(prepared.getAbsolutePath()));
             LinearLayout.LayoutParams lp = matchWrap(dp(8), 0);
             lp.height = dp(72);
-            content.addView(prepare, lp);
+            add(prepare, lp);
             hint(L.t("Gera a imagem no próprio aparelho — não precisa de PC. Leva 30-60 segundos.", "Builds the image on the device itself, no PC needed. Takes 30-60 seconds."));
         }
 
@@ -315,16 +316,19 @@ public class LauncherActivity extends Activity {
 
     private void pageImage() {
         heading(L.t("Imagem e FPS", "Image and FPS"));
+        label(L.t("Resolução e quadros", "Resolution and frame rate"));
         choice(L.t("Resolução interna", "Internal resolution"), Settings.RENDER_SIZES, settings.str("render_res"), v -> settings.put("render_res", v));
         choice(L.t("Saída", "Output"), Settings.OUTPUTS, settings.str("output_res"), v -> settings.put("output_res", v));
         choice(L.t("Taxa de quadros", "Frame rate"), Settings.FPS_MODES, settings.str("fps_mode"), v -> { settings.put("fps_mode", v); showPage("image"); });
         if (settings.str("fps_mode").equals("60"))
             toggle(L.t("FPS dinâmico (cai para um passo estável quando 60 não dá)", "Dynamic FPS (drops to a stable step when 60 is out of reach)"), "fps_dynamic");
+        label(L.t("Qualidade", "Quality"));
         toggle(L.t("Modo PS4 Pro (Cinematográfico/Desempenho no menu do jogo)", "PS4 Pro mode (Cinematic/Performance in the game's menu)"), "neo");
         choice(L.t("Qualidade das texturas", "Texture quality"), Settings.TEXTURES, settings.str("textures"), v -> settings.put("textures", v));
         toggle(L.t("Texturas nítidas (filtro anisotrópico 16x)", "Sharp textures (16x anisotropic filtering)"), "af16");
         choice(L.t("Ampliação", "Upscaling"), Settings.UPSCALERS, settings.str("upscaler"), v -> settings.put("upscaler", v));
         choice(L.t("Nitidez (RCAS)", "Sharpness (RCAS)"), Settings.SHARPNESS, settings.str("sharpness"), v -> settings.put("sharpness", v));
+        label(L.t("Memória de vídeo", "Video memory"));
         choice(L.t("Uso de memória de vídeo", "Video memory use"), Settings.VRAM_USE, settings.str("vram_use"), v -> settings.put("vram_use", v));
         long ram = Settings.totalRam(this);
         if (ram > 0) {
@@ -333,6 +337,7 @@ public class LauncherActivity extends Activity {
                     + L.t(". Em aparelhos com menos de 9 GB o nível escolhido é limitado ao automático.", ". On devices with less than 9 GB the chosen level is capped at the automatic one."));
         }
         choice(L.t("Perfil de memória", "Memory profile"), Settings.VRAM_PROFILES, settings.str("vram_profile"), v -> settings.put("vram_profile", v));
+        label(L.t("Tela e desempenho", "Display and performance"));
         choice(L.t("Apresentação", "Presentation"), Settings.PRESENT_MODES, settings.str("present_mode"), v -> settings.put("present_mode", v));
         toggle(L.t("Barra de desempenho no topo (FPS, CPU, GPU, RAM, VRAM, bateria)", "Performance bar at the top (FPS, CPU, GPU, RAM, VRAM, battery)"), "show_fps");
         toggle(L.t("Sombras distantes reaproveitadas (mais FPS; as sombras piscam)", "Reused distant shadows (more FPS; shadows flicker)"), "shadow_reuse");
@@ -341,17 +346,20 @@ public class LauncherActivity extends Activity {
         label(L.t("Efeitos", "Effects"));
         for (String[] e : Settings.EFFECTS) toggle(L.tr(e[1]), e[0]);
         for (String[] e : Settings.PERF_EFFECTS) toggle(L.tr(e[1]) + L.t(" (pesa no FPS)", " (costs FPS)"), e[0]);
+        label(L.t("Abertura", "Intro"));
         toggle(L.t("Pular os logos de abertura", "Skip the opening logos"), "skip_logos");
         toggle(L.t("Pular o filme de abertura e a tela de título", "Skip the intro movie and the title screen"), "skip_film");
     }
 
     private void pageControls() {
         heading(L.t("Controles e som", "Controls and sound"));
+        label(L.t("Controle", "Controller"));
         hint(L.t("O controle do Odin 3 é o controle do PS4: A = ✕, B = ○, X = □, Y = △, L1/R1, L2/R2, ", "The Odin 3 controls are the PS4 pad: A = ✕, B = ○, X = □, Y = △, L1/R1, L2/R2, ")
                 + L.t("Start = Options, Select = touchpad. Os analógicos são os do PS4.", "Start = Options, Select = touchpad. The sticks are the PS4's."));
         toggle(L.t("Vibração", "Vibration"), "rumble");
         String[][] vol = new String[11][2];
         for (int i = 0; i <= 10; ++i) { vol[i][0] = String.valueOf(i * 10); vol[i][1] = (i * 10) + "%"; }
+        label(L.t("Som", "Sound"));
         choice("Volume", vol, settings.str("volume"), v -> settings.put("volume", v));
         choice(L.t("Canais de som", "Sound channels"), Settings.AUDIO_CHANNELS, settings.str("audio_channels"), v -> settings.put("audio_channels", v));
     }
@@ -368,7 +376,7 @@ public class LauncherActivity extends Activity {
             b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
             b.setAllCaps(false);
             b.setOnClickListener(v -> { settings.put("driver", d.value); showPage("driver"); });
-            content.addView(b, matchWrap(dp(6), 0));
+            add(b, matchWrap(dp(6), 0));
         }
         row(new String[]{L.t("Importar driver (.zip)…", "Import driver (.zip)…"), L.t("Procurar de novo", "Search again")}, new Runnable[]{
                 () -> {
@@ -424,7 +432,7 @@ public class LauncherActivity extends Activity {
             startActivity(i);
         });
 
-        content.addView(new View(this), matchWrap(dp(16), 0)); // spacer
+        add(new View(this), matchWrap(dp(16), 0)); // spacer
 
         label(L.t("Atalhos no jogo (menu rápido: swipe borda esquerda / L3+R3)", "In game (quick menu: swipe from the left edge / L3+R3)"));
         hint(L.t("• FPS: 30 / 60 / Ilimitado\n", "• FPS: 30 / 60 / Unlimited\n")
@@ -436,7 +444,7 @@ public class LauncherActivity extends Activity {
                 + L.t("• Sombras distantes: Desligado / Ligado\n", "• Distant shadows: Off / On\n")
                 + L.t("• Menu completo: abre todas as configurações (abas no topo, incluindo Ajuda)", "• Full menu: opens every setting (tabs at the top, Help included)"));
 
-        content.addView(new View(this), matchWrap(dp(16), 0)); // spacer
+        add(new View(this), matchWrap(dp(16), 0)); // spacer
 
         label(L.t("Variáveis de ambiente úteis (defina em \"Avançado\" → Variáveis extras)", "Useful environment variables (set them in \"Advanced\" → Extra variables)"));
         hint(L.t("• SOTC_PC_MEMORY=1 — importa memória do jogo via Turnip (reiniciar jogo)\n", "• SOTC_PC_MEMORY=1 — imports the game's memory through Turnip (restart the game)\n")
@@ -446,7 +454,7 @@ public class LauncherActivity extends Activity {
                 + L.t("• SOTC_GPU_TIMES=1 — imprime tempos de GPU no logcat\n", "• SOTC_GPU_TIMES=1 — prints GPU times to logcat\n")
                 + L.t("• SOTC_FPS_CAP=30 — limite de FPS (30, 60, 0=ilimitado)", "• SOTC_FPS_CAP=30 — FPS cap (30, 60, 0=unlimited)"));
 
-        content.addView(new View(this), matchWrap(dp(16), 0)); // spacer
+        add(new View(this), matchWrap(dp(16), 0)); // spacer
 
         label(L.t("Versão do porte", "Port version"));
         value("Shadow of the Colossus Android · v" + BuildConfigLite.VERSION);
@@ -469,7 +477,7 @@ public class LauncherActivity extends Activity {
         });
         TextView subtitle = text(L.t("Configure o jogo para começar a jogar.", "Set up the game to start playing."), 16, DIM);
         subtitle.setPadding(0, 0, 0, dp(24));
-        content.addView(subtitle);
+        add(subtitle);
 
         // Step 1: Game folder
         label(L.t("Passo 1: Pasta do jogo (dump do PS4)", "Step 1: Game folder (PS4 dump)"));
@@ -486,7 +494,7 @@ public class LauncherActivity extends Activity {
                 showPage("wizard");
                 autoPrepare(null);
             });
-            content.addView(useAuto, matchWrap(dp(12), dp(6)));
+            add(useAuto, matchWrap(dp(12), dp(6)));
         } else {
             status(L.t("Jogo não encontrado automaticamente", "Game not found automatically"), false, L.t("escolha a pasta manualmente", "pick the folder by hand"));
         }
@@ -499,7 +507,7 @@ public class LauncherActivity extends Activity {
 
         // Step 2: Automatic preparation (only show if game_dir is set)
         if (!settings.str("game_dir").isEmpty()) {
-            content.addView(new View(this), matchWrap(dp(24), 0)); // spacer
+            add(new View(this), matchWrap(dp(24), 0)); // spacer
             label(L.t("Passo 2: Preparar o jogo (gera boot-linked.bin + content.bin no aparelho)", "Step 2: Prepare the game (builds boot-linked.bin + content.bin on the device)"));
             hint(L.t("O app gera os arquivos necessários automaticamente a partir do seu dump — sem precisar de PC! ", "The app builds the files it needs from your dump by itself, no PC needed. ")
                     + L.t("Os arquivos ficam na pasta do app: Android/data/io.github.ajncsystem.sotc/files/game/", "The files go to the app folder: Android/data/io.github.ajncsystem.sotc/files/game/"));
@@ -516,14 +524,14 @@ public class LauncherActivity extends Activity {
                 prepare.setOnClickListener(v -> startPreparation(prepared.getAbsolutePath()));
                 LinearLayout.LayoutParams lp = matchWrap(dp(12), 0);
                 lp.height = dp(72);
-                content.addView(prepare, lp);
+                add(prepare, lp);
                 prepare.requestFocus();
 
                 hint(L.t("A preparação leva 30-60 segundos. O app lê o eboot.bin e os módulos PRX (sce_module/), ", "Preparing takes 30-60 seconds. The app reads eboot.bin and the PRX modules (sce_module/), ")
                         + L.t("resolve imports e aplica ~700.000 relocações para criar a imagem BBPROBE5 que o jogo usa.", "resolves imports and applies ~700,000 relocations to build the BBPROBE5 image the game uses."));
 
                 // Fallback: manual copy option
-                content.addView(new View(this), matchWrap(dp(12), 0)); // spacer
+                add(new View(this), matchWrap(dp(12), 0)); // spacer
                 label(L.t("Ou, se preferir copiar do PC:", "Or, if you prefer to copy from a PC:"));
                 hint(L.t("▶ No PC: abra o SotC-PC com seu dump do jogo → ele cria a pasta out/ com boot-linked.bin e content.bin\n", "▶ On the PC: open SotC-PC with your game dump → it creates the out/ folder with boot-linked.bin and content.bin\n")
                         + L.t("▶ Copie esses 2 arquivos para:\n  ", "▶ Copy those 2 files to:\n  ") + prepared.getAbsolutePath() + "\n"
@@ -552,7 +560,7 @@ public class LauncherActivity extends Activity {
                 });
                 LinearLayout.LayoutParams lp = matchWrap(dp(18), 0);
                 lp.height = dp(72);
-                content.addView(next, lp);
+                add(next, lp);
                 next.requestFocus();
             }
         }
@@ -772,49 +780,113 @@ public class LauncherActivity extends Activity {
 
     private interface Pick { void on(String value); }
 
+    /** The card the next widgets go into (null: a new untitled one is opened). */
+    private LinearLayout card;
+    private static final int CARD_LINE = 0xFF2A3440;
+
+    /** Ends the current card: what follows goes straight on the page (or in a new card). */
+    private void endCard() {
+        card = null;
+    }
+
+    /** A rounded card with an optional gold uppercase title, as the Daedalus launcher. */
+    private LinearLayout card(String title) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(18), dp(14), dp(18), dp(12));
+        GradientDrawable bg = rounded(PANEL, 0);
+        bg.setCornerRadius(dp(14));
+        bg.setStroke(dp(1), CARD_LINE);
+        c.setBackground(bg);
+        content.addView(c, matchWrap(dp(12), 0));
+        if (title != null) {
+            TextView t = text(title.toUpperCase(java.util.Locale.ROOT), 14, ACCENT);
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setLetterSpacing(0.08f);
+            t.setPadding(0, 0, 0, dp(6));
+            c.addView(t);
+        }
+        card = c;
+        return c;
+    }
+
+    private void add(View v) {
+        add(v, matchWrap(0, 0));
+    }
+
+    private void add(View v, LinearLayout.LayoutParams lp) {
+        if (card == null) card(null);
+        card.addView(v, lp);
+    }
+
     private void heading(String s) {
+        endCard();
         TextView t = text(s, 28, ACCENT);
         t.setTypeface(Typeface.SERIF, Typeface.BOLD);
-        t.setPadding(0, 0, 0, dp(12));
+        t.setPadding(0, 0, 0, dp(4));
         content.addView(t);
     }
 
     private void label(String s) {
-        TextView t = text(s, 17, TEXT);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setPadding(0, dp(14), 0, dp(4));
-        content.addView(t);
+        card(s);
     }
 
     private void value(String s) {
         TextView t = text(s, 15, DIM);
-        t.setPadding(0, 0, 0, dp(6));
-        content.addView(t);
+        t.setPadding(0, dp(2), 0, dp(6));
+        add(t);
     }
 
     private void hint(String s) {
-        TextView t = text(s, 14, DIM);
-        t.setPadding(0, dp(4), 0, dp(4));
-        content.addView(t);
+        TextView t = text(s, 13, DIM);
+        t.setLineSpacing(0, 1.15f);
+        t.setPadding(0, dp(2), 0, dp(6));
+        add(t);
     }
 
     private void status(String what, boolean ok, String detail) {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.HORIZONTAL);
-        l.setPadding(0, dp(4), 0, dp(4));
+        l.setPadding(0, dp(5), 0, dp(5));
         TextView mark = text(ok ? "✔" : "✘", 18, ok ? OK : BAD);
-        mark.setPadding(0, 0, dp(10), 0);
+        mark.setPadding(0, 0, dp(12), 0);
         l.addView(mark);
-        TextView t = text(what + ": " + detail, 16, TEXT);
-        l.addView(t);
-        content.addView(l);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(text(what, 16, TEXT));
+        col.addView(text(detail, 13, DIM));
+        l.addView(col);
+        add(l);
+    }
+
+    /** A settings row: the name on the left, the control on the right (Daedalus style). */
+    private LinearLayout settingRow(String title) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(4), dp(8), dp(4), dp(8));
+        r.setMinimumHeight(dp(56));
+        r.setFocusable(true);
+        r.setClickable(true);
+        r.setBackground(rowBackground());
+        TextView t = text(title, 16, TEXT);
+        r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return r;
     }
 
     private void choice(String title, String[][] options, String current, Pick pick) {
-        Button b = button(title + ":  " + Settings.label(options, current), false);
-        b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        b.setAllCaps(false);
-        b.setOnClickListener(v -> {
+        LinearLayout r = settingRow(title);
+        TextView pill = text(Settings.label(options, current) + "  ▾", 15, TEXT);
+        pill.setPadding(dp(14), dp(9), dp(14), dp(9));
+        GradientDrawable pb = rounded(ITEM, 0);
+        pb.setCornerRadius(dp(10));
+        pill.setBackground(pb);
+        pill.setMaxWidth(dp(330));
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp.leftMargin = dp(12);
+        r.addView(pill, plp);
+        r.setOnClickListener(v -> {
             String[] labels = new String[options.length];
             int sel = -1;
             for (int i = 0; i < options.length; ++i) {
@@ -829,23 +901,33 @@ public class LauncherActivity extends Activity {
                         showPage(page);
                     }).show();
         });
-        content.addView(b, matchWrap(dp(6), 0));
+        add(r);
     }
 
     private void toggle(String title, String key) {
+        LinearLayout r = settingRow(title);
         Switch s = new Switch(this);
-        s.setText(title);
-        s.setTextColor(TEXT);
-        s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         s.setChecked(settings.bool(key));
-        s.setPadding(dp(14), dp(10), dp(14), dp(10));
-        s.setBackground(itemBackground(false));
-        s.setOnCheckedChangeListener((CompoundButton b, boolean on) -> settings.put(key, on));
-        content.addView(s, matchWrap(dp(6), 0));
+        s.setFocusable(false);
+        s.setClickable(false);
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        s.setThumbTintList(new android.content.res.ColorStateList(states, new int[]{ACCENT, 0xFF8A949E}));
+        s.setTrackTintList(new android.content.res.ColorStateList(states, new int[]{0xFF6B5A33, 0xFF3A434D}));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.leftMargin = dp(12);
+        r.addView(s, slp);
+        r.setOnClickListener(v -> {
+            s.setChecked(!s.isChecked());
+            settings.put(key, s.isChecked());
+        });
+        add(r);
     }
 
     private void text(String title, String key, boolean multiline) {
-        label(title);
+        TextView t = text(title, 15, TEXT);
+        t.setPadding(0, dp(8), 0, dp(6));
+        add(t);
         EditText e = new EditText(this);
         e.setText(settings.str(key));
         e.setTextColor(TEXT);
@@ -855,13 +937,13 @@ public class LauncherActivity extends Activity {
         e.setInputType(InputType.TYPE_CLASS_TEXT | (multiline ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0)
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         e.setOnFocusChangeListener((v, has) -> { if (!has) settings.put(key, e.getText().toString().trim()); });
-        content.addView(e, matchWrap(0, 0));
+        add(e, matchWrap(0, dp(6)));
     }
 
     private void action(String title, Runnable r) {
         Button b = button(title, false);
         b.setOnClickListener(v -> r.run());
-        content.addView(b, matchWrap(dp(8), 0));
+        add(b, matchWrap(dp(6), dp(4)));
     }
 
     private void row(String[] titles, Runnable[] actions) {
@@ -875,7 +957,16 @@ public class LauncherActivity extends Activity {
             if (i > 0) lp.leftMargin = dp(8);
             l.addView(b, lp);
         }
-        content.addView(l, matchWrap(dp(6), 0));
+        add(l, matchWrap(dp(6), dp(4)));
+    }
+
+    /** A row's background: clear, highlighted when focused (gamepad) or pressed. */
+    private StateListDrawable rowBackground() {
+        StateListDrawable s = new StateListDrawable();
+        s.addState(new int[]{android.R.attr.state_focused}, rounded(FOCUS, ACCENT));
+        s.addState(new int[]{android.R.attr.state_pressed}, rounded(FOCUS, 0));
+        s.addState(new int[]{}, rounded(0x00000000, 0));
+        return s;
     }
 
     private TextView text(String s, int sp, int color) {

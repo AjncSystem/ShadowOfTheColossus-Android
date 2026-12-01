@@ -29,6 +29,7 @@ final class LT {
         MAP.put("720p (recomendado)", new String[]{"720p (recomendado)", "720p（推荐）", "720p (권장)", "720p (рекомендуется)"});
         MAP.put("A atualização (pasta CUSA08809-patch ao lado) é aplicada por cima automaticamente.", new String[]{"La actualización (carpeta CUSA08809-patch al lado) se aplica encima automáticamente.", "更新（旁边的 CUSA08809-patch 文件夹）会自动叠加应用。", "업데이트(옆의 CUSA08809-patch 폴더)는 자동으로 덮어 적용됩니다.", "Обновление (папка CUSA08809-patch рядом) применяется поверх автоматически."});
         MAP.put("A preparação leva 30-60 segundos. O app lê o eboot.bin e os módulos PRX (sce_module/), ", new String[]{"La preparación tarda 30-60 segundos. La app lee eboot.bin y los módulos PRX (sce_module/), ", "准备需要 30-60 秒。应用会读取 eboot.bin 和 PRX 模块（sce_module/），", "준비에는 30-60초가 걸립니다. 앱이 eboot.bin과 PRX 모듈(sce_module/)을 읽고 ", "Подготовка занимает 30-60 секунд. Приложение читает eboot.bin и модули PRX (sce_module/), "});
+        MAP.put("Abertura", new String[]{"Introducción", "开场", "인트로", "Вступление"});
         MAP.put("Abrir GitHub do Porte", new String[]{"Abrir el GitHub del port", "打开移植项目的 GitHub", "포트 GitHub 열기", "Открыть GitHub порта"});
         MAP.put("Abrir pasta do app", new String[]{"Abrir carpeta de la app", "打开应用文件夹", "앱 폴더 열기", "Открыть папку приложения"});
         MAP.put("Acesso direto à memória (DMA)", new String[]{"Acceso directo a memoria (DMA)", "直接内存访问（DMA）", "직접 메모리 접근 (DMA)", "Прямой доступ к памяти (DMA)"});
@@ -56,6 +57,7 @@ final class LT {
         MAP.put("Como no PS4: 30 FPS, texturas altas, grama e sombras do console, sem o modo Pro.", new String[]{"Como en PS4: 30 FPS, texturas altas, hierba y sombras de la consola, sin modo Pro.", "与 PS4 相同：30 帧、高纹理、主机的草地和阴影，无 Pro 模式。", "PS4와 같음: 30 FPS, 높은 텍스처, 콘솔의 풀과 그림자, Pro 모드 없음.", "Как на PS4: 30 FPS, высокие текстуры, трава и тени консоли, без режима Pro."});
         MAP.put("Completo", new String[]{"Completo", "完整", "전체", "Полный"});
         MAP.put("Configure o jogo para começar a jogar.", new String[]{"Configura el juego para empezar a jugar.", "设置游戏后即可开始。", "게임을 설정하고 플레이를 시작하세요.", "Настройте игру, чтобы начать."});
+        MAP.put("Controle", new String[]{"Mando", "手柄", "컨트롤러", "Геймпад"});
         MAP.put("Controles e som", new String[]{"Controles y sonido", "控制与声音", "컨트롤 및 사운드", "Управление и звук"});
         MAP.put("Costuma estar em \"PlayStation 4\" no armazenamento interno ou no cartão SD.", new String[]{"Suele estar en \"PlayStation 4\" en el almacenamiento interno o la tarjeta SD.", "通常位于内部存储或 SD 卡的“PlayStation 4”中。", "보통 내부 저장소나 SD 카드의 \"PlayStation 4\"에 있습니다.", "Обычно она в \"PlayStation 4\" во внутренней памяти или на SD-карте."});
         MAP.put("Desempenho", new String[]{"Rendimiento", "性能", "성능", "Производительность"});
@@ -115,6 +117,7 @@ final class LT {
         MAP.put("Limpar o cache de shaders", new String[]{"Borrar la caché de shaders", "清除着色器缓存", "셰이더 캐시 지우기", "Очистить кэш шейдеров"});
         MAP.put("Links úteis para acompanhar o projeto, ver mudanças e reportar problemas.", new String[]{"Enlaces para seguir el proyecto, ver cambios e informar problemas.", "关注项目、查看更新和报告问题的链接。", "프로젝트 소식, 변경 사항, 문제 신고 링크입니다.", "Ссылки, чтобы следить за проектом, смотреть изменения и сообщать о проблемах."});
         MAP.put("Mailbox (baixa latência)", new String[]{"Mailbox (baja latencia)", "Mailbox（低延迟）", "Mailbox (낮은 지연)", "Mailbox (низкая задержка)"});
+        MAP.put("Memória de vídeo", new String[]{"Memoria de vídeo", "显存", "비디오 메모리", "Видеопамять"});
         MAP.put("Menu de depuração da Bluepoint", new String[]{"Menú de depuración de Bluepoint", "Bluepoint 调试菜单", "Bluepoint 디버그 메뉴", "Отладочное меню Bluepoint"});
         MAP.put("Modo PS4 Pro (Cinematográfico/Desempenho no menu do jogo)", new String[]{"Modo PS4 Pro (Cinemático/Rendimiento en el menú del juego)", "PS4 Pro 模式（游戏菜单中的电影/性能）", "PS4 Pro 모드 (게임 메뉴의 시네마틱/성능)", "Режим PS4 Pro (Кино/Производительность в меню игры)"});
         MAP.put("Modo PS4 Pro a 30 FPS com texturas altas e filtro 16x.", new String[]{"Modo PS4 Pro a 30 FPS con texturas altas y filtro 16x.", "PS4 Pro 模式，30 帧，高纹理和 16x 过滤。", "PS4 Pro 모드 30 FPS, 높은 텍스처와 16x 필터.", "Режим PS4 Pro, 30 FPS, высокие текстуры и фильтрация 16x."});
@@ -165,17 +168,21 @@ final class LT {
         MAP.put("Procure a pasta CUSA08809 (Europa 1.01) ou CUSA08034 (EUA 1.00) que contenha eboot.bin e sce_sys/param.sfo. ", new String[]{"Busca la carpeta CUSA08809 (Europa 1.01) o CUSA08034 (EE. UU. 1.00) con eboot.bin y sce_sys/param.sfo. ", "查找含 eboot.bin 和 sce_sys/param.sfo 的 CUSA08809（欧版 1.01）或 CUSA08034（美版 1.00）文件夹。", "eboot.bin과 sce_sys/param.sfo가 있는 CUSA08809(유럽 1.01) 또는 CUSA08034(미국 1.00) 폴더를 찾으세요. ", "Найдите папку CUSA08809 (Европа 1.01) или CUSA08034 (США 1.00) с eboot.bin и sce_sys/param.sfo. "});
         MAP.put("Pular o filme de abertura e a tela de título", new String[]{"Saltar el vídeo inicial y la pantalla de título", "跳过开场动画和标题画面", "오프닝 영상과 타이틀 화면 건너뛰기", "Пропускать вступительный ролик и титульный экран"});
         MAP.put("Pular os logos de abertura", new String[]{"Saltar los logos iniciales", "跳过开场标志", "시작 로고 건너뛰기", "Пропускать заставки"});
+        MAP.put("Qualidade", new String[]{"Calidad", "画质", "품질", "Качество"});
         MAP.put("Qualidade das texturas", new String[]{"Calidad de texturas", "纹理质量", "텍스처 품질", "Качество текстур"});
         MAP.put("Relaxadas (pode travar)", new String[]{"Relajadas (puede colgarse)", "宽松（可能卡死）", "완화 (멈출 수 있음)", "Упрощённые (может зависнуть)"});
         MAP.put("Reportar Problema / Compatibilidade", new String[]{"Informar un problema / compatibilidad", "报告问题 / 兼容性", "문제 / 호환성 신고", "Сообщить о проблеме / совместимости"});
+        MAP.put("Resolução e quadros", new String[]{"Resolución y fotogramas", "分辨率与帧率", "해상도 및 프레임", "Разрешение и кадры"});
         MAP.put("Resolução interna", new String[]{"Resolución interna", "内部分辨率", "내부 해상도", "Внутреннее разрешение"});
         MAP.put("Saída", new String[]{"Salida", "输出", "출력", "Вывод"});
         MAP.put("Se você já tem a pasta out do SotC-PC (boot-linked.bin, content.bin) no PC, copie-a para ", new String[]{"Si ya tienes la carpeta out de SotC-PC (boot-linked.bin, content.bin) en un PC, cópiala al ", "如果电脑上已有 SotC-PC 的 out 文件夹（boot-linked.bin、content.bin），请复制到", "PC에 SotC-PC의 out 폴더(boot-linked.bin, content.bin)가 이미 있다면 ", "Если у вас на ПК уже есть папка out из SotC-PC (boot-linked.bin, content.bin), скопируйте её на "});
         MAP.put("Sem culling de índices na GPU (Pink-shadPS4)", new String[]{"Sin culling de índices en la GPU (Pink-shadPS4)", "不在 GPU 上剔除索引（Pink-shadPS4）", "GPU 인덱스 컬링 끄기 (Pink-shadPS4)", "Без отсечения индексов на ГП (Pink-shadPS4)"});
         MAP.put("Sem eles o jogo roda, mas o áudio fica mudo.", new String[]{"Sin ellos el juego funciona, pero sin sonido.", "没有它们游戏也能运行，但没有声音。", "없어도 게임은 실행되지만 소리가 나지 않습니다.", "Без них игра работает, но без звука."});
+        MAP.put("Som", new String[]{"Sonido", "声音", "사운드", "Звук"});
         MAP.put("Sombras distantes reaproveitadas (mais FPS; as sombras piscam)", new String[]{"Sombras lejanas reutilizadas (más FPS; las sombras parpadean)", "复用远处阴影（帧率更高；阴影会闪烁）", "먼 그림자 재사용 (FPS 향상, 그림자가 깜빡임)", "Повторное использование дальних теней (больше FPS; тени мерцают)"});
         MAP.put("Start = Options, Select = touchpad. Os analógicos são os do PS4.", new String[]{"Start = Options, Select = panel táctil. Los sticks son los de PS4.", "Start = Options，Select = 触摸板。摇杆即 PS4 摇杆。", "Start = Options, Select = 터치패드. 스틱은 PS4와 같습니다.", "Start = Options, Select = тачпад. Стики — как у PS4."});
         MAP.put("Taxa de quadros", new String[]{"Velocidad de fotogramas", "帧率", "프레임 레이트", "Частота кадров"});
+        MAP.put("Tela e desempenho", new String[]{"Pantalla y rendimiento", "显示与性能", "화면 및 성능", "Экран и производительность"});
         MAP.put("Texturas nítidas (filtro anisotrópico 16x)", new String[]{"Texturas nítidas (filtro anisotrópico 16x)", "清晰纹理（16x 各向异性过滤）", "선명한 텍스처 (16x 비등방성 필터)", "Чёткие текстуры (анизотропная фильтрация 16x)"});
         MAP.put("Usar a pasta do app", new String[]{"Usar la carpeta de la app", "使用应用文件夹", "앱 폴더 사용", "Папка приложения"});
         MAP.put("Usar esta pasta", new String[]{"Usar esta carpeta", "使用此文件夹", "이 폴더 사용", "Использовать эту папку"});
