@@ -636,6 +636,12 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Perfil real (só `SOTC_FPS=1`): kernel 17,7% da thread de desenho: `mprotect` 6,2% (SynchronizeMemory → UpdatePageWatchersForRegion, 89% vindo de DispatchDirect) e futex/`syscall` 7,5%; memcpy 6,4%; BindTextures 4,8%; tlsdesc 3,5%; memcmp 3,3%.
 - Teste: carência de faltas com janela de quadro (`SOTC_FAULT_GRACE_US=40000 SOTC_FAULT_GRACE_PAGES=256`): 22,30 contra 22,58 FPS. **Sem ganho.**
 
+### 01/12/2026 10:30–10:50 — despertares (futex) da thread de desenho
+
+- `pthread_cond_signal` da thread de desenho: 46% de `Scheduler::Flush` → `SubmitExecution` (acordar o gravador), 11% `Pipeline::BindResources`, 9% `BbCopy::Async`, 8% DrawIndirect, 8% BindIndexBuffer.
+- `SOTC_FLUSH_US=1000` (envios menos frequentes): **18,6** contra 22,5 FPS. Envio a cada 250 µs é necessário no Adreno.
+- `SOTC_REC_SPIN_US=300` (gravador gira antes de dormir): 23,32/22,64 na 1ª dupla, 23,08/23,12 na 2ª: **sem ganho** (ruído).
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento

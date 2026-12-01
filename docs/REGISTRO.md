@@ -116,6 +116,8 @@ O gargalo é a **CPU da thread de desenho** (~36 ms por quadro), não a GPU.
 | Fonte CJK do sistema direto no ImGui | falha (CFF2); trocada por fonte própria |
 | Bit 60 `DrawFixedCostOpt` ligado (pular trabalho fixo do desenho) | 22,7 contra 23,1 FPS: sem ganho |
 | Carência de faltas com janela de quadro (`SOTC_FAULT_GRACE_US=40000`, 256 páginas) | 22,3 contra 22,6 FPS: sem ganho |
+| `SOTC_FLUSH_US=1000` (envios menos frequentes) | 18,6 contra 22,5 FPS: muito pior |
+| `SOTC_REC_SPIN_US=300` (gravador gira antes de dormir) | duas duplas: +0,7 e −0,04 FPS: ruído |
 
 ---
 
