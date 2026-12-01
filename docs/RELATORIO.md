@@ -425,6 +425,18 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   atrasa e a thread de desenho espera por ele).
 - Padrão sem variável, 2 min: **23,7 FPS de média** (antes ~20,5 no mesmo lugar); imagem correta.
 
+### 21:50 — despertares do processador de comandos: menos syscalls, FPS igual
+- Perfil novo (com o gravador acordando menos): `memcpy` 6,2%, `BindTextures` 5,6%, `tlsdesc` 4,0%,
+  `memcmp` 3,1% (a comparação do DrawReplay), `syscall` 9% — metade `pthread_cond_broadcast` do
+  `BackLoop` (a thread de desenho acordava o processador de comandos depois de **cada** operação
+  enquanto ele esperava fila cheia ou dreno).
+- Mudança (`liverpool.cpp/.h`): o processador de comandos grava `drain_target` (o ponto da fila de
+  que precisa; na fila cheia, uma folga de 1/8 da fila, `SOTC_BACK_WAKE_SLACK`) e a thread de desenho
+  só acorda quando chega lá. O timeout de 1 ms continua.
+- Medido: `cond_broadcast` 6,7% → 2,6%, `syscall` 11,2% → 7,1%; FPS 21,7–23,2 → 22,9–23,8; mas a
+  média de 2 min sem variável deu 23,5 (antes 23,7): **sem ganho de FPS mensurável**. Mantida (tira
+  syscalls, sem custo). O overlay mostra a GPU em ~80%: o limite pode ter voltado a ser a GPU.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento

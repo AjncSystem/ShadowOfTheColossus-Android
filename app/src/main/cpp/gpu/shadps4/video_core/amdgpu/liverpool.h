@@ -651,6 +651,9 @@ private:
     std::vector<std::pair<std::coroutine_handle<>, u64>> finished_frames;
     std::atomic<bool> back_sleeping{false};
     std::atomic<bool> drain_waiting{false};
+    /// sotc-android: the back tail the waiting command processor needs (WaitBackTail, BackAlloc):
+    /// the draw thread wakes it only once it gets there, not after every op.
+    std::atomic<u64> drain_target{0};
     std::mutex back_mutex;
     std::condition_variable back_cv;
     std::condition_variable drain_cv;

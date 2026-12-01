@@ -346,7 +346,8 @@ void Liverpool::BackLoop(std::stop_token stoken) {
         op.func = {};
         ++tail;
         back_tail.store(tail, std::memory_order_seq_cst);
-        if (drain_waiting.load(std::memory_order_seq_cst)) {
+        if (drain_waiting.load(std::memory_order_seq_cst) &&
+            tail >= drain_target.load(std::memory_order_seq_cst)) {
             std::scoped_lock lk{back_mutex};
             drain_cv.notify_all();
         }
@@ -368,6 +369,7 @@ void Liverpool::WaitBackTail(u64 head) {
             continue;
         }
         std::unique_lock lk{back_mutex};
+        drain_target.store(head, std::memory_order_seq_cst);
         drain_waiting.store(true, std::memory_order_seq_cst);
         drain_cv.wait_for(lk, std::chrono::milliseconds(1), [&] {
             return back_tail.load(std::memory_order_seq_cst) >= head;
@@ -385,6 +387,14 @@ Liverpool::BackOp& Liverpool::BackAlloc() {
             continue;
         }
         std::unique_lock lk{back_mutex};
+        // sotc-android: wake when a slice of the ring is free, not at the first free slot
+        // (SOTC_BACK_WAKE_SLACK ops, default 1/8 of the ring; 1 = the old wake per op).
+        static const u64 slack = [this] {
+            const char* v = std::getenv("SOTC_BACK_WAKE_SLACK");
+            const u64 n = v ? std::strtoull(v, nullptr, 10) : back_ring_capacity / 8;
+            return std::clamp<u64>(n, 1, back_ring_capacity);
+        }();
+        drain_target.store(head + slack - back_ring_capacity, std::memory_order_seq_cst);
         drain_waiting.store(true, std::memory_order_seq_cst);
         drain_cv.wait_for(lk, std::chrono::milliseconds(1), [&] {
             return head - back_tail.load(std::memory_order_seq_cst) < back_ring_capacity;
