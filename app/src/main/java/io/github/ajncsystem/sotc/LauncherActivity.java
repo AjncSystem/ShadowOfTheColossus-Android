@@ -211,7 +211,7 @@ public class LauncherActivity extends Activity {
             nav.addView(b, matchWrap(0, dp(6)));
         }
         ScrollView sideScroll = new ScrollView(this);
-        sideScroll.setBackgroundColor(0xCC171C22);  // the panel, a little see-through
+        sideScroll.setBackgroundColor(0x80171C22);  // the panel, a little see-through
         sideScroll.setFillViewport(true);
         sideScroll.addView(side);
         root.addView(sideScroll, new LinearLayout.LayoutParams(dp(260), ViewGroup.LayoutParams.MATCH_PARENT));
@@ -993,7 +993,7 @@ public class LauncherActivity extends Activity {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(dp(18), dp(14), dp(18), dp(12));
-        GradientDrawable bg = rounded(PANEL, 0);
+        GradientDrawable bg = rounded(0x8C171C22, 0);  // see-through: the artwork shows behind
         bg.setCornerRadius(dp(14));
         bg.setStroke(dp(1), CARD_LINE);
         c.setBackground(bg);
@@ -1105,7 +1105,7 @@ public class LauncherActivity extends Activity {
         LinearLayout r = settingRow(title);
         TextView pill = text(Settings.label(options, current) + "  ▾", 17, TEXT);
         pill.setPadding(dp(14), dp(9), dp(14), dp(9));
-        GradientDrawable pb = rounded(ITEM, 0);
+        GradientDrawable pb = rounded(0xB31F262E, 0);
         pb.setCornerRadius(dp(10));
         pill.setBackground(pb);
         pill.setMaxWidth(dp(330));
@@ -1222,7 +1222,7 @@ public class LauncherActivity extends Activity {
         s.addState(new int[]{android.R.attr.state_pressed}, rounded(FOCUS, ACCENT));
         s.addState(new int[]{android.R.attr.state_selected}, rounded(primary ? ACCENT : 0xFF2C3E50, ACCENT));
         s.addState(new int[]{-android.R.attr.state_enabled}, rounded(0xFF2A2F36, 0));
-        s.addState(new int[]{}, rounded(primary ? ACCENT : ITEM, 0));
+        s.addState(new int[]{}, rounded(primary ? ACCENT : 0xA61F262E, 0));
         return s;
     }
 
