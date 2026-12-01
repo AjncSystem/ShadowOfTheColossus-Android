@@ -680,6 +680,13 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Odin com a 0.78.4 (chave oficial): ao abrir, o aviso da v0.78.5 apareceu sozinho (a 1ª abertura, 11 s após publicar, ainda via a API em cache); ATUALIZAR → download → "Quer atualizar esse app?" → ATUALIZAR → **0.78.5 instalada** (lastUpdateTime 12:05:48), saves mantidos. O Android fecha o app depois de atualizar (normal).
 - Agora o Odin está com o APK de release (não depurável: `run-as` não funciona até instalar um build de teste por cima, que tem a mesma chave).
 
+### 01/12/2026 12:15–12:40 — FPS: despertares do gravador; pôster no launcher
+
+- Base atual (torre, só `SOTC_FPS=1`, v0.78.5): ~24,2–25,4 FPS.
+- `pthread_cond_signal` da thread de desenho vem quase todo de `condition_variable::notify_one` (46% envio → gravador; o resto em binds/draws via o mesmo caminho). No Bionic o signal sempre vai ao kernel.
+- `SOTC_REC_WAKE_EVERY=32` (contra 8): 25,01/24,16 e 25,28/25,36 (ordem invertida): **ruído, sem ganho**.
+- Launcher: pôster escolhido pelo usuário (236×526, baixa resolução) no topo da barra lateral, inteiro e pequeno (220 dp de altura); versões testadas e descartadas: largura toda (empurrava os botões), fundo da barra, recorte do topo.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento

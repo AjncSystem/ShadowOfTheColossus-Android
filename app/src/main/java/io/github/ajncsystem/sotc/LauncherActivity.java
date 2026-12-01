@@ -179,10 +179,24 @@ public class LauncherActivity extends Activity {
         side.setOrientation(LinearLayout.VERTICAL);
         side.setBackgroundColor(PANEL);
         side.setPadding(dp(16), dp(20), dp(16), dp(16));
-        // sotc: the poster is the side panel's background (below); this gap shows its title.
-        side.addView(new View(this), new LinearLayout.LayoutParams(1, dp(170)));
-        TextView sub = text("Android · v" + BuildConfigLite.VERSION, 14, TEXT);
-        sub.setShadowLayer(dp(3), 0, dp(1), 0xFF000000);
+        // sotc: the poster (chosen by the player who runs the project), as a small frame at the
+        // top of the side panel: the whole poster, small and centred, rounded corners.
+        android.widget.ImageView poster = new android.widget.ImageView(this);
+        poster.setImageResource(R.drawable.launcher_poster);
+        poster.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        poster.setAdjustViewBounds(true);
+        poster.setClipToOutline(true);
+        poster.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(12));
+            }
+        });
+        LinearLayout.LayoutParams posterLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(220));
+        posterLp.gravity = Gravity.CENTER_HORIZONTAL;
+        posterLp.bottomMargin = dp(6);
+        side.addView(poster, posterLp);
+        TextView sub = text("Android · v" + BuildConfigLite.VERSION, 13, DIM);
         sub.setPadding(0, dp(4), 0, dp(18));
         side.addView(sub);
         nav = new LinearLayout(this);
@@ -196,37 +210,11 @@ public class LauncherActivity extends Activity {
             b.setTag(p[0]);
             nav.addView(b, matchWrap(0, dp(6)));
         }
-        side.setBackgroundColor(0x00000000);
         ScrollView sideScroll = new ScrollView(this);
+        sideScroll.setBackgroundColor(PANEL);
         sideScroll.setFillViewport(true);
         sideScroll.addView(side);
-        // sotc: the side panel: the poster (centre-cropped), a dark gradient over its lower part so
-        // the buttons read, and the buttons on top.
-        android.widget.FrameLayout sideFrame = new android.widget.FrameLayout(this);
-        sideFrame.setBackgroundColor(PANEL);
-        android.widget.ImageView poster = new android.widget.ImageView(this);
-        poster.setImageResource(R.drawable.launcher_poster);
-        // Fill the width, anchored at the top (the title is at the poster's top).
-        poster.setScaleType(android.widget.ImageView.ScaleType.MATRIX);
-        poster.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or2, ob) -> {
-            android.graphics.drawable.Drawable d = poster.getDrawable();
-            if (d == null || d.getIntrinsicWidth() <= 0) return;
-            float k = Math.max((float) (r - l) / d.getIntrinsicWidth(), (float) (b - t) / d.getIntrinsicHeight());
-            android.graphics.Matrix m = new android.graphics.Matrix();
-            m.setScale(k, k);
-            m.postTranslate(((r - l) - d.getIntrinsicWidth() * k) / 2f, 0);
-            poster.setImageMatrix(m);
-        });
-        sideFrame.addView(poster, new android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        View shade = new View(this);
-        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x00000000, 0x33101418, 0xCC101418, 0xEE101418}));
-        sideFrame.addView(shade, new android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        sideFrame.addView(sideScroll, new android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        root.addView(sideFrame, new LinearLayout.LayoutParams(dp(260), ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(sideScroll, new LinearLayout.LayoutParams(dp(260), ViewGroup.LayoutParams.MATCH_PARENT));
 
         contentScroll = new ScrollView(this);
         contentScroll.setFillViewport(true);
