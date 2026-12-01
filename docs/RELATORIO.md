@@ -552,7 +552,16 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
   parado (o script não mexe na câmera). Os A/B alternados de hoje continuam válidos nas conclusões,
   mas os números absolutos dependem da câmera.
 
+### 01:50 — afinidade das threads: piora
+- Núcleos: 0–5 até 3,53 GHz, 6–7 até 4,32 GHz (no jogo todos rodavam em ~2,2 GHz). A thread de
+  desenho estava no núcleo 3; um trabalhador do jogo no 6.
+- Teste ao vivo (`taskset` pelo `run-as`, mesma sessão, aparelho parado): antes 25,7–27,4 FPS; thread
+  de desenho + processador de comandos em 6–7 e trabalhadores em 0–5: 24,1–24,4; depois 22,8–24,2.
+  **Piora**: abandonado; afinidade devolvida (`ff`). (1ª tentativa, com um núcleo por thread, o jogo
+  fechou; pode ter sido o jogo minimizado, ver abaixo.)
+
 ### Falta
+- **Jogo fecha ao minimizar** (relato do usuário, 01/12): investigar depois.
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
    (foi criada contra eles).
