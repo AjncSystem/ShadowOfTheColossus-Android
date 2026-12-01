@@ -571,8 +571,19 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Decisão do usuário: **fica no modo padrão** (o máximo esquenta demais). Otimizações de FPS precisam
   render dentro do teto de ~2,2 GHz.
 
+### 02:40 — jogo fechava ao minimizar: corrigido
+- Reproduzido pelo adb (`input keyevent KEYCODE_HOME`): ao minimizar, o Android destrói a superfície
+  da janela (`surfaceDestroyed`); o emulador recriava a swapchain nela, recebia
+  `ErrorSurfaceLostKHR` e a asserção em `vk_swapchain.cpp` encerrava o processo (código 23).
+- Correção (`vk_swapchain.cpp/.h`, `vk_presenter.cpp`, só Android): `Create` marca a superfície como
+  perdida em vez da asserção; `EnsureSurface()` (antes de cada apresentação) pula o quadro enquanto
+  não há janela nova e, quando o SDL grava a nova `ANativeWindow` (propriedade
+  `SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER`, que ele zera no `surfaceDestroyed`), cria uma superfície
+  Vulkan nova e a swapchain de novo. O jogo continua rodando minimizado.
+- Teste: Home e Recentes (os dois botões do usuário) — o processo continuou vivo; minimizado 30 s e
+  de volta pelos Recentes: mesma partida, imagem certa, ~22 FPS, tempo de jogo seguiu contando.
+
 ### Falta
-- **Jogo fecha ao minimizar** (relato do usuário, 01/12): investigar depois.
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
    (foi criada contra eles).

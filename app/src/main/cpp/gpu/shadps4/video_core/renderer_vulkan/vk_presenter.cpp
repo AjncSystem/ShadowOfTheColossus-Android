@@ -1117,6 +1117,12 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
         }
     };
 
+    // sotc-android: minimized, the activity has no surface: drop the frame, the game goes on.
+    if (!swapchain.EnsureSurface()) {
+        free_frame();
+        return;
+    }
+
     // Recreate the swapchain if the window was resized.
     if (window.GetWidth() != swapchain.GetWidth() || window.GetHeight() != swapchain.GetHeight()) {
         Dlssg::Suspend(); // sotc: frame generation off while the swapchain changes

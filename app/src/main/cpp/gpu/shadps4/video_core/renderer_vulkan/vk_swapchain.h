@@ -28,6 +28,11 @@ public:
     /// Recreates the swapchain with a given size and current surface.
     void Recreate(u32 width, u32 height);
 
+    /// sotc-android: the activity's surface went away (app minimized): false while there is
+    /// no new one; when the activity is back, makes a surface on its new window and the
+    /// swapchain again. Always true elsewhere.
+    bool EnsureSurface();
+
     /// Acquires the next image in the swapchain.
     bool AcquireNextImage();
 
@@ -134,6 +139,7 @@ private:
     u32 image_index = 0;
     u32 frame_index = 0;
     bool needs_recreation = true;
+    bool surface_lost = false; ///< sotc-android: the window's surface was destroyed
     bool needs_hdr = false;    // The game requested HDR swapchain
     bool supports_hdr = false; // SC supports HDR output
 };

@@ -12,6 +12,9 @@
 #include "video_core/renderer_vulkan/vk_dlssg.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_swapchain.h"
+#ifdef SOTC_ANDROID
+#include <SDL3/SDL.h>
+#endif
 
 namespace Vulkan {
 
@@ -42,6 +45,16 @@ void Swapchain::Create(u32 width_, u32 height_) {
     needs_recreation = false;
 
     Destroy();
+    swapchain = nullptr;
+#ifdef SOTC_ANDROID
+    // sotc-android: minimized, the activity destroys its surface; recreating the swapchain on it
+    // then fails (ErrorSurfaceLostKHR) and used to stop the game (exit 23). Wait for a new one.
+    if (surface_lost || instance.GetPhysicalDevice().getSurfaceCapabilitiesKHR(surface).result !=
+                            vk::Result::eSuccess) {
+        surface_lost = true;
+        return;
+    }
+#endif
 
     SetSurfaceProperties();
 
@@ -75,12 +88,59 @@ void Swapchain::Create(u32 width_, u32 height_) {
     };
 
     auto [swapchain_result, chain] = instance.GetDevice().createSwapchainKHR(swapchain_info);
+#ifdef SOTC_ANDROID
+    if (swapchain_result == vk::Result::eErrorSurfaceLostKHR ||
+        swapchain_result == vk::Result::eErrorNativeWindowInUseKHR) {
+        LOG_WARNING(Render_Vulkan, "Surface lost ({}): presentation paused",
+                    vk::to_string(swapchain_result));
+        surface_lost = true;
+        return;
+    }
+#endif
     ASSERT_MSG(swapchain_result == vk::Result::eSuccess, "Failed to create swapchain: {}",
                vk::to_string(swapchain_result));
     swapchain = chain;
 
     SetupImages();
     RefreshSemaphores();
+}
+
+bool Swapchain::EnsureSurface() {
+#ifdef SOTC_ANDROID
+    if (!surface_lost) {
+        return true;
+    }
+    // SDL sets the property to the activity's new ANativeWindow in surfaceCreated and to null in
+    // surfaceDestroyed (SDL_android.c).
+    void* native = SDL_GetPointerProperty(SDL_GetWindowProperties(window.GetSDLWindow()),
+                                          SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr);
+    if (!native) {
+        return false;
+    }
+    Destroy();
+    swapchain = nullptr;
+    instance.GetInstance().destroySurfaceKHR(surface);
+    surface = nullptr;
+    const vk::AndroidSurfaceCreateInfoKHR android_ci = {
+        .window = static_cast<ANativeWindow*>(native),
+    };
+    if (instance.GetInstance().createAndroidSurfaceKHR(&android_ci, nullptr, &surface) !=
+        vk::Result::eSuccess) {
+        surface = nullptr;
+        return false;
+    }
+    surface_lost = false;
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(window.GetSDLWindow(), &w, &h);
+    Create(w > 0 ? w : width, h > 0 ? h : height);
+    if (surface_lost) {
+        return false;
+    }
+    LOG_INFO(Render_Vulkan, "Surface back ({}x{}): presentation resumed", w, h);
+    return true;
+#else
+    return true;
+#endif
 }
 
 void Swapchain::Recreate(u32 width_, u32 height_) {
@@ -107,6 +167,9 @@ void Swapchain::SetHDR(bool hdr) {
 }
 
 bool Swapchain::AcquireNextImage() {
+    if (surface_lost || !swapchain) {
+        return false; // sotc-android: no surface (EnsureSurface)
+    }
     vk::Device device = instance.GetDevice();
     vk::Result result =
         device.acquireNextImageKHR(swapchain, std::numeric_limits<u64>::max(),
