@@ -410,6 +410,10 @@ void BufferCache::ReadMemory(VAddr device_addr, u64 size, bool is_write, bool as
             // sotc: SOTC_CULL_QUEUE: copied on the cull queue, behind the cull dispatches only.
             split_part(SotcStats::SplitRbSubmit);
             Vulkan::g_cull_queue->Wait(readback.tick);
+        } else if (readback.q2) {
+            // sotc-android: SOTC_RB_Q2_ASYNC: copied on the second queue.
+            split_part(SotcStats::SplitRbSubmit);
+            scheduler.WaitSecondQueue(readback.tick);
         } else {
             scheduler.WaitSubmitted(readback.tick, false);
             split_part(SotcStats::SplitRbSubmit);
@@ -629,6 +633,7 @@ void BufferCache::BeginAsyncReadback(AsyncReadback& readback) {
         if (const AsyncReadback* other = FindInflightReadback(readback.device_addr, readback.size)) {
             readback.tick = other->tick;
             readback.cull = other->cull;
+            readback.q2 = other->q2;
             readback.waiting = true;
             readback.dependent = true;
             return;
@@ -688,6 +693,25 @@ void BufferCache::BeginAsyncReadback(AsyncReadback& readback) {
             };
             cmdbuf.pipelineBarrier2(vk::DependencyInfo{.memoryBarrierCount = 1,
                                                        .pMemoryBarriers = &host_barrier});
+            // sotc-android: SOTC_RB_Q2_ASYNC (on): the draw thread does not wait for the copy; the
+            // readback is in flight like the others and its guest thread waits for it, then the
+            // usual finish applies it (dirty tracking, requeue). =0: wait and apply here.
+            static const bool q2_async = [] {
+                const char* v = std::getenv("SOTC_RB_Q2_ASYNC");
+                return !v || v[0] != '0';
+            }();
+            if (q2_async) {
+                readback.download_buffer = q2_download.buffer;
+                readback.download_size = q2_download.size;
+                readback.download_offset = q2_download.offset;
+                readback.download_mapped = q2_download.mapped;
+                readback.tick = scheduler.SubmitSecondQueue(last_write);
+                readback.q2 = true;
+                readback.waiting = true;
+                inflight_readbacks.push_back(&readback);
+                SotcStats::readback_ahead.fetch_add(1, std::memory_order_relaxed);
+                return;
+            }
             scheduler.SubmitSecondQueueAndWait(last_write);
             q2_download.buffer->Invalidate(q2_download.offset, q2_download.size);
             ApplyDownloads(readback.pending, q2_download.mapped, q2_download.offset);
@@ -1121,7 +1145,16 @@ bool BufferCache::FinishAsyncReadback(AsyncReadback& readback, bool allow_requeu
                 DropPushedReadback(*other);
                 continue;
             }
-            if (other->tick > readback.tick && !scheduler.IsFree(other->tick)) {
+            // sotc-android: q2 ticks are the second queue's timeline, not the graphics one.
+            bool copied;
+            if (other->q2) {
+                copied = scheduler.SecondQueueDone(other->tick);
+            } else if (readback.q2) {
+                copied = scheduler.IsFree(other->tick);
+            } else {
+                copied = other->tick <= readback.tick || scheduler.IsFree(other->tick);
+            }
+            if (!copied) {
                 continue;
             }
             FinishAsyncReadback(*other);

@@ -418,6 +418,12 @@ public:
     /// Submits it on the second queue, after the work semaphore reached wait_tick (0: none),
     /// and waits for it on the CPU.
     void SubmitSecondQueueAndWait(u64 wait_tick);
+    /// Submits it without waiting; returns its value on the second queue's own timeline
+    /// (WaitSecondQueue / SecondQueueDone).
+    u64 SubmitSecondQueue(u64 wait_tick);
+    /// Waits on the CPU until the second queue finished the submit that returned value.
+    void WaitSecondQueue(u64 value);
+    bool SecondQueueDone(u64 value);
 
     /// Attempts to execute operations whose tick the GPU has caught up with.
     void PopPendingOperations();
@@ -615,8 +621,14 @@ private:
     vk::CommandBuffer ahead_cmdbuf;
     vk::UniqueFence ahead_fence;
     vk::UniqueCommandPool q2_pool;   ///< sotc-android: SOTC_RB_QUEUE2
+    /// A ring of command buffers: a slot is reused once its earlier submit finished.
+    static constexpr u32 kQ2Slots = 64;
+    std::array<vk::CommandBuffer, kQ2Slots> q2_cmdbufs{};
+    std::array<u64, kQ2Slots> q2_slot_value{};
+    u32 q2_slot{};
     vk::CommandBuffer q2_cmdbuf;
-    vk::UniqueFence q2_fence;
+    vk::UniqueSemaphore q2_timeline; ///< signalled with q2_value by each submit
+    u64 q2_value{};
     u64 ahead_sequence{};
     bool ahead_unfinished{};
     tracy::VkCtxScope* profiler_scope{};

@@ -334,18 +334,28 @@ vk::CommandBuffer Scheduler::BeginSecondQueue() {
         auto [alloc_result, cmdbufs] = device.allocateCommandBuffers(vk::CommandBufferAllocateInfo{
             .commandPool = *q2_pool,
             .level = vk::CommandBufferLevel::ePrimary,
-            .commandBufferCount = 1,
+            .commandBufferCount = kQ2Slots,
         });
         ASSERT_MSG(alloc_result == vk::Result::eSuccess,
-                   "Failed to allocate the queue 2 command buffer: {}", vk::to_string(alloc_result));
-        q2_cmdbuf = cmdbufs[0];
-        auto [fence_result, fence] = device.createFenceUnique({});
-        ASSERT_MSG(fence_result == vk::Result::eSuccess, "Failed to create the queue 2 fence: {}",
-                   vk::to_string(fence_result));
-        q2_fence = std::move(fence);
-    } else {
-        Check(device.resetFences(*q2_fence));
+                   "Failed to allocate the queue 2 command buffers: {}", vk::to_string(alloc_result));
+        for (u32 i = 0; i < kQ2Slots; ++i) {
+            q2_cmdbufs[i] = cmdbufs[i];
+        }
+        const vk::SemaphoreTypeCreateInfo timeline_ci = {
+            .semaphoreType = vk::SemaphoreType::eTimeline,
+            .initialValue = 0,
+        };
+        auto [sem_result, sem] = device.createSemaphoreUnique(vk::SemaphoreCreateInfo{
+            .pNext = &timeline_ci,
+        });
+        ASSERT_MSG(sem_result == vk::Result::eSuccess, "Failed to create the queue 2 timeline: {}",
+                   vk::to_string(sem_result));
+        q2_timeline = std::move(sem);
     }
+    // The slot's earlier submit must be done before its command buffer is reset.
+    q2_slot = (q2_slot + 1) % kQ2Slots;
+    WaitSecondQueue(q2_slot_value[q2_slot]);
+    q2_cmdbuf = q2_cmdbufs[q2_slot];
     Check(q2_cmdbuf.reset());
     Check(q2_cmdbuf.begin(vk::CommandBufferBeginInfo{
         .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit,
@@ -354,12 +364,20 @@ vk::CommandBuffer Scheduler::BeginSecondQueue() {
 }
 
 void Scheduler::SubmitSecondQueueAndWait(u64 wait_tick) {
+    WaitSecondQueue(SubmitSecondQueue(wait_tick));
+}
+
+u64 Scheduler::SubmitSecondQueue(u64 wait_tick) {
     Check(q2_cmdbuf.end());
     const vk::Semaphore work = work_semaphore.Handle();
+    const vk::Semaphore signal = *q2_timeline;
+    const u64 value = ++q2_value;
     const vk::PipelineStageFlags wait_stage = vk::PipelineStageFlagBits::eTransfer;
     const vk::TimelineSemaphoreSubmitInfo timeline_si = {
         .waitSemaphoreValueCount = wait_tick ? 1u : 0u,
         .pWaitSemaphoreValues = &wait_tick,
+        .signalSemaphoreValueCount = 1u,
+        .pSignalSemaphoreValues = &value,
     };
     const vk::SubmitInfo submit_info = {
         .pNext = &timeline_si,
@@ -368,14 +386,41 @@ void Scheduler::SubmitSecondQueueAndWait(u64 wait_tick) {
         .pWaitDstStageMask = &wait_stage,
         .commandBufferCount = 1U,
         .pCommandBuffers = &q2_cmdbuf,
+        .signalSemaphoreCount = 1u,
+        .pSignalSemaphores = &signal,
     };
     // Only the command processor submits on this queue: no lock needed for it.
-    const auto result = instance.GetCullQueue().submit(submit_info, *q2_fence);
+    const auto result = instance.GetCullQueue().submit(submit_info, nullptr);
     if (result == vk::Result::eErrorDeviceLost) {
         instance.ReportDeviceFault();
     }
     ASSERT_MSG(result == vk::Result::eSuccess, "Queue 2 submit failed: {}", vk::to_string(result));
-    Check(instance.GetDevice().waitForFences(*q2_fence, true, std::numeric_limits<u64>::max()));
+    q2_slot_value[q2_slot] = value;
+    return value;
+}
+
+void Scheduler::WaitSecondQueue(u64 value) {
+    if (value == 0 || !q2_timeline) {
+        return;
+    }
+    const vk::Semaphore sem = *q2_timeline;
+    const vk::SemaphoreWaitInfo wait_info = {
+        .semaphoreCount = 1,
+        .pSemaphores = &sem,
+        .pValues = &value,
+    };
+    const auto result = instance.GetDevice().waitSemaphores(wait_info, std::numeric_limits<u64>::max());
+    if (result == vk::Result::eErrorDeviceLost) {
+        instance.ReportDeviceFault();
+    }
+}
+
+bool Scheduler::SecondQueueDone(u64 value) {
+    if (value == 0 || !q2_timeline) {
+        return true;
+    }
+    const auto [result, done] = instance.GetDevice().getSemaphoreCounterValue(*q2_timeline);
+    return result == vk::Result::eSuccess && done >= value;
 }
 
 void Scheduler::SubmitAheadAndWait() {

@@ -609,6 +609,13 @@ Como medir: `adb shell run-as io.github.ajncsystem.sotc simpleperf record -p <pi
 - Chinês/coreano no menu saíam como '�': a Noto Sans CJK do Android é CFF2 variável, que o stb_truetype do ImGui não lê (log: 'face 2 -> failed'). Solução: tools/make_menu_cjk_fonts.py gera fontes TrueType só com os caracteres do menu (zh 427 car., 109 KB; ko 345 car., 52 KB) em assets/fonts; o launcher copia e passa SOTC_CJK_FONT.
 - Conferido no Odin: launcher em zh e ru; gaveta do jogo em zh, ko e ru legíveis. Aparelho devolvido ao Automático.
 
+### 01/12/2026 09:50 — cópias da fila 2 assíncronas (`SOTC_RB_Q2_ASYNC`): 19,0 → 22,0 FPS
+
+- Base (torre, v0.78.2, `SOTC_DRAW_SPLIT=1`): 19,0 FPS; thread de desenho 47,6 ms/quadro; "readbacks begin" 9,8 ms/quadro: a cópia na fila 2 esperava a cerca na própria thread de desenho (~35 cópias/quadro).
+- Mudança: a fila 2 ganhou semáforo de linha do tempo e anel de 64 buffers de comando; a cópia é enviada sem esperar e vira uma leitura em voo (`q2`), esperada pela thread do jogo e finalizada pelo caminho normal (sujas, nova tentativa). `SOTC_RB_Q2_ASYNC=0` volta ao antigo.
+- Resultado (mesma cena, 1 rodada, diferença grande): **22,0 FPS**; desenho 38,1 ms/quadro; begin 1,4 ms. Imagem limpa na captura.
+- Próximo alvo: binds de buffer 13,5 ms (obtain 9,4 ms) e dispatch 14,5 ms.
+
 ### Falta
 1. (aberto) Achar a causa da fachada; a carência é suspeita, mas desligá-la coincidiu com o céu quebrado. Confirmar a fachada limpa **sem** variável quando o templo estiver à vista (precisa do usuário
    mover a câmera); acompanhar se a carência desligada aumenta os travamentos no carregamento
