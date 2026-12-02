@@ -425,6 +425,8 @@ private:
     /// sotc-android: SOTC_IMPORT_READONLY: guest ranges the GPU has written (bound as written by
     /// ObtainBuffer) this session: never imported (their arenas keep a copy of their own).
     boost::icl::interval_set<VAddr> gpu_written_ranges;
+    /// sotc-android: the idle threshold the pending eviction was chosen with (hard cap: 2 s).
+    u16 pending_idle_epochs{};
     std::mutex imported_ranges_mutex;
     const Buffer* GetBackedArena(u64 first_block, u64 last_block);
     /// sotc: retires an imported arena whole: its address space pages go null and its buffer is

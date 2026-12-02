@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <unistd.h>
 #include <string_view>
 #include <fmt/format.h>
 #include <magic_enum/magic_enum.hpp>
@@ -3949,6 +3950,51 @@ void BufferCache::UnbindResident(std::span<const Backing> released) {
     }
 }
 
+// sotc-android: whether all the GPU memory of this process (kgsl "kernel": allocated by the driver,
+// mapped or not, never swapped) is past SOTC_GPU_HARD_CAP_MB (default 35% of the RAM; 0 = off).
+// Read at most every 250 ms.
+static bool GpuOverHardCap() {
+#ifdef __ANDROID__
+    static const u64 cap = [] {
+        if (const char* v = std::getenv("SOTC_GPU_HARD_CAP_MB")) {
+            return static_cast<u64>(std::strtoull(v, nullptr, 10)) << 20;
+        }
+        const long pages = sysconf(_SC_PHYS_PAGES), page_size = sysconf(_SC_PAGE_SIZE);
+        const u64 ram = pages > 0 && page_size > 0 ? u64(pages) * u64(page_size) : 0;
+        return ram * 35 / 100;
+    }();
+    if (cap == 0) {
+        return false;
+    }
+    static const std::string path = "/sys/class/kgsl/kgsl/proc/" + std::to_string(getpid()) + "/kernel";
+    static auto last = std::chrono::steady_clock::time_point{};
+    static bool over = false;
+    static u64 passes = 0;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last < std::chrono::milliseconds(250)) {
+        return over;
+    }
+    last = now;
+    u64 bytes = 0;
+    if (FILE* f = std::fopen(path.c_str(), "r")) {
+        unsigned long long v = 0;
+        if (std::fscanf(f, "%llu", &v) == 1) {
+            bytes = v;
+        }
+        std::fclose(f);
+    }
+    const bool was = over;
+    over = bytes > cap;
+    if (over && (!was || (++passes & 63) == 0)) {
+        std::fprintf(stderr, "SOTC GPU HARD CAP: %llu MiB of GPU memory, cap %llu MiB: evicting harder\n",
+                     static_cast<unsigned long long>(bytes >> 20), static_cast<unsigned long long>(cap >> 20));
+    }
+    return over;
+#else
+    return false;
+#endif
+}
+
 bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
     // sotc-android: without sparse binding an arena commits its memory with it, and only the page
     // table entries went on eviction, so nothing was given back: own-memory arenas grew to ~3.4 GB
@@ -3991,15 +4037,24 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
     }();
     if (pending_eviction) {
         AdvanceUseEpoch(now);
-        return FinishEviction(now, idle_epochs, false);
+        return FinishEviction(now, pending_idle_epochs ? pending_idle_epochs : idle_epochs, false);
     }
     if (now < next_evict_check) {
         return false;
     }
-    next_evict_check = now + std::chrono::seconds(2);
+    // sotc-android: SOTC_GPU_HARD_CAP_MB: a hard cap on all the GPU memory of the process (the
+    // kgsl driver's count, which Android cannot swap). Past it the eviction runs every 0.5 s,
+    // takes arenas idle for 2 s (not 15) and 256 MB a pass, whatever its own limit says: the GPU
+    // memory went 2.8 -> 5.2 GB over 14 minutes of the attract demo and the low memory killer
+    // closed the game (01/12). Default 35% of the RAM (~3.9 GB on 12 GB); 0 turns it off.
+    const bool pressure = GpuOverHardCap();
+    next_evict_check = now + (pressure ? std::chrono::milliseconds(500) : std::chrono::milliseconds(2000));
+    const u16 idle_now = pressure ? u16{2} : idle_epochs;
+    const u64 step_now = pressure ? (256ull << 20) : step;
+    const u64 limit_now = pressure ? 1ull : limit;
     AdvanceUseEpoch(now);
     const u64 resident = non_sparse_arenas ? backed_arena_bytes : ArenaUsedBytes();
-    if (limit == 0 || resident <= limit) {
+    if (!pressure && (limit == 0 || resident <= limit)) {
         return false;
     }
     const SotcStats::ScopedTimer evict_timer{SotcStats::arena_evict_ns};
@@ -4019,7 +4074,7 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
         for (u64 block = range.start; block < range.end && !candidate.keep; ++block) {
             const u16 age = static_cast<u16>(use_epoch - block_last_use[block]);
             candidate.age = std::min(candidate.age, age);
-            candidate.keep = age < idle_epochs;
+            candidate.keep = age < idle_now;
         }
         const VAddr addr = range.start << block_shift;
         const u64 size = (range.end - range.start) << block_shift;
@@ -4029,7 +4084,7 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
                              std::shared_lock gpu_modified_lock{gpu_modified_mutex};
                              return gpu_modified_ranges.Intersects(addr, size);
                          }() ||
-                         evict_retry.contains(range.start) || size > step;
+                         evict_retry.contains(range.start) || size > step_now;
         candidate.bytes = size;
         candidate.ranges.push_back(range);
         if (!candidate.keep) {
@@ -4046,7 +4101,7 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
     std::vector<EvictChoice> chosen;
     u64 total = 0;
     for (const auto& [age, key] : order) {
-        if (total >= step || resident - total <= limit / 8 * 7) {
+        if (total >= step_now || resident - total <= limit_now / 8 * 7) {
             break;
         }
         const Candidate& candidate = candidates[key];
@@ -4063,6 +4118,7 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
         }
     }
     const auto download = staging_pool.Request(total, MemoryType::HostCached, 0, true);
+    pending_idle_epochs = idle_now;
     for (const EvictChoice& pick : chosen) {
         for (const EvictPiece& piece : pick.pieces) {
             const Buffer* arena = address_space[piece.addr >> ARENA_PAGE_BITS];
@@ -4082,7 +4138,7 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
         const char* v = std::getenv("SOTC_EVICT_ASYNC");
         return !v || v[0] != '0';
     }();
-    return async ? false : FinishEviction(now, idle_epochs, true);
+    return async ? false : FinishEviction(now, idle_now, true);
 }
 
 bool BufferCache::FinishEviction(std::chrono::steady_clock::time_point now, u16 idle_epochs,

@@ -133,6 +133,20 @@ volta para memória própria; o resto fica importado.
   coerência entre o que o jogo escreve e o que a GPU lê; o rastreio de páginas do cache supõe uma
   cópia. Tirar a cópia exige reescrever essa sincronização — trabalho grande e incerto.
 
+## 6f. Teto rígido da GPU + memória fria (ligados por padrão, 01/12 noite)
+
+- **Teto rígido** (`SOTC_GPU_HARD_CAP_MB`, padrão 35% da RAM ≈ 3,9 GB no Odin; 0 desliga):
+  `MaybeEvictCold` lê a memória total da GPU do processo (kgsl `kernel`); acima do teto, limpa a cada
+  0,5 s, arenas paradas há 2 s, 256 MB por passada. Sozinho: o jogo **caiu aos 74 s** com a GPU em
+  3,48 GB — quem explodiu foi a **RAM do jogo** (+2 GB em 14 s no carregamento da demonstração),
+  rápido demais para o swap.
+- **Memória fria** (`SOTC_GUEST_COLD_MB`, padrão 1536; 0 desliga; `SOTC_GUEST_COLD_MODE=pageout`):
+  thread no runtime; com menos de 1,5 GB livres, `madvise(MADV_COLD)` na memória do jogo a cada 2 s
+  (~80–120 ms, fora das threads do jogo), para o kernel mandar as páginas paradas para o swap antes.
+- **Juntos, demonstração:** passou do pico inicial; **12 min 46 s sem queda** (o fim foi o script),
+  28–30 FPS, 0,5–1,0 GB livres; GPU 3,7–4,3 GB (sem teto ia a 5,2); memória fria 320 vezes; teto
+  agindo algumas vezes por minuto. Confirmação de 25 min em andamento.
+
 ## 7. O que ainda não sabemos
 
 1. **Quanto dos ~2,5 GB do cache é realmente necessário ao mesmo tempo.** O jogo religa o que foi

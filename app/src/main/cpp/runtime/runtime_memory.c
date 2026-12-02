@@ -709,6 +709,40 @@ static int pool(void) {
     return backing_base ? 0 : -1;
 }
 #else
+#if defined(__linux__) && !defined(_WIN32)
+/* sotc-android: SOTC_GUEST_COLD_MB (default 1536; 0 = off): when the device's free memory
+ * (MemAvailable) drops under it, the game's memory is marked cold (MADV_COLD), so the kernel
+ * swaps out its idle pages first and early. Area loads raised the game's memory ~2 GB in 14 s and
+ * the swap could not keep up: free memory hit 0 and the low memory killer closed the game (01/12).
+ * Nothing is lost: a page the game touches again comes back. SOTC_GUEST_COLD_MODE=pageout swaps
+ * them out at once (MADV_PAGEOUT) instead. Checked every 500 ms, acted on at most every 2 s. */
+static void *guest_cold_thread(void *arg) {
+    (void)arg;
+    const char *v=getenv("SOTC_GUEST_COLD_MB"), *m=getenv("SOTC_GUEST_COLD_MODE");
+    const uint64_t threshold=(v ? strtoull(v,NULL,10) : 1536ull)<<20;
+    const int advice=(m && !strcmp(m,"pageout")) ? 21 /* MADV_PAGEOUT */ : 20 /* MADV_COLD */;
+    if (!threshold) return NULL;
+    uint64_t last_ns=0; unsigned long count=0;
+    for (;;) {
+        struct timespec t={0,500000000}; nanosleep(&t,NULL);
+        FILE *f=fopen("/proc/meminfo","r");
+        unsigned long long avail_kb=0; char line[128];
+        if (f) { while (fgets(line,sizeof line,f)) if (sscanf(line,"MemAvailable: %llu kB",&avail_kb)==1) break; fclose(f); }
+        if (!avail_kb || (uint64_t)avail_kb*1024>=threshold) continue;
+        struct timespec now; clock_gettime(CLOCK_MONOTONIC,&now);
+        const uint64_t ns=(uint64_t)now.tv_sec*1000000000ull+(uint64_t)now.tv_nsec;
+        if (last_ns && ns-last_ns<2000000000ull) continue;
+        last_ns=ns;
+        const int r=madvise(backing_base,POOL_SIZE+FLEX_SPAN,advice);
+        struct timespec end; clock_gettime(CLOCK_MONOTONIC,&end);
+        const uint64_t took=((uint64_t)end.tv_sec*1000000000ull+(uint64_t)end.tv_nsec-ns)/1000000ull;
+        if (++count<=8 || (count&63)==0)
+            fprintf(stderr,"SOTC GUEST COLD: %s with %llu MiB free (%lu times, %llu ms, result %d)\n",
+                    advice==21?"pageout":"cold",avail_kb>>10,count,(unsigned long long)took,r);
+    }
+    return NULL;
+}
+#endif
 /* Direct memory occupies [0,POOL_SIZE) of the memfd, flexible memory [POOL_SIZE,+FLEX_SPAN). */
 static int pool(void) {
     if (pool_fd>=0) return 0;
@@ -718,6 +752,9 @@ static int pool(void) {
     void *view=mmap(NULL,POOL_SIZE+FLEX_SPAN,PROT_READ|PROT_WRITE,MAP_SHARED|MAP_NORESERVE,pool_fd,0);
     if (view==MAP_FAILED) return -1;
     backing_base=view;
+#if defined(__linux__) && !defined(_WIN32)
+    { pthread_t cold; if (!pthread_create(&cold,NULL,guest_cold_thread,NULL)) pthread_detach(cold); }
+#endif
     return 0;
 }
 #ifdef SOTC_ANDROID
