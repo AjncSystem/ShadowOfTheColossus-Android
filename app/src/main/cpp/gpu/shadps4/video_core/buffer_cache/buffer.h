@@ -184,6 +184,9 @@ struct Buffer {
     /// is only valid while this still resolves to the same pointer (the buffer cache retires
     /// it otherwise — the chunk would hold pages that belong to something else now).
     const u8* imported_host_base{};
+    /// sotc-android: SOTC_ARENA_IMPORT_EXACT: the memory imported for this arena alone (freed,
+    /// unpinning its pages, when the arena is destroyed); null for a shared chunk.
+    vk::DeviceMemory owned_import{};
     /// sotc-android: memory table generation at which every page of an imported arena was last
     /// seen at imported_host_base + offset (SOTC_IMPORT_RECHECK).
     mutable u64 imported_checked_gen{};

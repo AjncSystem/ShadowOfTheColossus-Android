@@ -324,6 +324,42 @@ u64 BytesToChunkEnd(const u8* host) {
     return std::min((host_offset / g_chunk_size + 1) * g_chunk_size, g_size) - host_offset;
 }
 
+bool ImportExact(const u8* host, u64 size, vk::DeviceMemory* memory) {
+    if (!g_enabled || !host || size == 0 || (reinterpret_cast<uintptr_t>(host) & 4095) || (size & 4095)) {
+        return false;
+    }
+    if (host < g_base || static_cast<u64>(host - g_base) + size > g_size) {
+        return false;
+    }
+    const vk::ImportMemoryHostPointerInfoEXT import_info{
+        .handleType = vk::ExternalMemoryHandleTypeFlagBits::eHostMappedForeignMemoryEXT,
+        .pHostPointer = const_cast<u8*>(host),
+    };
+    const auto [result, mem] = g_instance->GetDevice().allocateMemory(vk::MemoryAllocateInfo{
+        .pNext = &import_info,
+        .allocationSize = size,
+        .memoryTypeIndex = g_memory_type,
+    });
+    if (result != vk::Result::eSuccess) {
+        static std::atomic<int> logged{0};
+        if (logged.fetch_add(1) < 8) {
+            std::fprintf(stderr, "SOTC PC memory: exact import of %llu KiB refused (%s)\n",
+                         static_cast<unsigned long long>(size >> 10), vk::to_string(result).c_str());
+        }
+        return false;
+    }
+    g_imported_bytes.fetch_add(size, std::memory_order_relaxed);
+    *memory = mem;
+    return true;
+}
+
+void FreeExact(vk::DeviceMemory memory, u64 size) {
+    if (memory) {
+        g_instance->GetDevice().freeMemory(memory);
+        g_imported_bytes.fetch_sub(size, std::memory_order_relaxed);
+    }
+}
+
 u64 ImportedBytes() {
     return g_imported_bytes.load(std::memory_order_relaxed);
 }

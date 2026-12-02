@@ -2992,11 +2992,25 @@ const Buffer* BufferCache::GetBackedArena(u64 first_block, u64 last_block) {
         if (const u8* p = LinearBacking(base_addr, size)) {
             vk::DeviceMemory chunk_memory{};
             u64 chunk_offset{};
-            if (Vulkan::SotcGuestMemory::GetChunk(p, size, &chunk_memory, &chunk_offset)) {
+            // sotc-android: SOTC_ARENA_IMPORT_EXACT=1: the arena's own pages only (a chunk pinned
+            // whole pages the game never touched: game RAM 6-7.7 GB; small chunks left most
+            // arenas out). Those pages are the ones the GPU keeps using, so pinning them costs
+            // nothing extra, and the arena's copy (~2.5 GB of GPU memory) goes away.
+            static const bool exact = [] {
+                const char* v = std::getenv("SOTC_ARENA_IMPORT_EXACT");
+                return v && v[0] == '1';
+            }();
+            vk::DeviceMemory owned{};
+            if (exact && Vulkan::SotcGuestMemory::ImportExact(p, size, &owned)) {
+                chunk_memory = owned;
+                chunk_offset = 0;
+            }
+            if (owned || (!exact && Vulkan::SotcGuestMemory::GetChunk(p, size, &chunk_memory, &chunk_offset))) {
                 auto* imported_arena =
                     &arenas.emplace_back(instance, base_addr, size, chunk_memory, chunk_offset);
                 if (imported_arena->Handle()) {
                     imported_arena->imported_host_base = p;
+                    imported_arena->owned_import = owned;
                     imported_arena->imported_checked_gen = runtime_memory_generation() & ~1ull;
                     {
                         std::scoped_lock lock{imported_ranges_mutex};
@@ -3030,6 +3044,7 @@ const Buffer* BufferCache::GetBackedArena(u64 first_block, u64 last_block) {
                     return imported_arena;
                 }
                 arenas.pop_back(); // the driver refused the bind: own memory as before
+                Vulkan::SotcGuestMemory::FreeExact(owned, size);
             }
         }
     }
@@ -3201,6 +3216,26 @@ void BufferCache::RetireArena(const Buffer* arena) {
             address_space[page] = nullptr;
         }
     }
+    // sotc-android: an arena with an import of its own (SOTC_ARENA_IMPORT_EXACT) takes that memory
+    // with it: its resident ranges must not stay behind pointing at it (a later merge looked for
+    // the arena of that memory and asserted, "A resident block of a merged arena lies in no
+    // arena"). Its bytes are the game's own pages, so nothing is lost: the next use binds again.
+    if (arena->owned_import) {
+        const u64 first_block = arena->cpu_addr >> block_shift;
+        const u64 end_block = (arena->cpu_addr + arena->size_bytes) >> block_shift;
+        std::vector<Backing> owned;
+        resident_ranges.ForEachInRange(first_block, end_block, [&](const Backing& backing) {
+            if (backing.memory == arena->BackingMemory()) {
+                owned.push_back(backing);
+            }
+        });
+        for (const Backing& backing : owned) {
+            resident_ranges.Subtract(backing.start, backing.end);
+        }
+        if (!owned.empty()) {
+            ++resident_version;
+        }
+    }
     retired_arenas.push_back({scheduler.CurrentTick() + 2, arena});
     std::fprintf(stderr,
                  "Buffer cache: retired imported arena guest 0x%llx-0x%llx (its pages were "
@@ -3231,6 +3266,16 @@ void BufferCache::ReleaseRetiredArenas() {
             // The VkBuffer always; its memory only when the arena owns it (MemoryType::Backed) —
             // an imported chunk stays with SotcGuestMemory.
             arena.buffer.Destroy();
+            // SOTC_IMPORT_EXACT_KEEP=1 (test): the imported memory is never freed, to see whether
+            // freeing it is what hangs the GPU (device lost) when stale bindings still point at it.
+            static const bool keep_import = [] {
+                const char* v = std::getenv("SOTC_IMPORT_EXACT_KEEP");
+                return v && v[0] == '1';
+            }();
+            if (arena.owned_import && !keep_import) {
+                Vulkan::SotcGuestMemory::FreeExact(arena.owned_import, arena.size_bytes);
+                arena.owned_import = nullptr;
+            }
             break;
         }
     }

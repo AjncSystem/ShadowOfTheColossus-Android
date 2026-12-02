@@ -102,6 +102,22 @@ Processo do jogo `sotc-probe` ~5,1–5,4 GB, GPU 2,9 → 3,5 GB. **Caiu aos ~80 
 entrando na demonstração: "Game stopped (139)" = SIGSEGV do próprio jogo (não foi o
 lowmemorykiller), com o sistema já matando outros apps por pressão. Também fecha, e mais cedo.
 
+## 6d. Importação exata por arena (`SOTC_ARENA_IMPORT_EXACT=1`, com `SOTC_ARENA_IMPORT=1`)
+
+Cada arena importa só as próprias páginas (`SotcGuestMemory::ImportExact`) e as solta ao ser
+destruída; ao ser aposentada, tira seus trechos do registro de residentes (sem isso: assert "A
+resident block of a merged arena lies in no arena" aos ~9 s).
+- **Memória:** GPU 2,38 GB aos 2 min (vs ~3,7 sem importação); VRAM 2,4 GB no Santuário (vs 3,3–3,4);
+  cache próprio 0,57–0,76 GB (vs 1,2+). RAM do jogo 6,8–7,5 GB (páginas presas); memória livre
+  parecida (0,74–1,03 GB) no começo.
+- **Liberando a memória importada:** a GPU travou aos 2 min 18 s (`vk_semaphore.cpp:166 Refresh`,
+  device lost), com 0,9 GB livres (não foi memória).
+- **Sem liberar (`SOTC_IMPORT_EXACT_KEEP=1`, teste):** sem travamento até 4 min, mas **a grama sumiu**
+  e o cavalo ficou estranho (usuário; captura). Conteúdo velho/fora de sincronia em arenas importadas,
+  provavelmente nas que a GPU **escreve** (a grama é gerada por shaders de computação a cada quadro).
+- Conclusão: importar buffers que a GPU escreve não funciona como está. Próximo: importar só o que
+  a GPU **apenas lê** (vértices/índices/constantes) e manter cópia própria para o que ela escreve.
+
 ## 7. O que ainda não sabemos
 
 1. **Quanto dos ~2,5 GB do cache é realmente necessário ao mesmo tempo.** O jogo religa o que foi

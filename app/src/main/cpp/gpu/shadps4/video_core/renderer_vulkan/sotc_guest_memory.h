@@ -59,6 +59,12 @@ bool GetChunk(const u8* host, u64 size, vk::DeviceMemory* memory, u64* byte_offs
 /// a range across chunks can be asked for one chunk at a time (SOTC_TEX_GATHER).
 u64 BytesToChunkEnd(const u8* host);
 
+/// sotc-android: SOTC_ARENA_IMPORT_EXACT: imports exactly [host, host + size) (page-aligned) as a
+/// memory of its own, pinning only those pages (the ones a buffer arena covers), not a whole
+/// chunk. False when off or refused. The caller frees it with FreeExact when the arena goes.
+bool ImportExact(const u8* host, u64 size, vk::DeviceMemory* memory);
+void FreeExact(vk::DeviceMemory memory, u64 size);
+
 /// sotc: bytes imported so far. They count in the device memory usage the driver reports, but
 /// they are the game's own RAM pinned for the GPU, not video memory a budget has to reserve:
 /// callers that budget video memory (the texture cache's GC) subtract them from that usage.
