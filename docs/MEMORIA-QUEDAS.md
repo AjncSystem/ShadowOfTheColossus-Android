@@ -147,6 +147,25 @@ volta para memória própria; o resto fica importado.
   28–30 FPS, 0,5–1,0 GB livres; GPU 3,7–4,3 GB (sem teto ia a 5,2); memória fria 320 vezes; teto
   agindo algumas vezes por minuto. Confirmação de 25 min em andamento.
 
+## 6g. Resultados do teto + memória fria e o que derruba agora
+
+| Rodada (demonstração) | Queda | Causa no segundo da queda |
+|---|---|---|
+| teto 3,9 GB + fria (25 min) | **18 min 36 s** | GPU +0,45 GB em 1 s (4,56 → 5,01) numa troca de área |
+| teto 3,4 GB + fria | **15 min 21 s** | GPU +0,67 GB em 1 s (4,13 → 4,80) |
+| teto 3,9 GB + fria + passos de 32 MB + staging exato (`SOTC_STAGING_LARGE_POW2=0`) | **75 s** | GPU +0,9 GB em 1 s (3,11 → 3,98) na entrada da demonstração |
+| teto 3,9 GB sozinho | 74 s | RAM do jogo +2 GB em 14 s na entrada da demonstração |
+
+- O piso real da GPU na demonstração é ~4,2–4,3 GB: cache de buffers ~2,5 GB **em uso** (soltou 4,6 GB
+  e religou 3,7 GB) + VMA 1,8–2,0 GB (texturas 0,75–1,0; ~0,4 de fragmentação; o resto alvos e buffers
+  temporários). Teto abaixo disso só faz girar.
+- **Quem derruba é o salto de 0,5–0,9 GB em 1 s** numa troca de área. No log da queda de 15 min:
+  `SOTC ALLOC ... staging-block 4 (64 MiB), staging-large 4 (512 MiB, 317 ms)`: buffers temporários de
+  envio de texturas (cada textura de 50–70 MB de uma área nova pede o seu, 64–128 MiB; o código do PC
+  já descrevia isso). No modo de pressão a limpeza pedia buffers de 256 MB — corrigido (passos ≤ 32 MB).
+- Próximo: **enviar texturas grandes em pedaços** por um buffer temporário fixo e pequeno (ex.: 16 MB),
+  para o salto de 0,5–0,9 GB não existir; e soltar logo os buffers temporários grandes.
+
 ## 7. O que ainda não sabemos
 
 1. **Quanto dos ~2,5 GB do cache é realmente necessário ao mesmo tempo.** O jogo religa o que foi

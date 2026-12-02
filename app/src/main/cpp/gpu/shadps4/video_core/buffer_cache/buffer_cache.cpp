@@ -4044,13 +4044,16 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
     }
     // sotc-android: SOTC_GPU_HARD_CAP_MB: a hard cap on all the GPU memory of the process (the
     // kgsl driver's count, which Android cannot swap). Past it the eviction runs every 0.5 s,
-    // takes arenas idle for 2 s (not 15) and 256 MB a pass, whatever its own limit says: the GPU
+    // takes arenas idle for 2 s (not 15), in passes of at most 32 MB, whatever its own limit says: the GPU
     // memory went 2.8 -> 5.2 GB over 14 minutes of the attract demo and the low memory killer
     // closed the game (01/12). Default 35% of the RAM (~3.9 GB on 12 GB); 0 turns it off.
     const bool pressure = GpuOverHardCap();
     next_evict_check = now + (pressure ? std::chrono::milliseconds(500) : std::chrono::milliseconds(2000));
     const u16 idle_now = pressure ? u16{2} : idle_epochs;
-    const u64 step_now = pressure ? (256ull << 20) : step;
+    // Small passes even under pressure: each pass reads its blocks back into a staging buffer of
+    // its size to compare them first, and 256 MB passes made 512 MB of staging appear in the
+    // seconds memory was shortest (the GPU memory jumped +0.67 GB in 1 s and the game was killed).
+    const u64 step_now = pressure ? std::min<u64>(step, 32ull << 20) : step;
     const u64 limit_now = pressure ? 1ull : limit;
     AdvanceUseEpoch(now);
     const u64 resident = non_sparse_arenas ? backed_arena_bytes : ArenaUsedBytes();
