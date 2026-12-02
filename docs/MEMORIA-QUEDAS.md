@@ -166,6 +166,22 @@ volta para memória própria; o resto fica importado.
 - Próximo: **enviar texturas grandes em pedaços** por um buffer temporário fixo e pequeno (ex.: 16 MB),
   para o salto de 0,5–0,9 GB não existir; e soltar logo os buffers temporários grandes.
 
+## 6h. Travadas causadas pelas proteções e o ajuste (01/12, fim do dia)
+
+- O usuário viu travadas (linha de FPS pulsando) com o teto + memória fria ligados. Causas: memória
+  fria a cada 2 s sobre os 4+ GB inteiros (80–120 ms por vez) e o teto limpando a cada 0,5 s dados
+  usados há 2 s (4,6 GB soltos, 3,7 GB religados).
+- Ajuste (compilado, **não medido**): memória fria só com < 640 MB livres, no máximo a cada 10 s, em
+  pedaços de 64 MiB com pausa de 2 ms; teto limpa a cada 2 s, dados parados há 5 s, passos ≤ 32 MB.
+- `tools/stutter_ab.sh <min> "<env A>" "<env B>"`: quadros > 50 ms, pior quadro e FPS médio por
+  configuração (das linhas `SOTC FRAMES`). A medição A/B foi interrompida (pausa do dia).
+- **Estado do Odin:** APK de teste com as proteções no código, mas **desligadas** em `extra_env`
+  (`SOTC_GPU_HARD_CAP_MB=0 SOTC_GUEST_COLD_MB=0`); o usuário confirmou: sem travadas.
+
+**Para retomar:** (1) medir as travadas das proteções ajustadas com `stutter_ab.sh`; (2) enviar
+texturas grandes em pedaços por um buffer temporário pequeno (o salto de 0,5–0,9 GB em 1 s nas trocas
+de área é o que derruba agora); (3) confirmação de 25 min na demonstração.
+
 ## 7. O que ainda não sabemos
 
 1. **Quanto dos ~2,5 GB do cache é realmente necessário ao mesmo tempo.** O jogo religa o que foi

@@ -4,6 +4,18 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 01/12/2026 (noite, fim) — quedas por memória: estado para retomar
+
+Tudo detalhado em `docs/MEMORIA-QUEDAS.md` (seções 6b a 6h). Resumo:
+- Importação das arenas (blocos, exata, só leitura): corta memória da GPU, mas quebra a imagem
+  (grama, cavalo) ou trava a GPU. Desligada.
+- Teto rígido da GPU (`SOTC_GPU_HARD_CAP_MB`) + memória fria (`SOTC_GUEST_COLD_MB`): o jogo durou até
+  18 min 36 s (antes 9–14), mas causavam travadas; ajustados, ainda não medidos. **Desligados no
+  Odin** por `extra_env`; o usuário confirmou que as travadas sumiram.
+- O que derruba agora: salto de 0,5–0,9 GB da GPU em 1 s nas trocas de área, dos buffers temporários
+  de envio de texturas (`staging-large 4 (512 MiB)`). Próximo: enviar texturas em pedaços.
+- Comparação: o Daedalus AOT v0.2.0 caiu aos ~80 s da demonstração com SIGSEGV (erro 139).
+
 ## 01/12/2026 (noite) — documento das quedas por memória
 
 - Teste da hipótese "arenas grandes não devolvem memória" (5 min de demonstração): a limpeza soltou

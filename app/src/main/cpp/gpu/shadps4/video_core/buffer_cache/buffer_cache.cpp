@@ -4048,8 +4048,10 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
     // memory went 2.8 -> 5.2 GB over 14 minutes of the attract demo and the low memory killer
     // closed the game (01/12). Default 35% of the RAM (~3.9 GB on 12 GB); 0 turns it off.
     const bool pressure = GpuOverHardCap();
-    next_evict_check = now + (pressure ? std::chrono::milliseconds(500) : std::chrono::milliseconds(2000));
-    const u16 idle_now = pressure ? u16{2} : idle_epochs;
+    // Every 2 s and only data idle for 5 s even under pressure: every 0.5 s with 2 s idle evicted
+    // what the game bound again right away (4.6 GB evicted, 3.7 GB rebound) and it stuttered.
+    next_evict_check = now + std::chrono::milliseconds(2000);
+    const u16 idle_now = pressure ? std::min<u16>(idle_epochs, u16{5}) : idle_epochs;
     // Small passes even under pressure: each pass reads its blocks back into a staging buffer of
     // its size to compare them first, and 256 MB passes made 512 MB of staging appear in the
     // seconds memory was shortest (the GPU memory jumped +0.67 GB in 1 s and the game was killed).

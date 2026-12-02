@@ -710,16 +710,16 @@ static int pool(void) {
 }
 #else
 #if defined(__linux__) && !defined(_WIN32)
-/* sotc-android: SOTC_GUEST_COLD_MB (default 1536; 0 = off): when the device's free memory
+/* sotc-android: SOTC_GUEST_COLD_MB (default 640; 0 = off): when the device's free memory
  * (MemAvailable) drops under it, the game's memory is marked cold (MADV_COLD), so the kernel
  * swaps out its idle pages first and early. Area loads raised the game's memory ~2 GB in 14 s and
  * the swap could not keep up: free memory hit 0 and the low memory killer closed the game (01/12).
  * Nothing is lost: a page the game touches again comes back. SOTC_GUEST_COLD_MODE=pageout swaps
- * them out at once (MADV_PAGEOUT) instead. Checked every 500 ms, acted on at most every 2 s. */
+ * them out at once (MADV_PAGEOUT) instead. Checked every 500 ms, acted on at most every 10 s, in 64 MiB pieces. */
 static void *guest_cold_thread(void *arg) {
     (void)arg;
     const char *v=getenv("SOTC_GUEST_COLD_MB"), *m=getenv("SOTC_GUEST_COLD_MODE");
-    const uint64_t threshold=(v ? strtoull(v,NULL,10) : 1536ull)<<20;
+    const uint64_t threshold=(v ? strtoull(v,NULL,10) : 640ull)<<20;
     const int advice=(m && !strcmp(m,"pageout")) ? 21 /* MADV_PAGEOUT */ : 20 /* MADV_COLD */;
     if (!threshold) return NULL;
     uint64_t last_ns=0; unsigned long count=0;
@@ -731,9 +731,17 @@ static void *guest_cold_thread(void *arg) {
         if (!avail_kb || (uint64_t)avail_kb*1024>=threshold) continue;
         struct timespec now; clock_gettime(CLOCK_MONOTONIC,&now);
         const uint64_t ns=(uint64_t)now.tv_sec*1000000000ull+(uint64_t)now.tv_nsec;
-        if (last_ns && ns-last_ns<2000000000ull) continue;
+        if (last_ns && ns-last_ns<10000000000ull) continue;
         last_ns=ns;
-        const int r=madvise(backing_base,POOL_SIZE+FLEX_SPAN,advice);
+        /* In 64 MiB pieces with a pause between them: one call over the whole 4+ GiB took
+         * 80-120 ms and the game stuttered every 2 s while it ran (user, 01/12). */
+        int r=0;
+        const uint64_t total=POOL_SIZE+FLEX_SPAN, piece=UINT64_C(64)<<20;
+        for (uint64_t off=0; off<total; off+=piece) {
+            const uint64_t len=total-off<piece ? total-off : piece;
+            r|=madvise(backing_base+off,len,advice);
+            struct timespec gap={0,2000000}; nanosleep(&gap,NULL);
+        }
         struct timespec end; clock_gettime(CLOCK_MONOTONIC,&end);
         const uint64_t took=((uint64_t)end.tv_sec*1000000000ull+(uint64_t)end.tv_nsec-ns)/1000000ull;
         if (++count<=8 || (count&63)==0)
