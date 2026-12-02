@@ -87,6 +87,21 @@ próprio jogo pode, e o Android já manda 2,3 GB dela para o swap. A pressão ve
 | "Modo leve" de texturas | não muda a memória |
 | Aviso de remapeamento no `MAP_FIXED` sozinho (42d1636, 30/11) | manchou a fachada; hoje só liga com a importação |
 
+## 6b. Medição segundo a segundo de um fechamento (01/12, 21:32)
+
+Leitor a cada 1 s (`SOTC_MEMWATCH_MS=1000`), demonstração. Memória total da GPU do processo (kgsl
+`kernel`, não vai para o swap): 2,8 GB (1 min) → 3,7 (2 min) → 3,9–4,5 (5–11 min) → 4,7 (13 min) →
+**4,9 → 5,2 GB em 2 s** na troca de área aos 13 min 41 s, memória livre **0,00 GB**; morto aos
+13 min 55 s. A RAM normal do jogo cai (vai para o swap); **quem cresce é a GPU**, muito acima do
+orçamento de vídeo (3,3 GB). Neste caso o jogo estava marcado como segundo plano
+(`oom_score_adj 700`; a tela tinha apagado).
+
+## 6c. Comparação com o Daedalus AOT v0.2.0 (erickmendes22), mesma demonstração
+
+Processo do jogo `sotc-probe` ~5,1–5,4 GB, GPU 2,9 → 3,5 GB. **Caiu aos ~80 s** da saída do título,
+entrando na demonstração: "Game stopped (139)" = SIGSEGV do próprio jogo (não foi o
+lowmemorykiller), com o sistema já matando outros apps por pressão. Também fecha, e mais cedo.
+
 ## 7. O que ainda não sabemos
 
 1. **Quanto dos ~2,5 GB do cache é realmente necessário ao mesmo tempo.** O jogo religa o que foi

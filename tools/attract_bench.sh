@@ -26,6 +26,7 @@ sleep 15; MSYS_NO_PATHCONV=1 "$A" shell "run-as $P sh -c ': > $PAD'"
 t=30
 while [ $t -lt $((MIN * 60)) ]; do
   sleep 30; t=$((t + 30))
+  "$A" shell input keyevent KEYCODE_WAKEUP  # the screen must stay on (it went dark mid-run)
   pid=$("$A" shell pidof $P:game | tr -d '\r')
   if [ -z "$pid" ]; then
     echo "[$ENV] ${t}s: GAME GONE"; "$A" logcat -d | grep -i "lowmemorykiller\|Fatal\|SotC-RT" | tail -4; break

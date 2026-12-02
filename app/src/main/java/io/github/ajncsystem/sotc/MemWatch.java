@@ -33,6 +33,15 @@ final class MemWatch {
             log.renameTo(prev);
         }
         final int pid = android.os.Process.myPid();
+        // SOTC_MEMWATCH_MS: the interval (default 5000; the benchmark uses 1000 to catch the
+        // seconds before a low-memory closing).
+        long every = 5000;
+        try {
+            String v = android.system.Os.getenv("SOTC_MEMWATCH_MS");
+            if (v != null) every = Math.max(200, Long.parseLong(v.trim()));
+        } catch (Exception ignored) {
+        }
+        final long interval = every;
         final long start = android.os.SystemClock.elapsedRealtime();
         Thread t = new Thread(() -> {
             while (true) {
@@ -43,7 +52,7 @@ final class MemWatch {
                 } catch (Exception ignored) {
                 }
                 try {
-                    Thread.sleep(5000);
+                    Thread.sleep(interval);
                 } catch (InterruptedException e) {
                     return;
                 }
@@ -60,8 +69,9 @@ final class MemWatch {
         long swap = field("/proc/self/status", "VmSwap:");
         long avail = field("/proc/meminfo", "MemAvailable:");
         long swapFree = field("/proc/meminfo", "SwapFree:");
-        long gpu = number("/sys/class/kgsl/kgsl/proc/" + pid + "/gpumem_mapped");
-        if (gpu < 0) gpu = number("/sys/class/kgsl/kgsl/proc/" + pid + "/kernel");
+        // kgsl: "kernel" is all the GPU memory of the process (mapped or not), never swapped.
+        long gpu = number("/sys/class/kgsl/kgsl/proc/" + pid + "/kernel");
+        if (gpu < 0) gpu = number("/sys/class/kgsl/kgsl/proc/" + pid + "/gpumem_mapped");
         String pressure = firstLine("/proc/pressure/memory");
         return String.format(Locale.ROOT,
                 "t=%ds game rss %.2f GB swap %.2f GB gpu %s | device free %.2f GB swap free %.2f GB%s",
