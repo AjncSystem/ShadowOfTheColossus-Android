@@ -118,6 +118,21 @@ resident block of a merged arena lies in no arena" aos ~9 s).
 - Conclusão: importar buffers que a GPU escreve não funciona como está. Próximo: importar só o que
   a GPU **apenas lê** (vértices/índices/constantes) e manter cópia própria para o que ela escreve.
 
+## 6e. Importação só de leitura (`SOTC_IMPORT_READONLY`, padrão com a exata)
+
+Faixas que a GPU escreve (`ObtainBuffer` com `is_written`) são lembradas e a arena importada delas
+volta para memória própria; o resto fica importado.
+- Grama de volta, 30 FPS, GPU ~3,0 GB aos 3–7 min (vs ~4–4,5 sem importação), ~1 GB livre.
+- **Device lost aos 7 min 42 s** (`vk_scheduler.cpp:605 QueueSubmit`), com 0,83 GB livres.
+- Só leitura + sem liberar (`SOTC_IMPORT_EXACT_KEEP=1`): **device lost em < 1 min**. Liberar não é a
+  única causa: todos os travamentos vêm depois de aposentar arenas importadas no meio do jogo.
+- Só leitura sem DrawReplay (bit 41 via `BB_TOGGLE_FILE`) e sem FastBind (`SOTC_FAST_BIND=0`):
+  16–25 FPS e **o cavalo virou pedaços pretos** (usuário; captura). Dados que a CPU do jogo muda a cada
+  quadro (pose do cavalo, como a grama) chegam errados à GPU quando ela lê direto da memória do jogo.
+- **Conclusão do dia:** a importação, em todas as formas (blocos, exata, só leitura), quebra a
+  coerência entre o que o jogo escreve e o que a GPU lê; o rastreio de páginas do cache supõe uma
+  cópia. Tirar a cópia exige reescrever essa sincronização — trabalho grande e incerto.
+
 ## 7. O que ainda não sabemos
 
 1. **Quanto dos ~2,5 GB do cache é realmente necessário ao mesmo tempo.** O jogo religa o que foi

@@ -422,6 +422,9 @@ private:
     u64 imported_arena_count{};
     /// sotc-android: guest ranges of the imported arenas (ImportedOverlaps).
     boost::icl::interval_set<VAddr> imported_ranges;
+    /// sotc-android: SOTC_IMPORT_READONLY: guest ranges the GPU has written (bound as written by
+    /// ObtainBuffer) this session: never imported (their arenas keep a copy of their own).
+    boost::icl::interval_set<VAddr> gpu_written_ranges;
     std::mutex imported_ranges_mutex;
     const Buffer* GetBackedArena(u64 first_block, u64 last_block);
     /// sotc: retires an imported arena whole: its address space pages go null and its buffer is
