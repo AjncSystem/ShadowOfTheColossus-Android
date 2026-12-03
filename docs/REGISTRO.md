@@ -5,6 +5,8 @@ com horários, medições e capturas, fica em [RELATORIO.md](RELATORIO.md). A ba
 dos releases do PC fica em [BASE-RELEASES-PC.md](BASE-RELEASES-PC.md).
 **Atualize este arquivo quando algo mudar de estado** (feito, descartado, decidido).
 
+> **Áreas de trabalho (desde 03/12):** [areas/README.md](areas/README.md) — processamento, fps, resolução, fsr, memória e outros, cada uma com o seu documento; a sessão principal encaminha e publica.
+>
 > **Relatório consolidado mais recente:** [RELATORIO-ESTADO-2026-12-01.md](RELATORIO-ESTADO-2026-12-01.md) — tudo o que foi feito, testado e o estado atual (fim de 01/12).
 
 ---

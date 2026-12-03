@@ -4,6 +4,18 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 03/12/2026 — projeto organizado em áreas
+
+- Pedido do usuário: sessões separadas por assunto, com a sessão principal encaminhando os pedidos e
+  depois integrando e publicando.
+- Criado `docs/areas/` (README com o fluxo + processamento, fps, resolucao, fsr, memoria, outros),
+  cada um com estado, feito, descartado e próximos.
+- `CLAUDE.md`: seção "Áreas e fluxo de trabalho".
+- `tools/odin_lock.sh` (cadeado do aparelho, no próprio Odin em `/data/local/tmp`, atômico, vale
+  entre worktrees; abandonado após 3 h) e `tools/checagem.sh` (FPS parado + captura + demonstração
+  com quedas, travadas e memória livre; devolve o `extra_env`).
+- Sintaxe conferida; o Odin estava desconectado, então os scripts ainda não rodaram no aparelho.
+
 ## 01/12/2026 (noite, fim) — quedas por memória: estado para retomar
 
 Tudo detalhado em `docs/MEMORIA-QUEDAS.md` (seções 6b a 6h). Resumo:
