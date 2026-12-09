@@ -15,6 +15,8 @@
 
 #include <signal.h>
 #include <sys/mman.h>
+#include <sys/uio.h>
+#include <unistd.h>
 #include <ucontext.h>
 
 #include <algorithm>
@@ -156,6 +158,65 @@ void SigbusHandler(int sig, siginfo_t* info, void* raw) {
 // there is handled by unprotecting and re-running the instruction, as SotC-PC's probe.c does.
 std::atomic<uint64_t> g_tracked_faults{0};  // SOTC_HLE_STATS: page-tracking faults handled
 
+// sotc-android: SOTC_CRASH_REPORT (default on, =0 off): a SIGSEGV nobody handled is logged with
+// the guest's registers (FEX keeps them in fixed host registers: rax x4, rcx x7, rdx x5, rbx x6,
+// rsp x8, rbp x9, rsi x10, rdi x11, r8-r13 x12-x17, r14 x19, r15 x29) and the guest stack, so a
+// crash in translated code (the tombstone shows one frame in [anon:FEXMemJIT]) can be placed in
+// the game: the SIGSEGV after 28 min (06/12) and at 6 min (09/12) read a pointer that held two
+// floats. Memory is read with process_vm_readv, which fails instead of faulting.
+static bool ReadSelf(uint64_t addr, void* out, size_t size) {
+    struct iovec local{out, size}, remote{reinterpret_cast<void*>(addr), size};
+    return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(size);
+}
+
+static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
+    static const bool enabled = [] {
+        const char* v = std::getenv("SOTC_CRASH_REPORT");
+        return !v || v[0] != '0';
+    }();
+    static std::atomic<bool> once{false};
+    if (!enabled || once.exchange(true)) {
+        return;
+    }
+    const auto* r = mc.regs;
+    LOGE("SOTC CRASH SIGSEGV addr %p host pc %llx lr %llx", info->si_addr,
+         static_cast<unsigned long long>(mc.pc), static_cast<unsigned long long>(r[30]));
+    LOGE("SOTC CRASH guest rax %llx rbx %llx rcx %llx rdx %llx rsi %llx rdi %llx rbp %llx rsp %llx",
+         (unsigned long long)r[4], (unsigned long long)r[6], (unsigned long long)r[7],
+         (unsigned long long)r[5], (unsigned long long)r[10], (unsigned long long)r[11],
+         (unsigned long long)r[9], (unsigned long long)r[8]);
+    LOGE("SOTC CRASH guest r8 %llx r9 %llx r10 %llx r11 %llx r12 %llx r13 %llx r14 %llx r15 %llx",
+         (unsigned long long)r[12], (unsigned long long)r[13], (unsigned long long)r[14],
+         (unsigned long long)r[15], (unsigned long long)r[16], (unsigned long long)r[17],
+         (unsigned long long)r[19], (unsigned long long)r[29]);
+    // The guest stack: 64 qwords from rsp (return addresses into the game's code show up here).
+    uint64_t stack[64]{};
+    if (ReadSelf(r[8], stack, sizeof(stack))) {
+        for (int i = 0; i < 64; i += 8) {
+            LOGE("SOTC CRASH stack +%03x: %llx %llx %llx %llx %llx %llx %llx %llx", i * 8,
+                 (unsigned long long)stack[i], (unsigned long long)stack[i + 1],
+                 (unsigned long long)stack[i + 2], (unsigned long long)stack[i + 3],
+                 (unsigned long long)stack[i + 4], (unsigned long long)stack[i + 5],
+                 (unsigned long long)stack[i + 6], (unsigned long long)stack[i + 7]);
+        }
+    }
+    // The object the pointers came from: 64 bytes before and after each base register.
+    for (int reg : {6, 29, 9}) {
+        uint64_t mem[16]{};
+        if (r[reg] > 0x10000 && ReadSelf(r[reg] - 64, mem, sizeof(mem))) {
+            LOGE("SOTC CRASH mem x%d-64: %llx %llx %llx %llx %llx %llx %llx %llx | %llx %llx %llx %llx "
+                 "%llx %llx %llx %llx",
+                 reg, (unsigned long long)mem[0], (unsigned long long)mem[1],
+                 (unsigned long long)mem[2], (unsigned long long)mem[3], (unsigned long long)mem[4],
+                 (unsigned long long)mem[5], (unsigned long long)mem[6], (unsigned long long)mem[7],
+                 (unsigned long long)mem[8], (unsigned long long)mem[9], (unsigned long long)mem[10],
+                 (unsigned long long)mem[11], (unsigned long long)mem[12],
+                 (unsigned long long)mem[13], (unsigned long long)mem[14],
+                 (unsigned long long)mem[15]);
+        }
+    }
+}
+
 void SigsegvHandler(int sig, siginfo_t* info, void* raw) {
     if (auto* hook = g_fault_hook.load(std::memory_order_acquire); hook && info) {
         if (hook(raw, info->si_addr)) {
@@ -172,6 +233,7 @@ void SigsegvHandler(int sig, siginfo_t* info, void* raw) {
             mc.pc += 4;
             return;
         }
+        ReportGuestCrash(info, mc);
     }
     ChainSignal(g_previous_sigsegv, sig, info, raw);
 }

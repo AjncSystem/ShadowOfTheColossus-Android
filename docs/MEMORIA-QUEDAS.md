@@ -221,4 +221,32 @@ de área é o que derruba agora); (3) confirmação de 25 min na demonstração.
   espera da GPU nas trocas de área (medir travadas). Log: `SOTC staging cap: wait #N ...`.
 - Ferramenta nova: `tools/long_run.sh <min> <pasta> [env]` — demonstração gravando o logcat inteiro
   (main+system+crash) em arquivo durante a rodada, para não perder o tombstone de uma queda.
-- Rodada 1 (base, APK v0.78.9 instalado, proteções desligadas como no Odin), 35 min: em andamento.
+- **Rodada 1 (base: APK v0.78.9 do Odin, `SOTC_GPU_HARD_CAP_MB=0 SOTC_GUEST_COLD_MB=0`), 09/12 13:33:**
+  **duas quedas por memória**, nenhum SIGSEGV: (1) aos **75 s** (pico de entrada da demonstração,
+  lmkd "min watermark is breached and swap is low", RSS 6,7 GB); o jogo reabriu sozinho e (2) caiu
+  de novo **12 min 48 s** depois (lmkd "device is not responding", RSS 2,6 GB + 1,15 GB de swap;
+  0,54 GB livres aos 10 min). O script só viu a segunda (a primeira foi entre duas leituras): contar
+  pelas linhas `Kill 'io.github.ajncsystem.sotc:game'` do logcat gravado.
+  O jogo reabriu uma terceira vez e o usuário o fechou (exit-info "REMOVE TASK").
+  (Aviso: o `attract_bench.sh` foi editado durante a rodada e o bash quebrou no fim — não editar
+  scripts em uso.)
+- **Rodada 2 (teto 256 MiB + proteções desligadas), 09/12 13:57:** passou do pico dos 75 s **sem
+  morrer** (a base morreu ali); 6 esperas do teto nos primeiros 2 min (reuso de 128 MiB para 85 MiB),
+  lentidão inicial era compilação de shaders (cache do APK novo). 5 min: 30 FPS, 1,08 GB livres.
+  Aos **6 min 10 s: SIGSEGV em `BPE JobWorkerTh`** (a família antiga), tombstone salvo.
+
+## 6j. A queda por SIGSEGV (`BPE JobWorkerTh`), analisada (09/12)
+
+- Tombstone: um só quadro, em `[anon:FEXMemJIT]` (código do jogo traduzido). Pelo mapa de
+  registradores do FEX (rax x4, rcx x7, rdx x5, rbx x6, rsp x8, rbp x9, rsi x10, rdi x11, r8–r13
+  x12–x17, r14 x19, r15 x29): **rax = 0x3f000000_ba09b22b e rdx = 0xbce67de3_3f7fe226 são floats**
+  (0x3f000000 = 0,5); rbx = 0x12e69e4420 e r15 = rbx+8. O jogo leu 16 bytes de um objeto esperando
+  ponteiros e achou dados de vértice/constantes: **memória do jogo sobrescrita**, não um bug de
+  ponteiro nulo do jogo.
+- O objeto fica em 0x12e6800000–0x12e6a00000, uma faixa que o cache de buffers da GPU tinha usado
+  como buffer (arena criada às 13:58:23, 5 min antes). Hipótese principal: uma **cópia de volta da
+  GPU (readback, ~1.000/s, "dirty retries 845, requeued 800")** chegando atrasada e escrevendo dados
+  velhos da GPU em memória que o jogo já tinha reaproveitado para objetos. Não provada.
+- Diagnóstico novo (`SOTC_CRASH_REPORT`, padrão ligado): no SIGSEGV não tratado, linhas
+  `SOTC CRASH` com os registradores do jogo, 64 qwords da pilha do jogo e a memória em volta de
+  rbx/r15/rbp (lida com `process_vm_readv`, sem risco de nova falha).
