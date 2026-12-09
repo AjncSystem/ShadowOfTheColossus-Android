@@ -56,7 +56,7 @@ class BufferCache {
     /// (BB_NONSPARSE_ARENAS) are committed in full when made, so their pages are small
     /// (BB_NONSPARSE_ARENA_MB, 16 by default): the page size is set at construction.
     static constexpr u64 MAX_ARENA_PAGE_BITS = 32;
-    static constexpr u64 MIN_BACKED_PAGE_BITS = 21; // 2 MiB
+    static constexpr u64 MIN_BACKED_PAGE_BITS = 20; // 1 MiB (sotc-android: BB_NONSPARSE_ARENA_MB=1, 09/12)
     u64 ARENA_PAGE_BITS = MAX_ARENA_PAGE_BITS;
     u64 ARENA_PAGE_SIZE = u64{1} << MAX_ARENA_PAGE_BITS;
     u64 NUM_ARENA_PAGES = u64{1} << (ADDRESS_SPACE_BITS - MAX_ARENA_PAGE_BITS);
@@ -623,6 +623,7 @@ private:
         u64 bytes;
         std::vector<EvictPiece> pieces;
         boost::container::small_vector<Backing, 4> ranges;
+        bool compact{}; ///< sotc-android: SOTC_ARENA_COMPACT_PCT, goes whatever its age
     };
     /// sotc: the comparison of an eviction's read-back with the game's memory, on its own
     /// thread (64 MiB page by page is ~40 ms, a late frame when the draw thread did it).

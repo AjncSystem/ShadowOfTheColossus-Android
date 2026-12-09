@@ -4137,6 +4137,7 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
     // chunk, and a chunk left empty to the driver), not a whole allocation.
     struct Candidate {
         u16 age{0xFFFF}; // youngest block
+        bool compact{};
         bool keep{};
         u64 bytes{};
         boost::container::small_vector<Backing, 4> ranges;
@@ -4144,12 +4145,45 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
     std::unordered_map<u64, Candidate> candidates;
     std::erase_if(evict_retry, [&](const auto& entry) { return entry.second <= now; });
     std::vector<std::pair<u16, u64>> order;
+    // sotc-android: SOTC_ARENA_COMPACT_PCT (default 30; 0 = off): an own-memory arena is freed
+    // only when none of it is resident, and evictions leave holes: arenas held 2.0 -> 3.4 GB
+    // over 15 minutes with 36-50% of it resident (09/12). The rest of an arena under that fill
+    // goes whatever its age (not GPU-modified data, compared as usual), so the arena is freed
+    // and the next use makes a small one with what is in use.
+    static const u64 compact_pct = [] {
+        const char* v = std::getenv("SOTC_ARENA_COMPACT_PCT");
+        return v ? std::strtoull(v, nullptr, 10) : 30ull;
+    }();
+    std::unordered_map<const Buffer*, u64> arena_fill;
+    if (non_sparse_arenas && compact_pct) {
+        for (const Backing& range : resident_ranges) {
+            if (const Buffer* arena = address_space[range.start >> blocks_per_arena_page_shift]) {
+                arena_fill[arena] += (range.end - range.start) << block_shift;
+            }
+        }
+    }
+    const auto sparse_arena = [&](const Backing& range) {
+        if (arena_fill.empty()) {
+            return false;
+        }
+        const Buffer* arena = address_space[range.start >> blocks_per_arena_page_shift];
+        if (!arena || arena->mem_type == MemoryType::Imported || arena->size_bytes < (2ull << 20)) {
+            return false;
+        }
+        const auto it = arena_fill.find(arena);
+        return it != arena_fill.end() && it->second * 100 < arena->size_bytes * compact_pct;
+    };
     for (const Backing& range : resident_ranges) {
         auto& candidate = candidates[range.start];
+        const bool compact = sparse_arena(range);
+        candidate.compact = candidate.compact || compact;
         for (u64 block = range.start; block < range.end && !candidate.keep; ++block) {
             const u16 age = static_cast<u16>(use_epoch - block_last_use[block]);
             candidate.age = std::min(candidate.age, age);
-            candidate.keep = age < idle_now;
+            candidate.keep = !compact && age < idle_now;
+        }
+        if (compact && !candidate.keep) {
+            candidate.age = 0xFFFE; // first in line
         }
         const VAddr addr = range.start << block_shift;
         const u64 size = (range.end - range.start) << block_shift;
@@ -4180,7 +4214,7 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
             break;
         }
         const Candidate& candidate = candidates[key];
-        EvictChoice& pick = chosen.emplace_back(EvictChoice{key, candidate.bytes, {}, candidate.ranges});
+        EvictChoice& pick = chosen.emplace_back(EvictChoice{key, candidate.bytes, {}, candidate.ranges, candidate.compact});
         for (const Backing& range : candidate.ranges) {
             // Split at arena page boundaries, each page may belong to a different arena.
             for (u64 start = range.start; start < range.end;) {
@@ -4270,7 +4304,8 @@ bool BufferCache::FinishEviction(std::chrono::steady_clock::time_point now, u16 
         bool keep = false;
         for (const Backing& range : pick.ranges) {
             for (u64 block = range.start; block < range.end && !keep; ++block) {
-                keep = static_cast<u16>(use_epoch - block_last_use[block]) < idle_epochs;
+                keep = !pick.compact &&
+                       static_cast<u16>(use_epoch - block_last_use[block]) < idle_epochs;
             }
             const VAddr addr = range.start << block_shift;
             const u64 size = (range.end - range.start) << block_shift;
