@@ -3995,6 +3995,56 @@ static bool GpuOverHardCap() {
 #endif
 }
 
+// sotc-android: SOTC_EVICT_FREE_MB (default 1536 on Android; 0 = off): headroom. Whether the
+// device's available memory (MemAvailable) is under that many MiB, read at most every 250 ms.
+// The game died on bursts of 0.3-0.5 GB in 1-2 s (73 new arenas, +296 MiB in one second; the
+// GPU memory or the game's own coming back from swap) with 0.3-1.0 GB free (09/12): the GPU
+// cap and the arena limit act on totals, after the fact. Under the headroom the eviction runs
+// every second on data idle for 10 s, so the next burst finds room.
+static bool DeviceFreeLow() {
+#ifdef __ANDROID__
+    static const u64 threshold = [] {
+        const char* v = std::getenv("SOTC_EVICT_FREE_MB");
+        const u64 mb = v ? std::strtoull(v, nullptr, 10) : 1536;
+        std::fprintf(stderr, "SOTC evict headroom: %llu MiB\n", static_cast<unsigned long long>(mb));
+        return mb << 20;
+    }();
+    if (threshold == 0) {
+        return false;
+    }
+    static auto last = std::chrono::steady_clock::time_point{};
+    static bool low = false;
+    static u64 passes = 0;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last < std::chrono::milliseconds(250)) {
+        return low;
+    }
+    last = now;
+    u64 avail = ~0ull;
+    if (FILE* f = std::fopen("/proc/meminfo", "r")) {
+        char line[128];
+        while (std::fgets(line, sizeof(line), f)) {
+            unsigned long long kb = 0;
+            if (std::sscanf(line, "MemAvailable: %llu kB", &kb) == 1) {
+                avail = kb << 10;
+                break;
+            }
+        }
+        std::fclose(f);
+    }
+    const bool was = low;
+    low = avail < threshold;
+    if (low && (!was || (++passes & 63) == 0)) {
+        std::fprintf(stderr, "SOTC EVICT HEADROOM: %llu MiB available, headroom %llu MiB\n",
+                     static_cast<unsigned long long>(avail >> 20),
+                     static_cast<unsigned long long>(threshold >> 20));
+    }
+    return low;
+#else
+    return false;
+#endif
+}
+
 bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
     // sotc-android: without sparse binding an arena commits its memory with it, and only the page
     // table entries went on eviction, so nothing was given back: own-memory arenas grew to ~3.4 GB
@@ -4047,15 +4097,20 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
     // takes arenas idle for 2 s (not 15), in passes of at most 32 MB, whatever its own limit says: the GPU
     // memory went 2.8 -> 5.2 GB over 14 minutes of the attract demo and the low memory killer
     // closed the game (01/12). Default 35% of the RAM (~3.9 GB on 12 GB); 0 turns it off.
-    const bool pressure = GpuOverHardCap();
+    const bool gpu_over = GpuOverHardCap();
+    const bool free_low = DeviceFreeLow();
+    const bool pressure = gpu_over || free_low;
     // Every 2 s and only data idle for 5 s even under pressure: every 0.5 s with 2 s idle evicted
     // what the game bound again right away (4.6 GB evicted, 3.7 GB rebound) and it stuttered.
-    next_evict_check = now + std::chrono::milliseconds(2000);
-    const u16 idle_now = pressure ? std::min<u16>(idle_epochs, u16{5}) : idle_epochs;
+    // SOTC_EVICT_FREE_MB: every second, data idle for 10 s (keeps headroom without the churn).
+    next_evict_check = now + std::chrono::milliseconds(free_low && !gpu_over ? 1000 : 2000);
+    const u16 idle_now = gpu_over       ? std::min<u16>(idle_epochs, u16{5})
+                         : free_low     ? std::min<u16>(idle_epochs, u16{10})
+                                        : idle_epochs;
     // Small passes even under pressure: each pass reads its blocks back into a staging buffer of
     // its size to compare them first, and 256 MB passes made 512 MB of staging appear in the
     // seconds memory was shortest (the GPU memory jumped +0.67 GB in 1 s and the game was killed).
-    const u64 step_now = pressure ? std::min<u64>(step, 32ull << 20) : step;
+    const u64 step_now = gpu_over ? std::min<u64>(step, 32ull << 20) : free_low ? std::min<u64>(step, 64ull << 20) : step;
     const u64 limit_now = pressure ? 1ull : limit;
     AdvanceUseEpoch(now);
     const u64 resident = non_sparse_arenas ? backed_arena_bytes : ArenaUsedBytes();
