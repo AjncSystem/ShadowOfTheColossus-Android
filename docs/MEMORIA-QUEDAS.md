@@ -233,7 +233,15 @@ de área é o que derruba agora); (3) confirmação de 25 min na demonstração.
 - **Rodada 2 (teto 256 MiB + proteções desligadas), 09/12 13:57:** passou do pico dos 75 s **sem
   morrer** (a base morreu ali); 6 esperas do teto nos primeiros 2 min (reuso de 128 MiB para 85 MiB),
   lentidão inicial era compilação de shaders (cache do APK novo). 5 min: 30 FPS, 1,08 GB livres.
-  Aos **6 min 10 s: SIGSEGV em `BPE JobWorkerTh`** (a família antiga), tombstone salvo.
+  Aos **6 min 10 s: SIGSEGV em `BPE JobWorkerTh`** (a família antiga), tombstone salvo; o Android
+  reabriu o jogo em 3 s. Essa abertura morreu por memória **16 min 5 s** depois (lmkd "min
+  watermark… swap is low"): GPU 4,5–4,7 GB, 0,33–0,55 GB livres, **nenhuma espera do teto perto da
+  morte** — quem derrubou foi o crescimento lento da GPU (cache), não o salto dos temporários. A
+  terceira abertura passou de novo do pico de entrada e chegou ao fim (35 min) com 30 FPS, 0,7–1,1 GB
+  livres. Teto: 26 esperas na rodada toda.
+- **Leitura:** o teto dos temporários elimina o salto da entrada (2 de 2 passagens sem morte, contra
+  1 morte em 1 na base), sem custo visível de FPS. Sozinho não basta: sem o teto da GPU/memória fria
+  a GPU sobe a ~4,7 GB em 15 min e o lmkd mata. Próximo: teto dos temporários **+** proteções ligadas.
 
 ## 6j. A queda por SIGSEGV (`BPE JobWorkerTh`), analisada (09/12)
 
