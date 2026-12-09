@@ -291,3 +291,23 @@ de área é o que derruba agora); (3) confirmação de 25 min na demonstração.
   nascem por segundo / despejar antes de criar (achatar a rajada), (b) reduzir o piso das arenas
   (~2,2 GB de dados "em uso"), (c) desfragmentar/encolher os blocos do VMA (~0,3 GB vazios), (d)
   achar a função do jogo no SIGSEGV com `SOTC_CRASH_REPORT` e testar a hipótese do readback atrasado.
+
+### 6m. 09/12 — páginas de 1 MiB + compactação; SIGSEGV com relatório
+
+- Preenchimento das arenas (dados residentes / memória das arenas), demo do cavalo:
+  - páginas de 2 MiB: 549/1208 MiB (45%) aos ~2,5 min;
+  - 1 MiB (`BB_NONSPARSE_ARENA_MB=1`): 548/975 aos ~1,5 min, mas 608/1682 (36%) aos 5 min;
+  - 1 MiB + compactação (`SOTC_ARENA_COMPACT_PCT=30`): 655/1320 (50%) aos 5 min, 650/2029 aos 12 min,
+    674/2250 aos 16 min. Arenas de uma página com pouco dado em uso seguem segurando memória
+    (próximo teste: `BB_NONSPARSE_ARENA_KB=512`, commit 6e9d4d3).
+- FPS 30 o tempo todo, nenhum quadro > 50 ms (pior 41,8 ms). Livre: 1,0 GB aos 5 min, 0,59 GB aos 20 min.
+- **Primeira rodada sem morte por memória até 21 min**; morreu aos 21 min por **SIGSEGV em BPE JobWorkerTh**
+  (addr 0x10; rbx = rsi = 0x11a82b0e00, objeto zerado). Esse endereço fica na faixa
+  0x11a8200000-0x11a8300000, que teve arena criada às 15:55:04 e **recriada às 16:01:23**
+  (despejada e refeita) — a corrupção cai em memória do buffer cache.
+- **Achado:** no Android `runtime_sotc_heap()` e `runtime_sotc_heap_table()` são stubs que
+  retornam 0 (`gpu/android_stubs.cpp`). No PC, probe.c acha o heap BPE com um int3 em eboot+0x495e0
+  (#146) e o `ApplyDownloads` protege os metadados do heap contra readbacks atrasados. **No Android
+  essa proteção está desligada**: é a causa provável dos SIGSEGV de sessão longa (mesmo padrão do
+  #146 no PC). Próximo passo: portar a escolha do heap (gancho no guest via FEX, ou ler a tabela
+  image+0x2dfaab0 direto) para ligar a guarda.
