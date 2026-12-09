@@ -135,9 +135,16 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
             if (const char* mb = std::getenv("BB_NONSPARSE_ARENA_MB"); mb && *mb) {
                 page_mib = std::strtoull(mb, nullptr, 10);
             }
-            page_mib = std::bit_floor(std::clamp<u64>(page_mib, u64{1} << (MIN_BACKED_PAGE_BITS - 20),
+            page_mib = std::bit_floor(std::clamp<u64>(page_mib, u64{1},
                                                       u64{1} << (MAX_ARENA_PAGE_BITS - 20)));
             ARENA_PAGE_BITS = std::bit_width(page_mib << 20) - 1;
+            // sotc-android: BB_NONSPARSE_ARENA_KB: pages under 1 MiB (512 or 256 KiB; 09/12: one-page
+            // arenas held ~2.3x the data they had resident at 1-2 MiB pages).
+            if (const char* kb = std::getenv("BB_NONSPARSE_ARENA_KB"); kb && *kb) {
+                const u64 bytes = std::bit_floor(std::clamp<u64>(std::strtoull(kb, nullptr, 10) << 10,
+                                                                 u64{1} << MIN_BACKED_PAGE_BITS, u64{1} << MAX_ARENA_PAGE_BITS));
+                ARENA_PAGE_BITS = std::bit_width(bytes) - 1;
+            }
             while (ARENA_PAGE_BITS > MIN_BACKED_PAGE_BITS &&
                    (u64{1} << ARENA_PAGE_BITS) > max_backed_arena_bytes) {
                 --ARENA_PAGE_BITS;
@@ -150,7 +157,7 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
                          !has_sparse ? "the driver has none"
                          : env && *env ? "BB_NONSPARSE_ARENAS=1"
                                        : "Adreno default",
-                         static_cast<unsigned long long>(ARENA_PAGE_SIZE >> 20),
+                         static_cast<unsigned long long>(ARENA_PAGE_SIZE >> 10),
                          static_cast<unsigned long long>(instance.MaxMemoryAllocationSize() >> 20));
         }
         address_space.assign(NUM_ARENA_PAGES, nullptr);
@@ -4145,7 +4152,7 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
     std::unordered_map<u64, Candidate> candidates;
     std::erase_if(evict_retry, [&](const auto& entry) { return entry.second <= now; });
     std::vector<std::pair<u16, u64>> order;
-    // sotc-android: SOTC_ARENA_COMPACT_PCT (default 30; 0 = off): an own-memory arena is freed
+    // sotc-android: SOTC_ARENA_COMPACT_PCT (default 30; 0 = off; arenas of more than one page): an own-memory arena is freed
     // only when none of it is resident, and evictions leave holes: arenas held 2.0 -> 3.4 GB
     // over 15 minutes with 36-50% of it resident (09/12). The rest of an arena under that fill
     // goes whatever its age (not GPU-modified data, compared as usual), so the arena is freed
@@ -4167,7 +4174,7 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
             return false;
         }
         const Buffer* arena = address_space[range.start >> blocks_per_arena_page_shift];
-        if (!arena || arena->mem_type == MemoryType::Imported || arena->size_bytes < (2ull << 20)) {
+        if (!arena || arena->mem_type == MemoryType::Imported || arena->size_bytes <= ARENA_PAGE_SIZE) {
             return false;
         }
         const auto it = arena_fill.find(arena);

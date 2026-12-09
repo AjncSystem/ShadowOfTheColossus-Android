@@ -56,7 +56,7 @@ class BufferCache {
     /// (BB_NONSPARSE_ARENAS) are committed in full when made, so their pages are small
     /// (BB_NONSPARSE_ARENA_MB, 16 by default): the page size is set at construction.
     static constexpr u64 MAX_ARENA_PAGE_BITS = 32;
-    static constexpr u64 MIN_BACKED_PAGE_BITS = 20; // 1 MiB (sotc-android: BB_NONSPARSE_ARENA_MB=1, 09/12)
+    static constexpr u64 MIN_BACKED_PAGE_BITS = 19; // 512 KiB (sotc-android: BB_NONSPARSE_ARENA_MB/KB, 09/12)
     u64 ARENA_PAGE_BITS = MAX_ARENA_PAGE_BITS;
     u64 ARENA_PAGE_SIZE = u64{1} << MAX_ARENA_PAGE_BITS;
     u64 NUM_ARENA_PAGES = u64{1} << (ADDRESS_SPACE_BITS - MAX_ARENA_PAGE_BITS);
