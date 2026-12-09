@@ -311,3 +311,5 @@ de área é o que derruba agora); (3) confirmação de 25 min na demonstração.
   essa proteção está desligada**: é a causa provável dos SIGSEGV de sessão longa (mesmo padrão do
   #146 no PC). Próximo passo: portar a escolha do heap (gancho no guest via FEX, ou ler a tabela
   image+0x2dfaab0 direto) para ligar a guarda.
+- Rodada 2 (mesma config): morte por lmkd "device is not responding" (thrashing) às 16:32, ~18 min,
+  depois de FPS mínimo 24 aos 10 min. A compactação sozinha não segura a sessão longa.
