@@ -209,3 +209,16 @@ de área é o que derruba agora); (3) confirmação de 25 min na demonstração.
 6. Aceitar o limite no Odin (12 GB) e documentar: quedas raras, principalmente nas trocas de área.
 
 **Próximo passo recomendado:** o caminho 1 (medir o pico), porque decide entre os caminhos 2, 3 e 4.
+
+## 6i. Teto dos buffers temporários grandes de envio (09/12)
+
+- **Mudança** (`SOTC_STAGING_LARGE_CAP_MB`, padrão 256 no Android, 0 desliga): os buffers
+  temporários grandes (não diferidos) de um tipo de memória não passam de 256 MiB somados. Acima
+  disso, o pedido **espera a GPU terminar** com um buffer que sirva e o reaproveita (ou solta os
+  parados para abrir espaço) em vez de alocar um novo. Em vez de "enviar em pedaços" (que exigiria
+  reescrever o envio + destile do texture cache), o efeito é o mesmo para a memória: no máximo
+  256 MiB de buffers temporários por tipo, e o salto de 0,5–0,9 GB não pode vir daí. Custo: uma
+  espera da GPU nas trocas de área (medir travadas). Log: `SOTC staging cap: wait #N ...`.
+- Ferramenta nova: `tools/long_run.sh <min> <pasta> [env]` — demonstração gravando o logcat inteiro
+  (main+system+crash) em arquivo durante a rodada, para não perder o tombstone de uma queda.
+- Rodada 1 (base, APK v0.78.9 instalado, proteções desligadas como no Odin), 35 min: em andamento.

@@ -118,3 +118,11 @@ if(SOTC_LTO)
     target_link_options(main PRIVATE -flto=thin -Wl,--thinlto-jobs=all)
 endif()
 add_dependencies(main main_hook file_redirect_hook gsl_alloc_hook hook_impl)
+
+# sotc-android: the NDK 28 ThinLTO back end crashes (access violation in AArch64 instruction
+# selection) on BbOverlay::HandleEvent in a fresh build (09/12, area-memoria worktree); the
+# overlay is not on the hot path, so it is compiled without LTO.
+if(SOTC_LTO)
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/gpu/shim/bbport_overlay.cpp"
+        TARGET_DIRECTORY bbgpu PROPERTIES COMPILE_OPTIONS "-fno-lto")
+endif()

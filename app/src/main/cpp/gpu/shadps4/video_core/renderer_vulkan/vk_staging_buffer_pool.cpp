@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cstdio>
 #include <cstdlib>
 
 #include "common/alignment.h"
@@ -67,6 +68,28 @@ u64 StagingLargeKeepBytes() {
         const u64 fallback = SotcStats::SystemRamBytes() >= (12ULL << 30) - (512ULL << 20) ? 768 : 256;
 #endif
         return (v ? std::strtoull(v, nullptr, 10) : fallback) << 20;
+    }();
+    return bytes;
+}
+
+// sotc-android: SOTC_STAGING_LARGE_CAP_MB (default 256 on Android, 0 = off): the most memory the
+// large (non-deferred) staging buffers of one memory type may hold. An area change uploads four
+// or five textures of 50-70 MB in one frame, each in a 64-128 MiB buffer of its own because the
+// earlier ones are still in flight: GPU memory jumped 0.5-0.9 GB in one second and the
+// lowmemorykiller closed the game (15 and 18 min runs, 01/12). Over the cap a request waits for
+// the GPU to finish with a buffer it can reuse (or frees idle ones) instead of allocating.
+u64 StagingLargeCapBytes() {
+    static const u64 bytes = [] {
+        const char* v = std::getenv("SOTC_STAGING_LARGE_CAP_MB");
+#ifdef __ANDROID__
+        const u64 fallback = 256;
+#else
+        const u64 fallback = 0;
+#endif
+        const u64 mb = v ? std::strtoull(v, nullptr, 10) : fallback;
+        std::fprintf(stderr, "SOTC staging large cap: %llu MiB\n",
+                     static_cast<unsigned long long>(mb));
+        return mb << 20;
     }();
     return bytes;
 }
@@ -163,6 +186,10 @@ StagingBufferRef StagingBufferPool::RequestLarge(u64 size, MemoryType type, bool
         }
     }
 
+    if (!best && !deferred && !unsynchronized && StagingLargeCapBytes() != 0) {
+        best = MakeRoomUnderCap(cache, size, alloc_size);
+    }
+
     if (!best) {
         const SotcStats::FrameTimer frame_timer{SotcStats::FrameAlloc};
         const SotcStats::AllocTrace alloc_trace{SotcStats::AllocStagingLarge, alloc_size};
@@ -190,6 +217,62 @@ StagingBufferRef StagingBufferPool::RequestLarge(u64 size, MemoryType type, bool
         ref.mapped = buffer.mapped_data.data();
     }
     return ref;
+}
+
+StagingBufferPool::LargeBuffer* StagingBufferPool::MakeRoomUnderCap(
+    std::vector<LargeBuffer>& cache, u64 size, u64 alloc_size) {
+    const u64 cap = StagingLargeCapBytes();
+    u64 total = 0;
+    for (const LargeBuffer& entry : cache) {
+        total += entry.buffer->SizeBytes();
+    }
+    if (total + alloc_size <= cap) {
+        return nullptr;
+    }
+    static u64 waits = 0, freed_bytes = 0;
+    // 1) A buffer big enough that the GPU is still reading: wait for it (the oldest first).
+    LargeBuffer* reuse{};
+    for (LargeBuffer& entry : cache) {
+        if (entry.held || entry.buffer->SizeBytes() < size) {
+            continue;
+        }
+        if (!reuse || entry.tick < reuse->tick) {
+            reuse = &entry;
+        }
+    }
+    if (reuse) {
+        scheduler.Wait(reuse->tick);
+        if (++waits <= 20 || waits % 200 == 0) {
+            std::fprintf(stderr,
+                         "SOTC staging cap: wait #%llu reuse %llu MiB for %llu MiB (held %llu MiB)\n",
+                         static_cast<unsigned long long>(waits),
+                         static_cast<unsigned long long>(reuse->buffer->SizeBytes() >> 20),
+                         static_cast<unsigned long long>(size >> 20),
+                         static_cast<unsigned long long>(total >> 20));
+        }
+        return reuse;
+    }
+    // 2) None big enough: free smaller ones the GPU is done with (waiting if needed) to make room.
+    std::ranges::sort(cache, [](const LargeBuffer& a, const LargeBuffer& b) { return a.tick < b.tick; });
+    for (size_t i = 0; i < cache.size() && total + alloc_size > cap;) {
+        if (cache[i].held) {
+            ++i;
+            continue;
+        }
+        scheduler.Wait(cache[i].tick);
+        const u64 bytes = cache[i].buffer->SizeBytes();
+        total -= bytes;
+        freed_bytes += bytes;
+        cache.erase(cache.begin() + i);
+    }
+    if (++waits <= 20 || waits % 200 == 0) {
+        std::fprintf(stderr, "SOTC staging cap: wait #%llu freed for %llu MiB (now %llu MiB, %llu MiB freed in all)\n",
+                     static_cast<unsigned long long>(waits),
+                     static_cast<unsigned long long>(alloc_size >> 20),
+                     static_cast<unsigned long long>(total >> 20),
+                     static_cast<unsigned long long>(freed_bytes >> 20));
+    }
+    return nullptr;
 }
 
 void StagingBufferPool::FreeDeferred(const StagingBufferRef& ref) {

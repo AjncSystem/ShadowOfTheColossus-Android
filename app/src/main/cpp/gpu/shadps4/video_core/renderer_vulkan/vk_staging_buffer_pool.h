@@ -74,6 +74,8 @@ private:
     StagingBufferRef RequestLarge(u64 size, VideoCore::MemoryType type, bool deferred,
                                   bool unsynchronized);
 
+    LargeBuffer* MakeRoomUnderCap(std::vector<LargeBuffer>& cache, u64 size, u64 alloc_size);
+
     void TrimRing(Ring& ring, size_t keep_blocks);
     void TrimLarge(std::vector<LargeBuffer>& cache);
 
