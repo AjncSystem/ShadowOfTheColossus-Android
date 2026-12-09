@@ -1,5 +1,10 @@
 # Área: Memória e estabilidade
 
+**Atualização 09/12:** teto dos buffers temporários (`SOTC_STAGING_LARGE_CAP_MB`, 256; 0 desliga)
+elimina o salto da entrada; relatório de SIGSEGV (`SOTC_CRASH_REPORT`); a queda por SIGSEGV é
+memória do jogo sobrescrita (ponteiro com floats). O problema de fundo continua: folga de
+0,3–1,3 GB e rajadas de arenas. Ver MEMORIA-QUEDAS.md 6i–6l.
+
 **Estado (03/12/2026):** o último grande problema do port. O Android **fecha o jogo por falta de
 RAM** (lowmemorykiller, SIGKILL) em sessões longas, principalmente nas **trocas de área** e na torre
 central. Mais raro desde a v0.78.9.

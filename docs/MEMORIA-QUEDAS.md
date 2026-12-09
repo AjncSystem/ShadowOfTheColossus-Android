@@ -258,3 +258,36 @@ de área é o que derruba agora); (3) confirmação de 25 min na demonstração.
 - Diagnóstico novo (`SOTC_CRASH_REPORT`, padrão ligado): no SIGSEGV não tratado, linhas
   `SOTC CRASH` com os registradores do jogo, 64 qwords da pilha do jogo e a memória em volta de
   rbx/r15/rbp (lida com `process_vm_readv`, sem risco de nova falha).
+
+## 6k. Rodada 3: teto dos temporários + proteções ligadas (padrão do código), 09/12 14:49
+
+- Interrompida aos ~11 min com **duas mortes por memória** (pior que a rodada 2):
+  1. **2 min 28 s:** 0,99 GB livres 3 s antes; no último segundo o **cache de buffers criou 73
+     arenas (+296 MiB)** numa carga de área (o teto tinha acabado de soltar 100 MiB de arenas frias,
+     que voltaram). Outro tipo de salto, não os temporários de textura.
+  2. **8 min 34 s** após reabrir: GPU **4,4 GB (acima do teto de 3,9)** e a memória do jogo voltando
+     do swap (3,2 → 3,5 GB em 4 s), 0,24 GB livres.
+- Curva com as proteções: GPU oscila 3,1–3,9 GB (sem elas sobe a 4,7 GB em 15 min). Partes: arenas
+  ~2,1–2,3 GB; blocos do VMA 1,3–1,65 GB (~0,3 GB vazios, fragmentação); texturas 0,3 → 0,85 GB;
+  VRAM contada pelo port 3,7–3,9 GB contra orçamento de 3,3 GB.
+- A sessão do usuário logo antes (Time Attack, save do PC) também terminou em LOW_MEMORY (pss 4,8 GB).
+
+## 6l. Conclusão do dia (09/12) e próximos
+
+| Rodada (demonstração) | Mortes | Quando / causa |
+|---|---|---|
+| 1 base (v0.78.9, proteções off) | 2 | 75 s (pico de entrada); +12 min 48 s |
+| 2 teto temporários, proteções off | 1 mem + 1 SIGSEGV em 35 min | SIGSEGV 6 min 10 s; mem +16 min (GPU 4,7 GB) |
+| 3 teto temporários + proteções on | 2 em 11 min | rajada de arenas +296 MiB/s; GPU 4,4 GB acima do teto |
+
+- **O teto dos temporários** (`SOTC_STAGING_LARGE_CAP_MB=256`) tira o salto de 0,5–0,9 GB da
+  entrada (passou do pico 3 de 3 vezes, contra 1 morte em 1 na base), sem custo de FPS (30). Seguro
+  para integrar.
+- **O problema de fundo é o tamanho fixo:** GPU 3,1–4,7 GB + jogo 3,5–6 GB num aparelho de 12 GB
+  deixa 0,3–1,3 GB de folga; qualquer rajada de 0,3–0,5 GB em 1–2 s (arenas, texturas ou o jogo
+  voltando do swap) mata. O teto da GPU reage depois (passadas a cada 2 s), não antes.
+- Variação entre rodadas é grande: uma rodada não decide nada; comparar 3+.
+- **Próximos caminhos:** (a) teto **preventivo** do cache de buffers: limitar quantas arenas novas
+  nascem por segundo / despejar antes de criar (achatar a rajada), (b) reduzir o piso das arenas
+  (~2,2 GB de dados "em uso"), (c) desfragmentar/encolher os blocos do VMA (~0,3 GB vazios), (d)
+  achar a função do jogo no SIGSEGV com `SOTC_CRASH_REPORT` e testar a hipótese do readback atrasado.
