@@ -4113,6 +4113,21 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
     const u64 step_now = gpu_over ? std::min<u64>(step, 32ull << 20) : free_low ? std::min<u64>(step, 64ull << 20) : step;
     const u64 limit_now = pressure ? 1ull : limit;
     AdvanceUseEpoch(now);
+    // sotc-android: every 10 s, how much of the arena memory holds resident data (an arena is
+    // freed only when none of it is resident: partly used arenas keep all their memory).
+    if (non_sparse_arenas) {
+        static auto last_fill = std::chrono::steady_clock::time_point{};
+        if (now - last_fill > std::chrono::seconds(10)) {
+            last_fill = now;
+            u64 blocks = 0;
+            for (const Backing& range : resident_ranges) {
+                blocks += range.end - range.start;
+            }
+            std::fprintf(stderr, "SOTC ARENA FILL: %llu MiB resident in %llu MiB of %zu arenas\n",
+                         static_cast<unsigned long long>((blocks << block_shift) >> 20),
+                         static_cast<unsigned long long>(backed_arena_bytes >> 20), arenas.size());
+        }
+    }
     const u64 resident = non_sparse_arenas ? backed_arena_bytes : ArenaUsedBytes();
     if (!pressure && (limit == 0 || resident <= limit)) {
         return false;
