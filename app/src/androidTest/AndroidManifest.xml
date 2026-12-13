@@ -6,6 +6,6 @@
 
     <instrumentation
         android:name="androidx.test.runner.AndroidJUnitRunner"
-        android:targetPackage="io.github.ajncsystem.sotc" />
+        android:targetPackage="br.com.ia.sotc.android" />
 
 </manifest>

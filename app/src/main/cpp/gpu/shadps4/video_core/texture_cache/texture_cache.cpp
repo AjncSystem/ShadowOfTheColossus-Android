@@ -2046,7 +2046,7 @@ void TextureCache::GarbageCollectImages() {
             }
         };
         if (tiled && download) {
-            // This is a workaround for now. We can't handle non-linear image downloads.
+            // sotc: workaround for now. We can't handle non-linear image downloads.
             SotcStats::gc_kept_tiled.fetch_add(1, std::memory_order_relaxed);
             advance();
             return false;

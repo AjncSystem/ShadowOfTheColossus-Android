@@ -27,11 +27,11 @@ android {
     ndkVersion '28.2.13676358'
 
     defaultConfig {
-        applicationId 'io.github.ajncsystem.sotc'
+        applicationId 'br.com.ia.sotc.android.lite'
         minSdk 31
         targetSdk 36
-        versionCode 87
-        versionName '0.78.9'
+        versionCode 88
+        versionName '0.78.10-oom'
 
         ndk {
             abiFilters 'arm64-v8a'

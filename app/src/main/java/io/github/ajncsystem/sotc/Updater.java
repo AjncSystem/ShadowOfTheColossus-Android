@@ -28,7 +28,7 @@ final class Updater {
     static final String REPO = "AjncSystem/ShadowOfTheColossus-Android";
     static final String API = "https://api.github.com/repos/" + REPO + "/releases/latest";
     static final String PAGE = "https://github.com/" + REPO + "/releases/latest";
-    static final String ACTION_STATUS = "io.github.ajncsystem.sotc.INSTALL_STATUS";
+    static final String ACTION_STATUS = "br.com.ia.sotc.android.INSTALL_STATUS";
 
     static final class Release {
         String version = "";

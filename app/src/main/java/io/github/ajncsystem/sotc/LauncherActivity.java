@@ -589,7 +589,7 @@ public class LauncherActivity extends Activity {
             add(new View(this), matchWrap(dp(24), 0)); // spacer
             label(L.t("Passo 2: Preparar o jogo (gera boot-linked.bin + content.bin no aparelho)", "Step 2: Prepare the game (builds boot-linked.bin + content.bin on the device)"));
             hint(L.t("O app gera os arquivos necessários automaticamente a partir do seu dump — sem precisar de PC! ", "The app builds the files it needs from your dump by itself, no PC needed. ")
-                    + L.t("Os arquivos ficam na pasta do app: Android/data/io.github.ajncsystem.sotc/files/game/", "The files go to the app folder: Android/data/io.github.ajncsystem.sotc/files/game/"));
+                    + L.t("Os arquivos ficam na pasta do app: Android/data/br.com.ia.sotc.android/files/game/", "The files go to the app folder: Android/data/br.com.ia.sotc.android/files/game/"));
 
             File prepared = settings.preparedDir(this);
             boolean prepOk = new File(prepared, "boot-linked.bin").isFile();
@@ -880,6 +880,19 @@ public class LauncherActivity extends Activity {
         // reads it back when the game closes.
         settings.importMenuSettings(this);  // a menu change not yet read (autostart)
         settings.exportMenuSettings(this);
+
+        // Warn about RAM limitations on devices with less than 8 GB.
+        android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        if (am != null) {
+            android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mi);
+            long ramGb = mi.totalMem / (1024L * 1024 * 1024);
+            if (ramGb < 8) {
+                toast(L.t("Aviso: este dispositivo tem apenas " + ramGb + " GB de RAM. O jogo pode travar após sessões longas por falta de memória.",
+                        "Warning: this device has only " + ramGb + " GB of RAM. The game may crash after long sessions due to memory pressure."));
+            }
+        }
+
         Intent i = new Intent(this, SotcActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         startActivity(i);

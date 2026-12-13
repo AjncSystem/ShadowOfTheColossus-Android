@@ -90,8 +90,11 @@ void LogLines(const std::string& text) {
 }
 
 // The SotC-PC runtime reports through printf/stderr: send both to logcat (tag SotC-RT) and to
-// user/last_run.log (the launcher's "last session" report; logcat's ring buffer is small).
+// files on disk. We write TWO files:
+//   user/last_run.log  — launcher's "last session" report
+//   /sdcard/sotc_game.log — persistent log for crash analysis
 FILE* g_run_log = nullptr;
+FILE* g_game_log = nullptr;
 
 void* StdioPump(void* arg) {
     const int fd = static_cast<int>(reinterpret_cast<intptr_t>(arg));
@@ -108,6 +111,10 @@ void* StdioPump(void* arg) {
                 fwrite(pending.data(), 1, nl + 1, g_run_log);
                 fflush(g_run_log);
             }
+            if (g_game_log) {
+                fwrite(pending.data(), 1, nl + 1, g_game_log);
+                fflush(g_game_log);
+            }
             pending.erase(0, nl + 1);
         }
     }
@@ -119,6 +126,8 @@ void RedirectStdio(const std::string& log_path) {
     if (done) return;
     done = true;
     g_run_log = fopen(log_path.c_str(), "w");
+    // Persistent crash-analysis log on internal SD card (world-readable, survives app reinstall)
+    g_game_log = fopen("/sdcard/sotc_game.log", "a");
     int fds[2];
     if (pipe(fds) != 0) return;
     setvbuf(stdout, nullptr, _IOLBF, 0);

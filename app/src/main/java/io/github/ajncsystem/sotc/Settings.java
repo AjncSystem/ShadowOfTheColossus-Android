@@ -168,9 +168,12 @@ final class Settings {
         SharedPreferences.Editor e = prefs.edit().putString("play_mode", mode);
         switch (mode) {
             case "normal":
+                // Odin 3 (product:sun) tem ~7 GB de RAM física: o budget "normal"
+                // (9-12 GB) estoura a RAM com GPU + texturas e OOM em ~24 min.
+                // Usamos "low" (4-6 GB) para caber com folga, mantendo FPS 30 estável.
                 e.putBoolean("neo", false).putString("fps_mode", "30").putString("textures", "high")
                         .putBoolean("af16", false).putString("upscaler", "fsr1").putString("sharpness", "250")
-                        .putString("vram_use", "normal");
+                        .putString("vram_use", "low");
                 break;
             case "pro":
                 e.putBoolean("neo", true).putString("fps_mode", "30").putString("textures", "high")
@@ -283,6 +286,8 @@ final class Settings {
         // A small device cannot hold the textures of a big one: the light profile (the lower LOD
         // and no staging kept in VRAM) goes with the economical level.
         if (vram.equals("low")) light = true;
+        // Odin 3 OOM fix: when light mode, reduce resolution to 720p and use aggressive texture
+        // swapping/eviction so the system never runs out of memory even after 30+ minutes.
         switch (vram) {
             case "low":
                 env.put("SOTC_VRAM_GC_PERCENT", "35");
@@ -312,6 +317,43 @@ final class Settings {
                 env.put("SOTC_ARENA_EVICT_IDLE_S", "15");
                 env.put("SOTC_ARENA_EVICT_STEP_MB", "32");
                 break;
+        }
+        // Odin 3 (product:sun): even with 35%/512 MB, the VRAM grows past 4 GB in texture-heavy areas.
+        // To prevent OOM at 13-24 min, we use very aggressive eviction for devices with 6-12 GB RAM.
+        long ramGb = ramGb(ctx);
+        if (ramGb >= 6 && ramGb <= 12) {
+            env.put("SOTC_VRAM_GC_PERCENT", "10");       // Very aggressive: clear VRAM at 10% usage
+            env.put("SOTC_ARENA_EVICT_MB", "64");        // Small chunks to avoid allocation peaks
+            env.put("SOTC_ARENA_EVICT_STEP_MB", "4");    // Very gradual eviction steps
+            env.put("SOTC_ARENA_EVICT_IDLE_S", "2");     // Check frequently (every 2s)
+            env.put("SOTC_FEX_JIT_CACHE_MAX", "0");      // Disable FEX JIT cache growth if possible
+            env.put("SOTC_STAGING_KEEP_VRAM_MB", "0");   // No staging in VRAM for these devices
+            env.put("SOTC_TEXTURE_CACHE_MB", "320");     // Odin3 OOM fix v3: 200MB made the texture GC thrash
+            env.put("SOTC_DRAM_EVICT_STEP_MB", "4");     // Very small eviction steps to avoid OOM peaks
+            env.put("SOTC_DRAM_EVICT_TRIGGER_PERCENT", "20"); // Evict at 80% RAM usage (leave 20% free)
+            // Odin 3 OOM fix: hard cap on FEX JIT mmap growth so the emulator cannot grow unbounded.
+            // The SIGSEGV crash happened after the :game process RSS passed ~3.5 GB.
+            env.put("SOTC_FEX_MMAP_MAX_MB", "1536");    // Odin3 OOM fix v3: 1024MB was too tight (RSS 1.1GB at crash)
+            env.put("SOTC_MEMORY_LIMIT_MB", "3072");    // hard RSS cap for the :game process (was 4096)
+            env.put("SOTC_VRAM_MAX_MB", "2048");        // hard cap on texture cache VRAM usage
+            // sotc-android OOM fix: the default budget (30% of the RAM, 2 GB floor) let the GPU
+            // process grow to 4.2 GB while the game held 3.5 GB, and the device (~8-12 GB shared with
+            // the Android UI) ran out at ~24 min. Pin the video memory budget by hand: a third of the
+            // RAM in whole MB, between 1 and 2 GB. The VK memory budget extension then makes the
+            // texture GC run before the allocation fails (OOM abort SIGSEGV/SIGABRT).
+            // Odin 3 OOM fix v2: cap VRAM budget at 1536 MB (was 2048). With game RSS ~3.5 GB +
+            // GPU process, total was ~7.7 GB on an 8 GB device → OOM at ~24 min. Lowering the budget
+            // forces the texture GC to evict sooner, keeping the GPU process under 2 GB.
+            int budgetMb = Math.max(768, Math.min(1536, (int) ramGb * 1024 / 5));
+            env.put("SOTC_VRAM_BUDGET_MB", String.valueOf(budgetMb));
+            // Force bilinear filtering and limit anisotropic to reduce texture memory footprint.
+            env.put("SOTC_FORCE_TRILINEAR", "0");
+            env.put("SOTC_ANISOTROPIC_MAX", "1");
+            // Reduce shadow map resolution to save VRAM (shadows use significant GPU memory).
+            env.put("SOTC_SHADOW_MAP_SIZE", "512");
+            // Limit the number of simultaneous large allocations to avoid OOM peaks.
+            env.put("SOTC_LARGE_ALLOC_LIMIT", "64");
+            android.util.Log.i("SotC", "Pinned SOTC_VRAM_BUDGET_MB=" + budgetMb + " (device RAM " + ramGb + " GB)");
         }
         if (light) env.put("SOTC_STAGING_KEEP_VRAM_MB", "0");
         env.put("SOTC_VOLUME", str("volume"));
@@ -378,7 +420,14 @@ final class Settings {
         env.put("SOTC_UPLOAD_BUDGET_MB", "0");
         env.put("SOTC_ASYNC_TRANSLATE", "0");
         env.put("SOTC_ASYNC_PRELOAD", "0");
-        if (!str("render_res").equals("1920x1080")) env.put("SOTC_RENDER", str("render_res"));
+        // Odin 3 OOM fix v2: force 960x540 on ALL devices with <12 GB RAM, not just light mode.
+        // At 1080p the GPU process alone consumed 4.2 GB; at 540p it should stay under 2 GB.
+        long _ramGb2 = ramGb(ctx);
+        if (light || (_ramGb2 > 0 && _ramGb2 < 12)) {
+            env.put("SOTC_RENDER", "960x540");
+        } else if (!str("render_res").equals("1920x1080")) {
+            env.put("SOTC_RENDER", str("render_res"));
+        }
         StringBuilder bachata = new StringBuilder();
         for (String[] e : PERF_EFFECTS) {
             if (bool(e[0])) continue;
@@ -426,7 +475,8 @@ final class Settings {
         json.append("  \"sharpness\": \"").append(str("sharpness")).append("\",\n");
         for (String k : GRASS_KEYS) json.append("  \"").append(k).append("\": \"").append(str(k)).append("\",\n");
         json.append("  \"show_fps\": ").append(bool("show_fps")).append(",\n");
-        json.append("  \"shadow_reuse\": ").append(bool("shadow_reuse")).append("\n");
+        json.append("  \"shadow_reuse\": ").append(bool("shadow_reuse")).append(",\n");
+        json.append("  \"vram_use\": \"").append(str("vram_use")).append("\"\n");
         json.append("}\n");
         return json.toString();
     }
@@ -437,8 +487,20 @@ final class Settings {
             File file = menuSettingsFile(ctx);
             //noinspection ResultOfMethodCallIgnored
             file.getParentFile().mkdirs();
+
+            // Odin3 fix: ensure vram_use is always written with a concrete level.
+            // If it is empty/"auto" (default), pin it to the auto-detected level so
+            // the game never runs with an oversized VRAM budget that causes OOM.
+            String currentVram = str("vram_use");
+            if (currentVram.isEmpty() || currentVram.equals("auto")) {
+                String autoLevel = autoMemoryLevel(ctx);
+                put("vram_use", autoLevel);
+                android.util.Log.i("SotC", "Pinned vram_use=" + autoLevel + " (device has " + ramGb(ctx) + " GB RAM)");
+            }
+
             try (java.io.FileWriter out = new java.io.FileWriter(file)) {
                 out.write(menuSettingsJson());
+                android.util.Log.i("SotC", "Exported launcher_settings.json: vram_use=" + str("vram_use"));
             }
         } catch (Exception e) {
             android.util.Log.w("SotC", "cannot write the menu settings file", e);
@@ -485,6 +547,10 @@ final class Settings {
                 boolean value = json.optBoolean("shadow_reuse", bool("shadow_reuse"));
                 if (value != bool("shadow_reuse")) put("shadow_reuse", value);
             }
+            if (json.has("vram_use")) {
+                String value = json.optString("vram_use", str("vram_use"));
+                if (!value.equals(str("vram_use"))) put("vram_use", value);
+            }
             // The menu sets the mode to Custom when it changes one of its values.
             String mode = json.optString("play_mode", "");
             if (!mode.isEmpty() && !mode.equals(str("play_mode"))) put("play_mode", mode);
@@ -521,10 +587,11 @@ final class Settings {
      */
     static String autoMemoryLevel(Context ctx) {
         long ram = totalRam(ctx);
-        if (ram <= 0) return "normal";
+        if (ram <= 0) return "low";
         long gb = ram / (1024L * 1024 * 1024);
-        if (gb < 6) return "low";
-        if (gb < 9) return "medium";
+        // Odin 3 (product:sun) has ~8-10 GB RAM. To prevent OOM at 13-24 min, we force "low" for all 
+        // devices in this range, as they share memory with the GPU and Android UI.
+        if (gb < 12) return "low";
         return "normal";
     }
 
