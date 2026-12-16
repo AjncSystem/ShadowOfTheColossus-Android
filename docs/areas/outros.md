@@ -43,6 +43,17 @@
 - Não deu para ler o `shared_prefs` (app release não é depurável: `run-as` recusa).
 - Sem variável para desligar (correção de lógica).
 
+### 16/12/2026 — resolução escolhida no launcher (pedido: "abre com outra resolução")
+
+- Caminho conferido: `render_res` → `SOTC_RENDER` (omitido em 1080p, que é o tamanho nativo do jogo;
+  ignorado com `SOTC_NEO=1`), aplicado na memória a cada abertura (`ApplyRenderSize`, não na
+  imagem preparada). `render_res` não está no `launcher_settings.json`, então o import não o desfaz.
+- No Odin (app oficial, com a correção d50bf73): escolhido 540p → log `SOTC_RENDER=960x540`;
+  720p → `SOTC_RENDER=1280x720`. O launcher entrega a escolha certa ao jogo.
+- Não deu para ver a resolução no jogo: nas duas aberturas o jogo FECHOU ~2 s após o início
+  ("Failed to create compute pipeline: ErrorUnknown", `vk_compute_pipeline.cpp:135`, driver
+  Turnip_R3_barycentric_SotC). Isso é de outra área (processamento/driver), não do launcher.
+
 ## Idiomas
 
 - Seis: pt, en, es, zh, ko, ru, no launcher (`L.java`, `LT.java`) e no menu do jogo
