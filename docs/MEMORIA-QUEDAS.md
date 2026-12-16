@@ -346,3 +346,6 @@ demo do cavalo (conferida por captura: cavalo, fachada, grama certos), render 12
   addr 0xc4, guest rsi 0 / r10 0 — ponteiro nulo, não o objeto zerado de antes), pouco antes do
   force-stop do script. Livre nos últimos 5 min: 0,35-0,40 GB. A guarda vê readbacks no heap
   ("heap 39" num segundo) mas o SIGSEGV continua — não é só o heap guardado.
+- **Rodada 3: 30 min sem queda**, 29,9 FPS no fim, 0,65 GB livres; mínimo 26 FPS só nos primeiros 10 min.
+- **Série A: 3 de 3 rodadas chegaram aos 30 min** (antes: mortes aos 75 s, 4-16 min, 21 min).
+  Um SIGSEGV logo depois dos 30 min (rodada 2). Memória livre no pior ponto: 0,35-0,42 GB.
