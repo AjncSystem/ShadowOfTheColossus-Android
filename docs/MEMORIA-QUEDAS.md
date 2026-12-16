@@ -332,3 +332,13 @@ de área é o que derruba agora); (3) confirmação de 25 min na demonstração.
   RSS 5,2 GB, 1,8 GB livres. Às 18:00:55 o app foi fechado pelo sistema como "USER REQUESTED /
   REMOVE TASK" (tirado dos recentes; não foi queda do jogo). Série parada a pedido do usuário;
   nada medido ainda sobre a guarda em sessão longa.
+
+### 6o. 16/12 — série A: guarda do heap BPE sozinha (7860c05, v0.78.10 + memória)
+
+Env: `BB_NONSPARSE_ARENA_MB=1 SOTC_ARENA_MAX_MB=0 SOTC_GPU_HARD_CAP_MB=0 SOTC_GUEST_COLD_MB=0`,
+demo do cavalo (conferida por captura: cavalo, fachada, grama certos), render 1280x720.
+- **Rodada 1: 30 min completos, sem queda do jogo e sem SIGSEGV** (primeira vez). Só o processo do
+  launcher (adj 900) foi morto pelo lmkd aos 90 s; o fim foi o force-stop do script.
+  90 s: 6,3 GB RSS, 0,87 GB livres, mínimo 14 FPS na entrada; 10 min: 29,6 FPS; 20 min: 26,5 FPS,
+  0,42 GB livres; 30 min: 30 FPS, 0,87 GB livres. GPU máx. 4,78 GB. Arenas no fim: 874 MiB de dados
+  em 2.384 MiB (19.519 arenas). Soma de quadros > 50 ms nas janelas: 542.
