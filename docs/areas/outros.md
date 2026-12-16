@@ -27,6 +27,22 @@
   inicial e na gaveta. Idioma devolvido ao automático. Capturas em `outros-capturas/` nas notas da
   sessão principal.
 
+### 16/12/2026 — opções do launcher não eram salvas (branch `claude/area-outros-jogar-icone`)
+
+- Causa: `onResume` e `startGame` chamam `importMenuSettings` (lê `files/launcher_settings.json`,
+  que o menu do jogo usa), mas o launcher só gravava esse arquivo ao abrir o jogo. Uma mudança
+  feita no launcher (FPS, texturas, upscaler, nitidez, grama, mostrar FPS, modo de jogo) era
+  desfeita pelo arquivo velho ao reabrir o launcher e antes de o jogo começar.
+- Reproduzido no Odin (app oficial, 0.78.9 + botão/ícone): 30→60 FPS, fechar e reabrir → 30.
+- Correção (`Settings.java`): `put()` e `applyPlayMode()` regravam o JSON na hora; `str()`/`bool()`
+  toleram valor de tipo errado (lê como texto, regrava só aquela chave; game_dir e os módulos de
+  som ficam). O construtor usa `str()`.
+- Conferido: 60 FPS + FPS dinâmico desligado ficaram após fechar e reabrir; no jogo o log
+  `game environment` trouxe `SOTC_MODES=fps60game`, `SOTC_FPS_LIMIT=60`, `SOTC_FPS_CAP=off`.
+  Modo Normal também ficou salvo. Opções devolvidas ao estado do usuário (Normal, 30 FPS).
+- Não deu para ler o `shared_prefs` (app release não é depurável: `run-as` recusa).
+- Sem variável para desligar (correção de lógica).
+
 ## Idiomas
 
 - Seis: pt, en, es, zh, ko, ru, no launcher (`L.java`, `LT.java`) e no menu do jogo
