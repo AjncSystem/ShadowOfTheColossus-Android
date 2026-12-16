@@ -327,3 +327,8 @@ de área é o que derruba agora); (3) confirmação de 25 min na demonstração.
 - Suspeita: despejo forçado pelo teto no pico de entrada (leituras de comparação em staging)
   somado ao pico de RAM do próprio jogo. Próximo: teto só depois do carregamento / sem forçar
   arenas de uma página, e repetir com a guarda sozinha (`SOTC_ARENA_MAX_MB=0`) para separar.
+- Teto revisto (447fbe5): só depois de 240 s (`SOTC_ARENA_MAX_DELAY_S`) e fora de pressão de memória.
+- Série "guarda sozinha" (`SOTC_ARENA_MAX_MB=0`, páginas 1 MiB), 16/12 17:59: aos 90 s 30 FPS,
+  RSS 5,2 GB, 1,8 GB livres. Às 18:00:55 o app foi fechado pelo sistema como "USER REQUESTED /
+  REMOVE TASK" (tirado dos recentes; não foi queda do jogo). Série parada a pedido do usuário;
+  nada medido ainda sobre a guarda em sessão longa.
