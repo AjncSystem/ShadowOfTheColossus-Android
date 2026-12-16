@@ -50,9 +50,15 @@
   imagem preparada). `render_res` não está no `launcher_settings.json`, então o import não o desfaz.
 - No Odin (app oficial, com a correção d50bf73): escolhido 540p → log `SOTC_RENDER=960x540`;
   720p → `SOTC_RENDER=1280x720`. O launcher entrega a escolha certa ao jogo.
-- Não deu para ver a resolução no jogo: nas duas aberturas o jogo FECHOU ~2 s após o início
-  ("Failed to create compute pipeline: ErrorUnknown", `vk_compute_pipeline.cpp:135`, driver
-  Turnip_R3_barycentric_SotC). Isso é de outra área (processamento/driver), não do launcher.
+- A queda ("Failed to create compute pipeline") era do MEU APK: o worktree não tinha a pasta
+  `drivers/` (fora do git), o APK saiu sem o Turnip (6,2 MB) e o jogo caiu no driver do sistema.
+  Com os .zip copiados (APK 11,8 MB, os dois em `assets/`): o jogo abre a 30 FPS e o log confirma
+  "SOTC output 1280x720 from a 960x540 game image" (540p) e "... from a 1280x720 game image"
+  (720p). Resolução devolvida a 720p.
+- **AVISO: worktree novo precisa de `cp E:/SotC-Android/drivers/*.zip drivers/` antes de gerar o
+  APK** (e `keystore.properties` + `release.keystore` para o release; submódulos com
+  `git -c protocol.file.allow=always submodule update --init`). Sem drivers o APK compila, mas o
+  jogo fecha ao abrir. Confira com `unzip -l app-release.apk | grep zip`.
 
 ## Idiomas
 
