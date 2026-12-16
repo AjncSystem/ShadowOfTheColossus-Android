@@ -272,6 +272,22 @@ public class LauncherActivity extends Activity {
         boolean gameOk = game != null && new File(game, "eboot.bin").isFile();
         boolean prepOk = new File(prepared, "boot-linked.bin").isFile();
 
+        // sotc: PLAY at the top of the page, above the checks (asked by the user)
+        Button play = button(L.t("JOGAR", "PLAY"), true);
+        play.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        play.setEnabled(gameOk);
+        play.setOnClickListener(v -> {
+            if (!Environment.isExternalStorageManager()) {
+                askFilePermission();  // sotc: say why and open the setting, instead of a dead button
+                return;
+            }
+            autoPrepare(this::startGame);
+        });
+        LinearLayout.LayoutParams lp = matchWrap(dp(8), dp(14));
+        lp.height = dp(84);
+        content.addView(play, lp);
+        if (prepOk || !gameOk) play.requestFocus();
+
         status(L.t("Permissão de arquivos", "File access"), perm, perm ? L.t("acesso a todos os arquivos liberado", "access to all files granted") : L.t("toque em Jogo e saves para liberar", "tap Game and saves to grant it"));
         status(L.t("Jogo", "Game"), gameOk, gameOk ? gameDescription(game) : L.t("escolha a pasta do jogo (CUSA08809 ou CUSA08034)", "pick the game folder (CUSA08809 or CUSA08034)"));
         status(L.t("Imagem preparada", "Prepared image"), prepOk, prepOk ? prepared.getAbsolutePath()
@@ -284,21 +300,6 @@ public class LauncherActivity extends Activity {
         });
         hint(playModeHint(settings.str("play_mode")));
 
-        endCard();
-        Button play = button(L.t("JOGAR", "PLAY"), true);
-        play.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
-        play.setEnabled(gameOk);
-        play.setOnClickListener(v -> {
-            if (!Environment.isExternalStorageManager()) {
-                askFilePermission();  // sotc: say why and open the setting, instead of a dead button
-                return;
-            }
-            autoPrepare(this::startGame);
-        });
-        LinearLayout.LayoutParams lp = matchWrap(dp(18), 0);
-        lp.height = dp(84);
-        content.addView(play, lp);
-        if (prepOk || !gameOk) play.requestFocus();
 
         Button log = button(L.t("Ver o relatório da última sessão", "View the last session report"), false);
         log.setOnClickListener(v -> showLastLog());

@@ -10,6 +10,16 @@
 - Modos de jogo: Normal (PS4 puro) e Personalizado (sem modo PS4 Pro no Android).
 - Mostra o motivo do último fechamento do jogo (desde a v0.78.9).
 
+### 16/12/2026 — botão JOGAR no topo e ícone novo (branch `claude/area-outros-launcher-1899bc`)
+
+- Página Jogar: o botão JOGAR (84 dp, foco inicial) passou para o topo, logo abaixo do título,
+  antes das verificações e do "Modo de jogo". Clique igual (pede permissão, prepara sozinho).
+- Ícone do app: fonte `app/src/main/res-src/SotC.ico` (256×249). PNGs `ic_launcher` em mdpi…xxxhdpi
+  (desenho a 96 % do quadrado) e ícone adaptativo `mipmap-anydpi-v26/ic_launcher.xml`: fundo
+  `#0E1114` + `ic_launcher_foreground` (desenho a 62 % de 108 dp, dentro da zona segura de 66 dp).
+- Arte do título da barra lateral: não mexida.
+- Sem variável para desligar (é só interface). Conferência no Odin: ver abaixo.
+
 ## Idiomas
 
 - Seis: pt, en, es, zh, ko, ru, no launcher (`L.java`, `LT.java`) e no menu do jogo
