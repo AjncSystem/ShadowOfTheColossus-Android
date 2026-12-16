@@ -4114,7 +4114,14 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
         const char* v = std::getenv("SOTC_ARENA_MAX_MB");
         return non_sparse_arenas ? (v ? std::strtoull(v, nullptr, 10) : 1792ull) << 20 : 0ull;
     }();
-    const bool arenas_over = arena_max && backed_arena_bytes > arena_max;
+    // SOTC_ARENA_MAX_DELAY_S (default 240): not while the game loads. Acting in the entry peak
+    // froze the whole device (16/12, 6n).
+    static const auto cap_start = now + std::chrono::seconds([] {
+        const char* v = std::getenv("SOTC_ARENA_MAX_DELAY_S");
+        return v ? std::strtoll(v, nullptr, 10) : 240ll;
+    }());
+    const bool arenas_over = arena_max && now > cap_start && backed_arena_bytes > arena_max &&
+                             !GpuOverHardCap() && !DeviceFreeLow();
     arena_over_now = arenas_over;
     if (arenas_over) {
         static auto last_log = std::chrono::steady_clock::time_point{};
