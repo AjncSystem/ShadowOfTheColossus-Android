@@ -35,6 +35,8 @@ void runtime_report(void);
 
 namespace sotc::loader {
 
+extern "C" void sotc_set_image_base(uintptr_t image);
+
 namespace {
 
 // Same reader as SotC-PC probe.c sfo_value().
@@ -100,6 +102,7 @@ public:
         char title[128] = "Shadow of the Colossus";
         SfoValue(sfo_path, "TITLE", title, sizeof(title));
         const uint32_t attributes = 0;  // param.sfo ATTRIBUTE (an integer): not read yet
+        sotc_set_image_base(reinterpret_cast<uintptr_t>(p.Image()));
         uint64_t sdk = 0;
         std::memcpy(&sdk, p.Image() + p.Boot().procparam + 16, 8);  // procparam: size, magic, count, sdk
         BbGpuConfig gpu{title, serial.c_str(), user_dir.c_str(), static_cast<uint32_t>(sdk), attributes, 1920, 1080};

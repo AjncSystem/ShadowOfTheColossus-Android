@@ -4008,6 +4008,7 @@ static bool GpuOverHardCap() {
 // GPU memory or the game's own coming back from swap) with 0.3-1.0 GB free (09/12): the GPU
 // cap and the arena limit act on totals, after the fact. Under the headroom the eviction runs
 // every second on data idle for 10 s, so the next burst finds room.
+static bool arena_over_now = false; // sotc-android: SOTC_ARENA_MAX_MB passed (MaybeEvictCold)
 static bool DeviceFreeLow() {
 #ifdef __ANDROID__
     static const u64 threshold = [] {
@@ -4105,7 +4106,26 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
     // memory went 2.8 -> 5.2 GB over 14 minutes of the attract demo and the low memory killer
     // closed the game (01/12). Default 35% of the RAM (~3.9 GB on 12 GB); 0 turns it off.
     const bool gpu_over = GpuOverHardCap();
-    const bool free_low = DeviceFreeLow();
+    // sotc-android: SOTC_ARENA_MAX_MB (default 1792 on own-memory arenas; 0 = off): a cap on
+    // the arena memory itself. With compaction alone it reached 2.4 GB (10,777 arenas, 35% of it
+    // resident) and the GPU 4.8 GB before the game was killed (09/12, round 2): past the cap the
+    // eviction runs as under low free memory and compacts arenas under 60% full.
+    static const u64 arena_max = [this] {
+        const char* v = std::getenv("SOTC_ARENA_MAX_MB");
+        return non_sparse_arenas ? (v ? std::strtoull(v, nullptr, 10) : 1792ull) << 20 : 0ull;
+    }();
+    const bool arenas_over = arena_max && backed_arena_bytes > arena_max;
+    arena_over_now = arenas_over;
+    if (arenas_over) {
+        static auto last_log = std::chrono::steady_clock::time_point{};
+        if (now - last_log > std::chrono::seconds(10)) {
+            last_log = now;
+            std::fprintf(stderr, "SOTC ARENA CAP: %llu MiB in %zu arenas over %llu MiB\n",
+                         static_cast<unsigned long long>(backed_arena_bytes >> 20), arenas.size(),
+                         static_cast<unsigned long long>(arena_max >> 20));
+        }
+    }
+    const bool free_low = DeviceFreeLow() || arenas_over;
     const bool pressure = gpu_over || free_low;
     // Every 2 s and only data idle for 5 s even under pressure: every 0.5 s with 2 s idle evicted
     // what the game bound again right away (4.6 GB evicted, 3.7 GB rebound) and it stuttered.
@@ -4174,11 +4194,13 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
             return false;
         }
         const Buffer* arena = address_space[range.start >> blocks_per_arena_page_shift];
-        if (!arena || arena->mem_type == MemoryType::Imported || arena->size_bytes <= ARENA_PAGE_SIZE) {
+        if (!arena || arena->mem_type == MemoryType::Imported ||
+            (!arena_over_now && arena->size_bytes <= ARENA_PAGE_SIZE)) {
             return false;
         }
         const auto it = arena_fill.find(arena);
-        return it != arena_fill.end() && it->second * 100 < arena->size_bytes * compact_pct;
+        const u64 pct = arena_over_now ? std::max<u64>(compact_pct, 60) : compact_pct;
+        return it != arena_fill.end() && it->second * 100 < arena->size_bytes * pct;
     };
     for (const Backing& range : resident_ranges) {
         auto& candidate = candidates[range.start];
