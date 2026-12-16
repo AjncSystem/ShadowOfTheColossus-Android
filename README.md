@@ -14,7 +14,7 @@ The app builds the game image on the device the first time (no PC needed) and st
   <img src="docs/images/gameplay2.jpg" alt="Open world at 30 FPS on the AYN Odin 3 (v0.78.9)" width="100%">
 </p>
 
-> **Status (v0.78.9):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB) in its
+> **Status (v0.78.10):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB) in its
 > **default** performance mode (no maximum mode needed):
 >
 > - **30 FPS** in the open world (the game's own cap);

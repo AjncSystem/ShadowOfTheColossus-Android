@@ -4,6 +4,42 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 16/12/2026 — v0.78.10 (launcher)
+
+- Integrado o branch `claude/area-outros-jogar-icone`: botão JOGAR no topo, ícone novo (adaptativo),
+  opções do launcher que voltavam ao valor antigo (`d50bf73`). Conferido pela área Outros no app oficial.
+- Achado no caminho: um worktree novo não tem `drivers/` (fora do git) e gera APK sem Turnip; o jogo
+  cai no driver do sistema e fecha ao abrir ("Failed to create compute pipeline"). Aviso no outros.md.
+- App de teste `br.com.ia.sotc.android.lite` (commit 68f6efc, 13/12) removido do Odin a pedido do usuário.
+- Release 0.78.10: 11,8 MB com os dois drivers; no Odin, instalado por cima, tela de título a 30 FPS
+  por 3 min sem fechar. A `checagem.sh` não chega à demonstração com APK release (sem `run-as`):
+  corrigir para medir com o APK de teste. SHA-256 `680f546d…506c3`.
+- Reclamações no vídeo do usuário sobre "falta o boot-linked.bin": o launcher o cria no aparelho desde
+  a v0.78; nota na release; FAQ no README e mensagem melhor no launcher ficaram para depois.
+
+## 04/12/2026 — retorno ao trabalho: estouro de memória (sessão principal)
+
+- Pedido do usuário: analisar o projeto e resolver o estou de memória.
+- **Lidos** (regra do projeto): `docs/RELATORIO.md`, `docs/REGISTRO.md`, `docs/areas/README.md`,
+  `docs/areas/memoria.md` e `docs/MEMORIA-QUEDAS.md`.
+- **Diagnóstico consolidado:** o jogo não trava por erro próprio — é o *lowmemorykiller* do Android
+  matando o processo `:game` com SIGKILL (motivo 3 / LOW_MEMORY) em sessões longas, sobretudo nas
+  **trocas de área** e na torre central. O que derruba agora é um **salto de 0,5–0,9 GB da memória
+  da GPU em 1 s** durante a troca de área, vindo de **buffers temporários de envio de texturas**
+  (`staging-large` de 512 MiB, um por textura grande de 50–70 MB da área nova). A memória da GPU
+  **não pode ir para o swap**, então o salto estoura a folga e o sistema mata o jogo.
+- **Encaminhado para a área de memória** (regra do `CLAUDE.md`), sessão "Área memória: pico de
+  staging na troca de área", branch própria `fix/memoria-staging-pedacos`, com o histórico do que já
+  foi descartado e o plano: enviar texturas grandes em pedaços por um buffer temporário pequeno e
+  fixo; medir as travadas das proteções suavizadas (`SOTC_GPU_HARD_CAP_MB` + `SOTC_GUEST_COLD_MB`)
+  com `tools/stutter_ab.sh`; confirmar 15–25 min na demonstração sem queda.
+- **Correção de base:** o worktree da área foi cortado do `origin/main` (`1351c5f`), 8 commits atrás
+  do HEAD real (`7b11c1d`). Faltavam o **`tools/odin_lock.sh`** (cadeado do aparelho), o
+  `tools/checagem.sh`, o `tools/stutter_ab.sh`, o **teto rígido da GPU**, a **memória fria**, as
+  **proteções suavizadas** e o **leitor `MemWatch` com intervalo ajustável** — todos alvos da tarefa.
+  Avisada a sessão para `git reset --hard 7b11c1d` antes de escrever código.
+- Estado do aparelho: Odin 3 conectado (`4f6cb7c9`), modo de desempenho padrão.
+
 ## 03/12/2026 — projeto organizado em áreas
 
 - Pedido do usuário: sessões separadas por assunto, com a sessão principal encaminhando os pedidos e

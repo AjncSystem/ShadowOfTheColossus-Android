@@ -123,40 +123,69 @@ final class Settings {
     }
 
     private final SharedPreferences prefs;
+    private final Context app;
 
     Settings(Context ctx) {
+        app = ctx.getApplicationContext();
         prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         // sotc-android: PS4 language ids: 7 Portuguese, 15 Norwegian, 17 Brazilian Portuguese.
         // "Português (Brasil)" used to send 15 (the game came up in Norwegian) and the game has
         // no Brazilian Portuguese (17 falls back to English): both go to its Portuguese, 7.
         // sotc-android: the PS4 Pro modes left the list: a saved "pro"/"extreme" becomes custom.
-        String saved = prefs.getString("play_mode", "");
+        String saved = str("play_mode");
         if (saved.equals("pro") || saved.equals("extreme")) {
             prefs.edit().putString("play_mode", "custom").putBoolean("neo", false).apply();
         }
-        String lang = prefs.getString("language", "");
+        String lang = str("language");
         if (lang.equals("15") || lang.equals("17")) prefs.edit().putString("language", "7").apply();
         L.set(str("ui_language"));
     }
 
+    // sotc: a value of the wrong type (a file edited by hand: "true" as a string, a boolean where a
+    // string goes) made getString/getBoolean throw. Read it as text, keep what can be kept and
+    // rewrite it with the right type; only that key changes (game_dir and the others stay).
     String str(String key) {
         Object d = DEFAULTS.get(key);
-        return prefs.getString(key, d instanceof String ? (String) d : "");
+        String def = d instanceof String ? (String) d : "";
+        try {
+            return prefs.getString(key, def);
+        } catch (ClassCastException e) {
+            Object v = prefs.getAll().get(key);
+            String fixed = v != null ? String.valueOf(v) : def;
+            android.util.Log.w("SotC", "setting " + key + " had the wrong type, rewritten: " + fixed);
+            prefs.edit().remove(key).putString(key, fixed).apply();
+            return fixed;
+        }
     }
 
     boolean bool(String key) {
         Object d = DEFAULTS.get(key);
-        return prefs.getBoolean(key, d instanceof Boolean && (Boolean) d);
+        boolean def = d instanceof Boolean && (Boolean) d;
+        try {
+            return prefs.getBoolean(key, def);
+        } catch (ClassCastException e) {
+            Object v = prefs.getAll().get(key);
+            String t = v != null ? String.valueOf(v).trim() : "";
+            boolean fixed = t.equalsIgnoreCase("true") || t.equals("1") || (!t.equalsIgnoreCase("false") && !t.equals("0") && def);
+            android.util.Log.w("SotC", "setting " + key + " had the wrong type, rewritten: " + fixed);
+            prefs.edit().remove(key).putBoolean(key, fixed).apply();
+            return fixed;
+        }
     }
 
+    // sotc: every change also goes to launcher_settings.json at once. The launcher reads that file
+    // back on resume and before the game starts (for the in-game menu's changes); when only the game
+    // start wrote it, a change made in the launcher was undone by the old file.
     void put(String key, String value) {
         prefs.edit().putString(key, value).apply();
         if (PLAY_MODE_KEYS.contains(key)) prefs.edit().putString("play_mode", "custom").apply();
+        exportMenuSettings(app);
     }
 
     void put(String key, boolean value) {
         prefs.edit().putBoolean(key, value).apply();
         if (PLAY_MODE_KEYS.contains(key)) prefs.edit().putString("play_mode", "custom").apply();
+        exportMenuSettings(app);
     }
 
     // Settings a play mode sets (changing one by hand makes the mode Custom, as on SotC-PC).
@@ -184,6 +213,7 @@ final class Settings {
                 break;
         }
         e.apply();
+        exportMenuSettings(app);
     }
 
     /** Copies an APK asset to the app's files (once per size change); its path, or null. */
