@@ -313,3 +313,17 @@ de área é o que derruba agora); (3) confirmação de 25 min na demonstração.
   image+0x2dfaab0 direto) para ligar a guarda.
 - Rodada 2 (mesma config): morte por lmkd "device is not responding" (thrashing) às 16:32, ~18 min,
   depois de FPS mínimo 24 aos 10 min. A compactação sozinha não segura a sessão longa.
+
+### 6n. 16/12 — guarda do heap BPE no Android + teto de arenas (e548783)
+
+- O app tinha sido desinstalado no Odin; restaurado (game_dir no SD, imagem preparada pelo
+  launcher, saves de E:\TESTE\backup_save_odin_09-12).
+- A guarda liga: "SOTC heap guard: BPE heap 0x11456bfd20 (600 MiB) from the heap table".
+- Rodada 1 (`BB_NONSPARSE_ARENA_MB=1`, teto 1792 MiB): com os saves restaurados o bench entrou
+  direto no jogo salvo (pátio com o cavalo, não a demo). Aos 90 s: RSS 5,5 GB, RAM do aparelho
+  9,8/10,9 GB, FPS mínimo 9 no carregamento e depois 25-29. O teto de arenas disparou aos 90 s
+  (1.828 MiB em 974 arenas) e **o aparelho congelou por inteiro às 17:48:26** (adb shell e
+  `adb reboot` sem resposta; lmkd já tinha matado o launcher e o Shizuku). Precisa reiniciar na mão.
+- Suspeita: despejo forçado pelo teto no pico de entrada (leituras de comparação em staging)
+  somado ao pico de RAM do próprio jogo. Próximo: teto só depois do carregamento / sem forçar
+  arenas de uma página, e repetir com a guarda sozinha (`SOTC_ARENA_MAX_MB=0`) para separar.
