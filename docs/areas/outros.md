@@ -19,10 +19,13 @@
   `#0E1114` + `ic_launcher_foreground` (desenho a 52 % de 108 dp; a 62 % o título era cortado pela máscara redonda (prévia local)).
 - Arte do título da barra lateral: não mexida.
 - Sem variável para desligar (é só interface).
-- Conferido no Odin (16/12, ~17:58), APK release instalado por cima (`install -r`; o de debug foi
-  recusado por assinatura diferente): botão JOGAR no topo em pt e en; ícone inteiro na tela inicial
-  e na gaveta. Idioma devolvido ao automático. Capturas na pasta de notas da sessão principal
-  (`outros-capturas/`).
+- Primeira conferência (16/12 ~17:58) saiu no app errado: o branch antigo herdava o 68f6efc, que
+  troca o applicationId para `br.com.ia.sotc.android.lite`. Refeito no branch
+  `claude/area-outros-jogar-icone` (de `fix/arena-import-crash-memoria`, sem o 68f6efc).
+- Conferido no Odin (16/12 ~18:05) no app oficial `io.github.ajncsystem.sotc` 0.78.9, release
+  assinado instalado por cima (`install -r`): JOGAR no topo em pt e en; ícone novo inteiro na tela
+  inicial e na gaveta. Idioma devolvido ao automático. Capturas em `outros-capturas/` nas notas da
+  sessão principal.
 
 ## Idiomas
 
