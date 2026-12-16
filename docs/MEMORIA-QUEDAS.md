@@ -342,3 +342,7 @@ demo do cavalo (conferida por captura: cavalo, fachada, grama certos), render 12
   90 s: 6,3 GB RSS, 0,87 GB livres, mínimo 14 FPS na entrada; 10 min: 29,6 FPS; 20 min: 26,5 FPS,
   0,42 GB livres; 30 min: 30 FPS, 0,87 GB livres. GPU máx. 4,78 GB. Arenas no fim: 874 MiB de dados
   em 2.384 MiB (19.519 arenas). Soma de quadros > 50 ms nas janelas: 542.
+- **Rodada 2: 30 min a 30 FPS sem queda**; SIGSEGV em BPE JobWorkerTh aos ~30,5 min (19:32:05,
+  addr 0xc4, guest rsi 0 / r10 0 — ponteiro nulo, não o objeto zerado de antes), pouco antes do
+  force-stop do script. Livre nos últimos 5 min: 0,35-0,40 GB. A guarda vê readbacks no heap
+  ("heap 39" num segundo) mas o SIGSEGV continua — não é só o heap guardado.
