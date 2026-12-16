@@ -4,6 +4,19 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 16/12/2026 — v0.78.10 (launcher)
+
+- Integrado o branch `claude/area-outros-jogar-icone`: botão JOGAR no topo, ícone novo (adaptativo),
+  opções do launcher que voltavam ao valor antigo (`d50bf73`). Conferido pela área Outros no app oficial.
+- Achado no caminho: um worktree novo não tem `drivers/` (fora do git) e gera APK sem Turnip; o jogo
+  cai no driver do sistema e fecha ao abrir ("Failed to create compute pipeline"). Aviso no outros.md.
+- App de teste `br.com.ia.sotc.android.lite` (commit 68f6efc, 13/12) removido do Odin a pedido do usuário.
+- Release 0.78.10: 11,8 MB com os dois drivers; no Odin, instalado por cima, tela de título a 30 FPS
+  por 3 min sem fechar. A `checagem.sh` não chega à demonstração com APK release (sem `run-as`):
+  corrigir para medir com o APK de teste. SHA-256 `680f546d…506c3`.
+- Reclamações no vídeo do usuário sobre "falta o boot-linked.bin": o launcher o cria no aparelho desde
+  a v0.78; nota na release; FAQ no README e mensagem melhor no launcher ficaram para depois.
+
 ## 04/12/2026 — retorno ao trabalho: estouro de memória (sessão principal)
 
 - Pedido do usuário: analisar o projeto e resolver o estou de memória.
