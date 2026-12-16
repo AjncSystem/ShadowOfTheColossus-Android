@@ -18,7 +18,11 @@
   (desenho a 96 % do quadrado) e ícone adaptativo `mipmap-anydpi-v26/ic_launcher.xml`: fundo
   `#0E1114` + `ic_launcher_foreground` (desenho a 52 % de 108 dp; a 62 % o título era cortado pela máscara redonda (prévia local)).
 - Arte do título da barra lateral: não mexida.
-- Sem variável para desligar (é só interface). Conferência no Odin: ver abaixo.
+- Sem variável para desligar (é só interface).
+- Conferido no Odin (16/12, ~17:58), APK release instalado por cima (`install -r`; o de debug foi
+  recusado por assinatura diferente): botão JOGAR no topo em pt e en; ícone inteiro na tela inicial
+  e na gaveta. Idioma devolvido ao automático. Capturas na pasta de notas da sessão principal
+  (`outros-capturas/`).
 
 ## Idiomas
 
