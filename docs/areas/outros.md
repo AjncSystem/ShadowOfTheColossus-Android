@@ -16,7 +16,7 @@
   antes das verificações e do "Modo de jogo". Clique igual (pede permissão, prepara sozinho).
 - Ícone do app: fonte `app/src/main/res-src/SotC.ico` (256×249). PNGs `ic_launcher` em mdpi…xxxhdpi
   (desenho a 96 % do quadrado) e ícone adaptativo `mipmap-anydpi-v26/ic_launcher.xml`: fundo
-  `#0E1114` + `ic_launcher_foreground` (desenho a 62 % de 108 dp, dentro da zona segura de 66 dp).
+  `#0E1114` + `ic_launcher_foreground` (desenho a 52 % de 108 dp; a 62 % o título era cortado pela máscara redonda (prévia local)).
 - Arte do título da barra lateral: não mexida.
 - Sem variável para desligar (é só interface). Conferência no Odin: ver abaixo.
 
