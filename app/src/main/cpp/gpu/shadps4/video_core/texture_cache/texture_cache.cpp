@@ -1954,6 +1954,51 @@ void TextureCache::EmergencyCollect(u32 level) {
     SotcStats::vram_emergency.fetch_add(1, std::memory_order_relaxed);
 }
 
+// sotc-android: SOTC_TEX_FREE_MB (default 1024; 0 = off): headroom for the textures. The
+// collector below acts only on the GPU budget, so with 0.4-0.7 GB of device memory left it kept
+// 919 cached images (738 MB) and a 0.5 GB burst on an area change killed the game at 22 min
+// (v0.79, 16/12). Under that MemAvailable it collects as under pressure: images idle for
+// SOTC_TEX_FREE_TICKS (default 240) ticks go, without readbacks, and the stash is cleared.
+static bool SotcTexDeviceLow() {
+#ifdef __ANDROID__
+    static const unsigned long long threshold = [] {
+        const char* v = std::getenv("SOTC_TEX_FREE_MB");
+        return (v ? std::strtoull(v, nullptr, 10) : 1024ull) << 20;
+    }();
+    if (threshold == 0) {
+        return false;
+    }
+    static auto last = std::chrono::steady_clock::time_point{};
+    static bool low = false;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - last < std::chrono::milliseconds(250)) {
+        return low;
+    }
+    last = now;
+    unsigned long long avail = ~0ull;
+    if (FILE* f = std::fopen("/proc/meminfo", "r")) {
+        char line[128];
+        while (std::fgets(line, sizeof(line), f)) {
+            unsigned long long kb = 0;
+            if (std::sscanf(line, "MemAvailable: %llu kB", &kb) == 1) {
+                avail = kb << 10;
+                break;
+            }
+        }
+        std::fclose(f);
+    }
+    const bool was = low;
+    low = avail < threshold;
+    if (low != was) {
+        std::fprintf(stderr, "SOTC TEX HEADROOM: %s, %llu MiB available (headroom %llu MiB)\n",
+                     low ? "collecting" : "back", avail >> 20, threshold >> 20);
+    }
+    return low;
+#else
+    return false;
+#endif
+}
+
 void TextureCache::GarbageCollectImages() {
     // sotc: this runs on every submit (many per frame with periodic flushes), and the usage query
     // is a kernel call (~2% of the GPU command thread): refresh it at most every 20 ms.
@@ -1999,9 +2044,14 @@ void TextureCache::GarbageCollectImages() {
         SotcStats::vma_allocation_bytes.store(vma_allocations, std::memory_order_relaxed);
     }
     SotcStats::vram_used.store(total_used_memory, std::memory_order_relaxed);
-    if (total_used_memory < trigger_gc_memory) {
+    const bool device_low = SotcTexDeviceLow();
+    if (total_used_memory < trigger_gc_memory && !device_low) {
         return;
     }
+    static const u64 device_low_ticks = [] {
+        const char* v = std::getenv("SOTC_TEX_FREE_TICKS");
+        return v ? std::strtoull(v, nullptr, 10) : 240ull;
+    }();
     std::scoped_lock lock{mutex};
     bool pressured = false;
     bool aggresive = false;
@@ -2015,8 +2065,14 @@ void TextureCache::GarbageCollectImages() {
         }
         aggresive = allow_aggressive && total_used_memory >= critical_gc_memory;
         ticks_to_destroy = aggresive ? 160 : pressured ? 80 : 16;
-        ticks_to_destroy = std::min(ticks_to_destroy, gc_tick);
         num_deletions = aggresive ? 128 : pressured ? 20 : 10;
+        if (device_low && !pressured) {
+            // Device memory short, GPU budget fine: old images only, no readbacks.
+            ClearImageStash();
+            ticks_to_destroy = device_low_ticks;
+            num_deletions = 20;
+        }
+        ticks_to_destroy = std::min(ticks_to_destroy, gc_tick);
     };
     const auto clean_up = [&](ImageId image_id) {
         // sotc: kept images (GPU-written tiled ones below) also use up num_deletions, so a pass
