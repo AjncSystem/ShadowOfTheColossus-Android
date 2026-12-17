@@ -460,3 +460,8 @@ depois de mais rodadas.
 Textura (17/12): o launcher no Android usa o perfil de VRAM light, em que "Alta" já passa
 SOTC_LOD_LEVEL=2; a rodada com 2 (30 min sem queda, livre mín. 0,33 GB, 29,5 FPS) é igual à de
 sempre. O nível 3 não serve (grama com lixo, sotc_lod_stats.h). A rodada com 1 mede quanto o light economiza.
+
+Rodada SOTC_LOD_LEVEL=1 (Alta sem o perfil light, sem SOTC_RB_SAFE), 30 min, 17/12: livre mín.
+0,44 GB, RSS máx. 6,9 GB (com 2: 0,33 GB e 6,8 GB), FPS 28,8 (com 2: 29,5). Sem diferença de memória
+medível numa rodada. Mas teve **2 SIGSEGV em BPE JobWorkerTh** (16:46 e 16:50, o script reabriu o
+jogo), contra nenhum nas 3 rodadas com SOTC_RB_SAFE=1: mais um sinal a favor do SOTC_RB_SAFE.
