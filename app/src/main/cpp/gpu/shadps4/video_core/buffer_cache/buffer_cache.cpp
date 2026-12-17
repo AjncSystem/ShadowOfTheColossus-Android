@@ -1986,8 +1986,15 @@ void BufferCache::ApplyDownloads(std::span<const ReadbackItem> pending, const u8
             // region lock, so a write fault in between waits instead of being overwritten (the
             // game's resource loader crashed asking for 59 GiB once, 24 Oct: a size it had just
             // read from a file, replaced by stale GPU bytes).
+            // sotc: SOTC_RB_SAFE=1 applies the same check to every readback, not only hot
+            // ones. A SIGSEGV in the game's heap free (17 Dec, BB_WRITE_LOG) came 0.36 s after
+            // a 23 KiB buffer readback landed next to the corrupted block header.
+            static const bool rb_safe_all = [] {
+                const char* v = std::getenv("SOTC_RB_SAFE");
+                return v && v[0] == '1';
+            }();
             const auto write_pages = [&](VAddr start, u64 size, auto&& write) {
-                if (!item.hot) {
+                if (!item.hot && !rb_safe_all) {
                     write(start, size);
                     return;
                 }
