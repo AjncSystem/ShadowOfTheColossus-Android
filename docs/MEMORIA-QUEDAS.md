@@ -443,3 +443,20 @@ Capturas a cada 4,5 min (20): texturas certas, nenhuma corrompida depois de carr
 A coleta de imagens tiled funciona e não quebra a imagem, mas a memória livre mínima ficou igual
 à série A (0,35-0,42): ela libera pouco no pico. Sem queda nas 3, mas a série sem ela também passa
 de 30 min na maioria das vezes, então não prova ganho. Fica desligada por padrão (SOTC_GC_TILED=0).
+
+### 6u. SOTC_RB_SAFE=1 (leitura de volta de buffer não escreve páginas que a CPU escreveu), 3 x 30 min, 17/12
+
+| Rodada | Resultado | Livre mín. | FPS médio |
+|---|---|---|---|
+| 1 | 30 min sem queda | 0,13 GB | 29,3 |
+| 2 | morto pelo lmkd (LOW_MEMORY) aos ~22 min; nenhum SIGSEGV | 0,20 GB | 29,4 |
+| 3 | 30 min sem queda | 0,44 GB | 29,3 |
+
+Nenhum SIGSEGV em 3 rodadas (antes: 1 em 3 na série 6s e 2 em 3 na série 6r); a queda da
+rodada 2 é a de memória, outro problema. FPS igual. Ainda é pouco para provar (o SIGSEGV vem em
+~1 de cada 2-3 rodadas), mas vai na direção certa e não piorou nada. Candidato a ligar por padrão
+depois de mais rodadas.
+
+Textura (17/12): o launcher no Android usa o perfil de VRAM light, em que "Alta" já passa
+SOTC_LOD_LEVEL=2; a rodada com 2 (30 min sem queda, livre mín. 0,33 GB, 29,5 FPS) é igual à de
+sempre. O nível 3 não serve (grama com lixo, sotc_lod_stats.h). A rodada com 1 mede quanto o light economiza.
