@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <deque>
 #include <algorithm>
 #include <mutex>
 #include <array>
@@ -4133,18 +4134,20 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
                          static_cast<unsigned long long>(arena_max >> 20));
         }
     }
-    // sotc-android: SOTC_LOAD_RSS_MB (default 200; 0 = off): area-load detector. The game's RSS
+    // sotc-android: SOTC_LOAD_RSS_MB (default 400 in 10 s; 0 = off): area-load detector. The game's RSS
     // rises ~0.5 GB some 5 s before an area change brings ~1,300 new arenas and ~1,000 images
     // (17/12, attract demo at ~1370 s: device free 1.15 -> 0.34 GB in 5 s). When the RSS grew
     // that much since the last check, for 15 s arenas under SOTC_LOAD_COMPACT_PCT (default 50)
     // full are compacted (multi-page ones only) so the burst finds the fragmentation freed.
     static const u64 load_rss = [] {
         const char* v = std::getenv("SOTC_LOAD_RSS_MB");
-        return (v ? std::strtoull(v, nullptr, 10) : 200ull) << 20;
+        return (v ? std::strtoull(v, nullptr, 10) : 400ull) << 20;
     }();
     static auto load_until = std::chrono::steady_clock::time_point{};
     if (load_rss) {
-        static u64 last_rss = 0;
+        // The lowest RSS of the last 10 s (17/12, 1 s log: the RSS climbed ~70 MB/s for 14 s,
+        // +1 GB, before the burst; no single step passed 200 MB).
+        static std::deque<std::pair<std::chrono::steady_clock::time_point, u64>> rss_window;
         u64 rss = 0;
         if (FILE* f = std::fopen("/proc/self/statm", "r")) {
             unsigned long long size = 0, res = 0;
@@ -4153,16 +4156,25 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
             }
             std::fclose(f);
         }
+        while (!rss_window.empty() && now - rss_window.front().first > std::chrono::seconds(10)) {
+            rss_window.pop_front();
+        }
+        u64 last_rss = 0;
+        for (const auto& [when, bytes] : rss_window) {
+            last_rss = last_rss ? std::min(last_rss, bytes) : bytes;
+        }
+        if (rss) {
+            rss_window.emplace_back(now, rss);
+        }
         if (last_rss && rss > last_rss + load_rss) {
             if (now > load_until) {
-                std::fprintf(stderr, "SOTC LOAD BURST: rss +%llu MiB (%llu MiB), arenas %llu MiB\n",
+                std::fprintf(stderr, "SOTC LOAD BURST: rss +%llu MiB in 10 s (%llu MiB), arenas %llu MiB\n",
                              static_cast<unsigned long long>((rss - last_rss) >> 20),
                              static_cast<unsigned long long>(rss >> 20),
                              static_cast<unsigned long long>(backed_arena_bytes >> 20));
             }
             load_until = now + std::chrono::seconds(15);
         }
-        last_rss = rss;
     }
     load_burst_now = now < load_until;
     const bool free_low = DeviceFreeLow() || arenas_over || load_burst_now;
