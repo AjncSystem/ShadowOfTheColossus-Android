@@ -169,6 +169,8 @@ static bool ReadSelf(uint64_t addr, void* out, size_t size) {
     return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(size);
 }
 
+extern "C" __attribute__((weak)) void bbgpu_dump_guest_writes_regs(const uint64_t* regs);
+
 static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
     static const bool enabled = [] {
         const char* v = std::getenv("SOTC_CRASH_REPORT");
@@ -189,6 +191,12 @@ static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
          (unsigned long long)r[12], (unsigned long long)r[13], (unsigned long long)r[14],
          (unsigned long long)r[15], (unsigned long long)r[16], (unsigned long long)r[17],
          (unsigned long long)r[19], (unsigned long long)r[29]);
+    // sotc-android: BB_WRITE_LOG=1: the GPU emulation's writes into guest memory near the
+    // registers (which readback or fence wrote over the object the game read).
+    if (bbgpu_dump_guest_writes_regs) {
+        const uint64_t regs[8] = {r[4], r[6], r[7], r[5], r[10], r[11], r[19], r[29]};
+        bbgpu_dump_guest_writes_regs(regs);
+    }
     // The guest stack: 64 qwords from rsp (return addresses into the game's code show up here).
     uint64_t stack[64]{};
     if (ReadSelf(r[8], stack, sizeof(stack))) {

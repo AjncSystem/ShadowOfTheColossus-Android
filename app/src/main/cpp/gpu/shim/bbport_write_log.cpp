@@ -38,6 +38,8 @@ void Push(std::array<Entry, Size>& r, std::atomic<std::uint64_t>& h, const Entry
 }  // namespace
 
 void Record(std::uint64_t address, const void* data, std::uint64_t size, Source source);
+void DumpNear(const std::uint64_t* regs);
+int Mode();
 
 int Mode() {
     static const int mode = [] {
@@ -124,7 +126,21 @@ extern "C" void bbgpu_dump_guest_writes(void* ucontext) {
                                   std::uint64_t(g[REG_RDX]), std::uint64_t(g[REG_RSI]), std::uint64_t(g[REG_RDI]),
                                   std::uint64_t(g[REG_R14]), std::uint64_t(g[REG_R15])};
 #endif
+    DumpNear(regs);
+}
+
+namespace BbWriteLog {
+void DumpNear(const std::uint64_t* regs) {
     const char* names[] = {"rax", "rbx", "rcx", "rdx", "rsi", "rdi", "r14", "r15"};
+#ifdef SOTC_ANDROID
+    const double tick_hz = [] {
+        std::uint64_t f = 0;
+        asm volatile("mrs %0, cntfrq_el0" : "=r"(f));
+        return f ? double(f) : 19.2e6;
+    }();
+#else
+    const double tick_hz = 3.0e9;
+#endif
     for (int i = 0; i < 8; ++i) {
         std::fprintf(stderr, "Write log: %s=%#llx\n", names[i], (unsigned long long)regs[i]);
     }
@@ -139,7 +155,7 @@ extern "C" void bbgpu_dump_guest_writes(void* ucontext) {
                      : e.source == 20 ? "replace from CPU"
                                       : "backing (other)",
                      (unsigned long long)e.address, (unsigned long long)e.size, (unsigned long long)e.first, e.tid,
-                     double(now - e.tsc) / 3.0e9);
+                     double(now - e.tsc) / tick_hz);
     };
     const std::uint64_t nh = hits_head.load();
     for (std::uint64_t i = nh > hits.size() ? nh - hits.size() : 0; i < nh; ++i) {
@@ -147,7 +163,7 @@ extern "C" void bbgpu_dump_guest_writes(void* ucontext) {
     }
     // The block the guest read (rax) and all logged writes into it or its neighbours.
     const std::uint64_t block = regs[0];
-    for (std::uint64_t at = block - 0x30; at < block + 0x60; at += 8) {
+    for (std::uint64_t at = block - 0x30; block > 0x10000 && at < block + 0x60; at += 8) {
         std::uint64_t value = 0;
         std::memcpy(&value, reinterpret_cast<const void*>(at), 8);
         std::fprintf(stderr, "Write log: [%#llx] = %#llx\n", (unsigned long long)at, (unsigned long long)value);
@@ -177,7 +193,7 @@ extern "C" void bbgpu_dump_guest_writes(void* ucontext) {
     for (std::uint64_t i = n; i-- > (n > Size ? n - Size : 0) && shown < 64;) {
         const Entry& e = ring[i % Size];
         bool near = false;
-        for (const auto r : regs) {
+        for (int k = 0; k < 8; ++k) { const std::uint64_t r = regs[k];
             near |= r + 0x1000 > e.address && r < e.address + e.size + 0x1000;
         }
         if (near) {
@@ -186,4 +202,14 @@ extern "C" void bbgpu_dump_guest_writes(void* ucontext) {
         }
     }
     std::fprintf(stderr, "Write log: %llu writes logged\n", (unsigned long long)n);
+}
+}  // namespace BbWriteLog
+
+// sotc-android: the crash report (guest_cpu.cpp, SOTC_CRASH_REPORT) passes the game's registers
+// from the FEX state: rax, rbx, rcx, rdx, rsi, rdi, r14, r15. Needs BB_WRITE_LOG=1.
+extern "C" void bbgpu_dump_guest_writes_regs(const std::uint64_t* regs) {
+    if (BbWriteLog::Mode() == 0) {
+        return;
+    }
+    BbWriteLog::DumpNear(regs);
 }
