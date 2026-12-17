@@ -1991,7 +1991,7 @@ void BufferCache::ApplyDownloads(std::span<const ReadbackItem> pending, const u8
             // a 23 KiB buffer readback landed next to the corrupted block header.
             static const bool rb_safe_all = [] {
                 const char* v = std::getenv("SOTC_RB_SAFE");
-                return v && v[0] == '1';
+                return !(v && v[0] == '0'); // on by default since v0.79.1 (3 x 30 min, no SIGSEGV); 0 = off
             }();
             const auto write_pages = [&](VAddr start, u64 size, auto&& write) {
                 if (!item.hot && !rb_safe_all) {

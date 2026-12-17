@@ -4,6 +4,12 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 17/12/2026 — v0.79.1 (correção do SIGSEGV)
+
+- Juntado o branch `claude/area-memoria-7ba157` (fd822b4). `SOTC_RB_SAFE` ligado por padrão (`=0` desliga): 3×30 min sem SIGSEGV (sem ele: 1/3, 2/3 e 2 numa rodada). GC parte 2 (`SOTC_GC_TILED=1`), detector de carga e coleta por memória livre ficam desligados.
+- Checagem (APK debug 0.79.1): parado 28,1 FPS; demonstração 15 min sem queda, 27,2 FPS, 6 quadros > 50 ms, pior 717 ms (volta à tela de título), mínimo 0,21 GB livre; 8 capturas certas.
+- Release 11,8 MB, SHA-256 916e7056…97ad2. Falta: queda por memória cheia na troca de área.
+
 ## 16/12/2026 — v0.79 (fechamentos em sessão longa)
 
 - Integrado o branch `claude/area-memoria-7ba157` (93fbe0c): guarda do heap BPE ligada, compactação das
