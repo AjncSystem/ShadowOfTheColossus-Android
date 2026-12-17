@@ -4,6 +4,13 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 17/12/2026 — textura Média (nível 3) e SIGSEGV às 18:32
+
+- Nível 3 (8 min, `SOTC_LOD_LEVEL=3`): grama e pedras certas; o aviso de "grama com lixo" era do PC de outubro (antes do PR #288). Comentário corrigido em `sotc_lod_stats.h`.
+- Launcher: opção "Média (mais leve)" (commit 38e565c; perfil leve → nível 3). Teste de 30 min na demonstração com a Média escolhida no launcher: sem queda, 29,3 FPS médio, mínimo 0,30 GB livre, 15 capturas certas. A memória não muda de forma medível frente à Alta.
+- Rodada de ~61 min sem queda (13:28–14:29, área de memória): textura Alta, 0.79 (versionCode 90), RB_SAFE e GC2 desligados; não medida (adb caiu às 13:37).
+- **Atenção:** às 18:32 o jogo caiu por SIGSEGV (status 11, APP CRASH NATIVE) depois de 895 s, com 0,56 GB livres — numa sessão fora dos scripts (18:17–18:32), com APK que já tinha `SOTC_RB_SAFE` ligado. A correção da v0.79.1 não elimina o SIGSEGV em todos os casos; falta o relatório do crash dessa sessão.
+
 ## 17/12/2026 — v0.79.1 (correção do SIGSEGV)
 
 - Juntado o branch `claude/area-memoria-7ba157` (fd822b4). `SOTC_RB_SAFE` ligado por padrão (`=0` desliga): 3×30 min sem SIGSEGV (sem ele: 1/3, 2/3 e 2 numa rodada). GC parte 2 (`SOTC_GC_TILED=1`), detector de carga e coleta por memória livre ficam desligados.
