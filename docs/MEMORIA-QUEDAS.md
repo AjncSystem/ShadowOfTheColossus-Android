@@ -359,3 +359,8 @@ demo do cavalo (conferida por captura: cavalo, fachada, grama certos), render 12
 - **O teto não agiu nenhuma vez** ("ARENA CAP" 0): exigia memória livre acima do limiar de
   folga (1536 MiB), que nunca acontece nessa fase. A série B mediu, na prática, o mesmo que a A.
   Correção: o teto passa a valer também com pouca memória livre (só depois de 240 s).
+- Série B2 (teto valendo também com pouca memória, 36b… após 240 s): o teto age (26 "ARENA CAP" em
+  10 min; arenas presas em 1.786 MiB, mas 42.925 arenas). FPS 30, poucos quadros > 50 ms (pior 88 ms).
+  **Rodada 1: SIGSEGV aos ~11 min (22:44:22) na thread `main`**, addr 0xfffffffffffff8 (ponteiro
+  nulo − 8; guest rax/rbx/rcx 0). Tipo novo (não BPE JobWorkerTh). Suspeita: a compactação forçada
+  despeja dados ainda em uso e algo volta errado ao guest. A série A (sem teto) não teve isso.
