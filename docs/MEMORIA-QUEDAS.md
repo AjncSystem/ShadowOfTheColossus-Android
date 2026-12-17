@@ -465,3 +465,25 @@ Rodada SOTC_LOD_LEVEL=1 (Alta sem o perfil light, sem SOTC_RB_SAFE), 30 min, 17/
 0,44 GB, RSS máx. 6,9 GB (com 2: 0,33 GB e 6,8 GB), FPS 28,8 (com 2: 29,5). Sem diferença de memória
 medível numa rodada. Mas teve **2 SIGSEGV em BPE JobWorkerTh** (16:46 e 16:50, o script reabriu o
 jogo), contra nenhum nas 3 rodadas com SOTC_RB_SAFE=1: mais um sinal a favor do SOTC_RB_SAFE.
+
+### 6v. SIGSEGV voltou com SOTC_RB_SAFE ligado (v0.79.1, 17/12 18:32), 17/12
+
+Jogando (usuário), ~15 min, APP CRASH(NATIVE) status 11, 0,56 GB livres (não foi memória). O
+logcat rolou e o relatório se perdeu.
+- Commit 0f2333a: o relatório de crash (SOTC_CRASH_REPORT) agora grava também em
+  files/crash_last.txt: hora, thread, registradores, pilha do guest, memória perto dos registradores
+  e, com BB_WRITE_LOG=1, as escritas da GPU perto deles. Ler com `adb exec-out run-as
+  io.github.ajncsystem.sotc cat files/crash_last.txt`.
+- Revisão dos caminhos que escrevem na memória do jogo (TryWriteBacking):
+  - leitura de volta de buffers, com o guarda do heap incluído: passa pelo SOTC_RB_SAFE;
+  - download de imagens da GC (assíncrono, e o tiled): passa pelo SOTC_GC_SAFE_WRITE;
+  - download síncrono de imagens (ProcessDownloadImages; só com leitura de volta de imagens
+    lineares, normalmente desligada): não passava; agora passa também (SOTC_GC_SAFE_WRITE=0 volta);
+  - pacotes da GPU (WriteData, EOP, ReleaseMem, CopyData, fonte 2): escrevem no endereço que o
+    jogo pediu, é a semântica do PS4;
+  - escrita da CPU repassada (fonte 10): é a escrita do próprio jogo.
+  - Arenas importadas (a GPU escrevendo direto na memória do jogo): desligadas (SOTC_ARENA_IMPORT).
+  O SOTC_RB_SAFE só protege páginas que o jogo escreveu depois do pedido; uma leitura de volta que
+  chega antes de o jogo reusar a página ainda é escrita (e o jogo a sobrescreve depois, o que é
+  certo). Sobra: escrita atrasada em memória que o jogo já liberou e ainda não reescreveu, mas que
+  o alocador lê (cabeçalho de bloco livre). Próximo crash com BB_WRITE_LOG dirá se ainda é isso.
