@@ -139,6 +139,9 @@ public:
 
     /// Return true when a region is modified from the GPU
     [[nodiscard]] bool IsRegionGpuModified(VAddr addr, size_t size);
+    /// sotc-android: writes data to guest memory except the pages the CPU modified since they
+    /// were last tracked (texture collector downloads, SOTC_GC_SAFE_WRITE). Returns bytes skipped.
+    u64 WriteGuestUnlessCpuModified(VAddr addr, const u8* data, u64 size);
 
     /// sotc: a guest write fault at addr: unprotect the following pages too (MemoryTracker::
     /// MarkAheadAsCpuModified). SOTC_WRITE_AHEAD_PAGES (default 15, 0 = off).

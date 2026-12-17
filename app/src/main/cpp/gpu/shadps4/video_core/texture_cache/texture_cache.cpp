@@ -64,6 +64,16 @@ static void WriteBackSkippingStacks(VAddr guest_address, const u8* data, u64 siz
     });
 }
 
+// sotc-android: SOTC_GC_TILED (default 0 while tested): the collector downloads tiled
+// GPU-written images (DownloadImageMemory's tiled branch) instead of keeping them.
+static bool SotcGcTiled() {
+    static const bool on = [] {
+        const char* v = std::getenv("SOTC_GC_TILED");
+        return v && v[0] == '1';
+    }();
+    return on;
+}
+
 TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& scheduler_,
                            Vulkan::Runtime& runtime_, AmdGpu::Liverpool* liverpool_,
                            BufferCache& buffer_cache_, PageManager& tracker_)
@@ -140,6 +150,22 @@ void TextureCache::DownloadImageMemory(ImageId image_id, bool sync) {
     if (False(image.flags & ImageFlagBits::GpuModified)) {
         return;
     }
+    // sotc-android: SOTC_GC_SAFE_WRITE (default on): the write-back (often deferred until the
+    // GPU is done) skips pages the CPU wrote meanwhile: the game may have reused the memory
+    // (shadPS4 #5820, a race in the collector's download; corrupted data after loads).
+    static const bool safe_write = [] {
+        const char* v = std::getenv("SOTC_GC_SAFE_WRITE");
+        return !v || v[0] != '0';
+    }();
+    const auto write_back = [this](VAddr addr, const u8* data, u64 size) {
+        if (safe_write) {
+            if (const u64 skipped = buffer_cache.WriteGuestUnlessCpuModified(addr, data, size)) {
+                SotcStats::gc_download_skipped_bytes.fetch_add(skipped, std::memory_order_relaxed);
+            }
+        } else {
+            WriteBackSkippingStacks(addr, data, size);
+        }
+    };
     // sotc: SOTC_GC_DOWNLOAD=0: images freed by the collector are not written back to guest
     // memory. Asynchronous: the copy lands later, maybe over memory the game reused for a new
     // texture in the meantime (hunting the garbage on the Shrine altar, Maximum + PS4 Pro).
@@ -149,6 +175,65 @@ void TextureCache::DownloadImageMemory(ImageId image_id, bool sync) {
     }();
     if (!sync && !gc_download) {
         SotcStats::gc_downloads_skipped.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+    if (image.info.IsTiled()) {
+        // sotc-android: GC part 2 (shadPS4 #3396), SOTC_GC_TILED=1: a tiled image the GPU wrote
+        // goes back to guest memory in the guest's own layout: every mip is downloaded and
+        // re-tiled by tiling.comp (TileManager::TileImage) into a host buffer, then written over
+        // the image's guest range. Without it the collector keeps these images forever ("kept
+        // tiled" 1-9 thousand), which held the texture cache at 0.6-0.8 GB.
+        const u32 tiled_size = image.info.guest_size;
+        const u32 num_mips = image.info.resources.levels;
+        boost::container::small_vector<vk::BufferImageCopy, 14> copies;
+        for (u32 m = 0; m < num_mips; ++m) {
+            const u32 width = std::max(image.info.size.width >> m, 1u);
+            const u32 height = std::max(image.info.size.height >> m, 1u);
+            const u32 depth =
+                image.info.props.is_volume ? std::max(image.info.size.depth >> m, 1u) : 1u;
+            const auto [mip_size, mip_pitch, mip_height, mip_offset] = image.info.mips_layout[m];
+            copies.push_back({
+                .bufferOffset = mip_offset,
+                .bufferRowLength = mip_pitch,
+                .bufferImageHeight = mip_height,
+                .imageSubresource{
+                    .aspectMask = image.aspect_mask & ~vk::ImageAspectFlagBits::eStencil,
+                    .mipLevel = m,
+                    .baseArrayLayer = 0,
+                    .layerCount = image.info.resources.layers,
+                },
+                .imageOffset = {0, 0, 0},
+                .imageExtent = {mip_pitch ? std::min(mip_pitch, width) : width,
+                                mip_height ? std::min(mip_height, height) : height, depth},
+            });
+        }
+        const auto download =
+            runtime.GetStagingPool().Request(tiled_size, MemoryType::HostCached, 256, !sync);
+        tile_manager.TileImage(image, copies, download.buffer, download.offset);
+        runtime.FlushBarriers();
+        const vk::MemoryBarrier2 to_host{
+            .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+            .srcAccessMask = vk::AccessFlagBits2::eMemoryWrite,
+            .dstStageMask = vk::PipelineStageFlagBits2::eHost,
+            .dstAccessMask = vk::AccessFlagBits2::eHostRead,
+        };
+        scheduler.CommandBuffer().pipelineBarrier2(vk::DependencyInfo{
+            .memoryBarrierCount = 1,
+            .pMemoryBarriers = &to_host,
+        });
+        SotcStats::gc_tiled_downloads.fetch_add(1, std::memory_order_relaxed);
+        if (sync) {
+            scheduler.Finish();
+            download.Invalidate();
+            write_back(image.info.guest_address, download.mapped, tiled_size);
+        } else {
+            scheduler.DeferPriorityOperation(
+                [this, write_back, device_addr = image.info.guest_address, download, tiled_size] {
+                    download.Invalidate();
+                    write_back(device_addr, download.mapped, tiled_size);
+                    runtime.GetStagingPool().FreeDeferred(download);
+                });
+        }
         return;
     }
     const u32 download_size = image.info.pitch * image.info.size.height * image.info.size.depth *
@@ -178,9 +263,9 @@ void TextureCache::DownloadImageMemory(ImageId image_id, bool sync) {
         WriteBackSkippingStacks(image.info.guest_address, download.mapped, download_size);
     } else {
         scheduler.DeferPriorityOperation(
-            [this, device_addr = image.info.guest_address, download, download_size] {
+            [this, write_back, device_addr = image.info.guest_address, download, download_size] {
                 download.Invalidate();
-                WriteBackSkippingStacks(device_addr, download.mapped, download_size);
+                write_back(device_addr, download.mapped, download_size);
                 runtime.GetStagingPool().FreeDeferred(download);
             });
     }
@@ -1936,8 +2021,8 @@ void TextureCache::EmergencyCollect(u32 level) {
         }
         auto& image = slot_images[image_id];
         if (image.SafeToDownload()) {
-            if (image.info.IsTiled()) {
-                return false; // Can't download non-linear images yet
+            if (image.info.IsTiled() && !SotcGcTiled()) {
+                return false; // Can't download non-linear images yet (SOTC_GC_TILED=1: GC part 2)
             }
             DownloadImageMemory(image_id);
         }
@@ -2101,13 +2186,15 @@ void TextureCache::GarbageCollectImages() {
                 lru_cache.Touch(image.lru_id, gc_tick);
             }
         };
-        if (tiled && download) {
+        const bool gc2 = tiled && download && SotcGcTiled() && (pressured || device_low);
+        if (tiled && download && !gc2) {
             // This is a workaround for now. We can't handle non-linear image downloads.
+            // sotc-android: with SOTC_GC_TILED=1 they are downloaded under pressure (GC part 2).
             SotcStats::gc_kept_tiled.fetch_add(1, std::memory_order_relaxed);
             advance();
             return false;
         }
-        if (download && !pressured) {
+        if (download && !pressured && !gc2) {
             advance();
             return false;
         }

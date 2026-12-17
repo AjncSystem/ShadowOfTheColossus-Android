@@ -850,16 +850,21 @@ void VideoOutDriver::Flip(const Request& req) {
             static uint64_t last_images_new = 0;
             const uint64_t images_new = SotcStats::images_new.load();
             ReportPrintf(report,
-                         "SOTC GC: %.1f ticks/frame, freed %.0f/s (%llu written back), images new "
+                         "SOTC GC: %.1f ticks/frame, freed %.0f/s (%llu written back, %llu tiled), images new "
                          "%.0f/s, cached %llu (%llu MB), reused slots %llu\n",
                          flips ? double(SotcStats::gc_ticks.exchange(0)) / flips : 0.0,
                          SotcStats::gc_freed.exchange(0) / seconds,
                          static_cast<unsigned long long>(SotcStats::gc_downloads.exchange(0)),
+                         static_cast<unsigned long long>(SotcStats::gc_tiled_downloads.exchange(0)),
                          (images_new - last_images_new) / seconds,
                          static_cast<unsigned long long>(SotcStats::cached_images.load()),
                          static_cast<unsigned long long>(SotcStats::cached_image_bytes.load() >> 20),
                          static_cast<unsigned long long>(SotcStats::reuse_size_frees.exchange(0)));
             last_images_new = images_new;
+            if (const uint64_t skipped = SotcStats::gc_download_skipped_bytes.exchange(0)) {
+                ReportPrintf(report, "SOTC GC write-back skipped %llu KiB (CPU wrote first)\n",
+                             static_cast<unsigned long long>(skipped >> 10));
+            }
             // sotc: SOTC_RB_NARROW: GPU-written pages that the wide readback window would have
             // downloaded and unprotected (and the GPU protected again), left protected instead.
             if (const uint64_t kib = SotcStats::rb_narrow_kib.load(std::memory_order_relaxed)) {

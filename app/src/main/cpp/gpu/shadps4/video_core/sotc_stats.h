@@ -633,7 +633,7 @@ inline std::atomic<uint64_t> vram_used{0}, vram_budget{0}, arena_allocs{0}, aren
 inline std::atomic<uint64_t> host_heap_usage{0}, host_vma_block_bytes{0};
 /// Texture cache collector: ticks (one per submit with a frame's work), images freed and those
 /// written back to memory first, and the images in the cache with their (guest) size.
-inline std::atomic<uint64_t> gc_ticks{0}, gc_freed{0}, gc_downloads{0};
+inline std::atomic<uint64_t> gc_ticks{0}, gc_freed{0}, gc_downloads{0}, gc_tiled_downloads{0}, gc_download_skipped_bytes{0};
 inline std::atomic<uint64_t> cached_images{0}, cached_image_bytes{0};
 inline std::atomic<uint64_t> vram_emergency{0}; ///< emergency texture collections (allocation failed)
 inline std::atomic<uint64_t> write_fault_gpu_pending{0}; ///< write-fault readbacks left protected

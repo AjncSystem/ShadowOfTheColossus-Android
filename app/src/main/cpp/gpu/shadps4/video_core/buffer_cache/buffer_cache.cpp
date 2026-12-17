@@ -2671,6 +2671,14 @@ bool BufferCache::TryFillThroughFromCpu(VAddr addr, const void* data, u64 size, 
     return true;
 }
 
+u64 BufferCache::WriteGuestUnlessCpuModified(VAddr addr, const u8* data, u64 size) {
+    return memory_tracker->WriteUnlessCpuModified(addr, size, [&](VAddr part, u64 part_size) {
+        ForEachNonStackRange(part, part_size, [&](VAddr at, u64 len) {
+            memory->TryWriteBacking(std::bit_cast<u8*>(at), data + (at - addr), len, 3);
+        });
+    });
+}
+
 bool BufferCache::IsRegionGpuModified(VAddr addr, size_t size) {
     return memory_tracker->IsRegionGpuModified(addr, size);
 }
