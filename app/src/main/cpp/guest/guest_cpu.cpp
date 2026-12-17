@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include <ctime>
+#include <sys/prctl.h>
+#include <fcntl.h>
 #include "guest_cpu.h"
 
 #include <FEXCore/Config/Config.h>
@@ -171,6 +174,32 @@ static bool ReadSelf(uint64_t addr, void* out, size_t size) {
 
 extern "C" __attribute__((weak)) void bbgpu_dump_guest_writes_regs(const uint64_t* regs);
 
+// sotc-android: the report also goes to files/crash_last.txt (the logcat rolls over in minutes:
+// a crash on 17 Dec was lost). The path is chosen at start-up, outside the signal handler.
+static char g_crash_file[512] = "/data/user/0/io.github.ajncsystem.sotc/files/crash_last.txt";
+static int g_crash_fd = -1;
+__attribute__((constructor)) static void InitCrashFile() {
+    if (const char* s = std::getenv("SOTC_LAUNCHER_SETTINGS")) {
+        if (const char* slash = std::strrchr(s, '/'); slash && slash - s < 400) {
+            std::snprintf(g_crash_file, sizeof(g_crash_file), "%.*s/crash_last.txt",
+                          static_cast<int>(slash - s), s);
+        }
+    }
+}
+#define CRASH_LOG(...)                                                                     \
+    do {                                                                                   \
+        LOGE(__VA_ARGS__);                                                                 \
+        if (g_crash_fd >= 0) {                                                             \
+            char crash_line[768];                                                          \
+            const int crash_n = std::snprintf(crash_line, sizeof(crash_line) - 1, __VA_ARGS__); \
+            if (crash_n > 0) {                                                             \
+                const int crash_len = std::min(crash_n, (int)sizeof(crash_line) - 2);     \
+                crash_line[crash_len] = '\n';                                              \
+                (void)!write(g_crash_fd, crash_line, crash_len + 1);                       \
+            }                                                                              \
+        }                                                                                  \
+    } while (0)
+
 static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
     static const bool enabled = [] {
         const char* v = std::getenv("SOTC_CRASH_REPORT");
@@ -180,14 +209,24 @@ static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
     if (!enabled || once.exchange(true)) {
         return;
     }
+    g_crash_fd = open(g_crash_file, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    {
+        struct timespec ts{};
+        clock_gettime(CLOCK_REALTIME, &ts);
+        CRASH_LOG("SOTC CRASH time %lld tid %d", (long long)ts.tv_sec, (int)gettid());
+        char name[32]{};
+        if (prctl(PR_GET_NAME, name) == 0) {
+            CRASH_LOG("SOTC CRASH thread %s", name);
+        }
+    }
     const auto* r = mc.regs;
-    LOGE("SOTC CRASH SIGSEGV addr %p host pc %llx lr %llx", info->si_addr,
+    CRASH_LOG("SOTC CRASH SIGSEGV addr %p host pc %llx lr %llx", info->si_addr,
          static_cast<unsigned long long>(mc.pc), static_cast<unsigned long long>(r[30]));
-    LOGE("SOTC CRASH guest rax %llx rbx %llx rcx %llx rdx %llx rsi %llx rdi %llx rbp %llx rsp %llx",
+    CRASH_LOG("SOTC CRASH guest rax %llx rbx %llx rcx %llx rdx %llx rsi %llx rdi %llx rbp %llx rsp %llx",
          (unsigned long long)r[4], (unsigned long long)r[6], (unsigned long long)r[7],
          (unsigned long long)r[5], (unsigned long long)r[10], (unsigned long long)r[11],
          (unsigned long long)r[9], (unsigned long long)r[8]);
-    LOGE("SOTC CRASH guest r8 %llx r9 %llx r10 %llx r11 %llx r12 %llx r13 %llx r14 %llx r15 %llx",
+    CRASH_LOG("SOTC CRASH guest r8 %llx r9 %llx r10 %llx r11 %llx r12 %llx r13 %llx r14 %llx r15 %llx",
          (unsigned long long)r[12], (unsigned long long)r[13], (unsigned long long)r[14],
          (unsigned long long)r[15], (unsigned long long)r[16], (unsigned long long)r[17],
          (unsigned long long)r[19], (unsigned long long)r[29]);
@@ -196,12 +235,20 @@ static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
     if (bbgpu_dump_guest_writes_regs) {
         const uint64_t regs[8] = {r[4], r[6], r[7], r[5], r[10], r[11], r[19], r[29]};
         bbgpu_dump_guest_writes_regs(regs);
+        if (g_crash_fd >= 0) {  // again, into the file (it prints to stderr)
+            const int saved = dup(2);
+            if (saved >= 0 && dup2(g_crash_fd, 2) >= 0) {
+                bbgpu_dump_guest_writes_regs(regs);
+                dup2(saved, 2);
+            }
+            if (saved >= 0) close(saved);
+        }
     }
     // The guest stack: 64 qwords from rsp (return addresses into the game's code show up here).
     uint64_t stack[64]{};
     if (ReadSelf(r[8], stack, sizeof(stack))) {
         for (int i = 0; i < 64; i += 8) {
-            LOGE("SOTC CRASH stack +%03x: %llx %llx %llx %llx %llx %llx %llx %llx", i * 8,
+            CRASH_LOG("SOTC CRASH stack +%03x: %llx %llx %llx %llx %llx %llx %llx %llx", i * 8,
                  (unsigned long long)stack[i], (unsigned long long)stack[i + 1],
                  (unsigned long long)stack[i + 2], (unsigned long long)stack[i + 3],
                  (unsigned long long)stack[i + 4], (unsigned long long)stack[i + 5],
@@ -212,7 +259,7 @@ static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
     for (int reg : {6, 29, 9}) {
         uint64_t mem[16]{};
         if (r[reg] > 0x10000 && ReadSelf(r[reg] - 64, mem, sizeof(mem))) {
-            LOGE("SOTC CRASH mem x%d-64: %llx %llx %llx %llx %llx %llx %llx %llx | %llx %llx %llx %llx "
+            CRASH_LOG("SOTC CRASH mem x%d-64: %llx %llx %llx %llx %llx %llx %llx %llx | %llx %llx %llx %llx "
                  "%llx %llx %llx %llx",
                  reg, (unsigned long long)mem[0], (unsigned long long)mem[1],
                  (unsigned long long)mem[2], (unsigned long long)mem[3], (unsigned long long)mem[4],
@@ -222,6 +269,11 @@ static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
                  (unsigned long long)mem[13], (unsigned long long)mem[14],
                  (unsigned long long)mem[15]);
         }
+    }
+    if (g_crash_fd >= 0) {
+        fsync(g_crash_fd);
+        close(g_crash_fd);
+        g_crash_fd = -1;
     }
 }
 

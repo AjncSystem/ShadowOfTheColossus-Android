@@ -260,7 +260,8 @@ void TextureCache::DownloadImageMemory(ImageId image_id, bool sync) {
     if (sync) {
         scheduler.Finish();
         download.Invalidate();
-        WriteBackSkippingStacks(image.info.guest_address, download.mapped, download_size);
+        // sotc: the synchronous download also skips pages the CPU wrote (SOTC_GC_SAFE_WRITE)
+        write_back(image.info.guest_address, download.mapped, download_size);
     } else {
         scheduler.DeferPriorityOperation(
             [this, write_back, device_addr = image.info.guest_address, download, download_size] {
