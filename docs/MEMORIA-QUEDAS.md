@@ -430,3 +430,16 @@ cobre o endereço exato de rbx (termina em 0x13266ff6cc, rbx = 0x1326700020), en
 não prova: uma leitura de volta atrasada cai sobre memória que o jogo já liberou e reusou.
 Caminho: não escrever de volta páginas que a CPU escreveu depois do pedido (como SOTC_GC_SAFE_WRITE
 faz para imagens), também para a leitura de volta de buffers.
+
+### 6t. GC parte 2 (SOTC_GC_TILED=1, com SOTC_GC_SAFE_WRITE ligado), 3 x 30 min, 17/12
+
+| Rodada | Resultado | Livre mín. (amostras 30 s) | FPS médio | Tiled coletadas | Escrita pulada (CPU antes) |
+|---|---|---|---|---|---|
+| 1 | 30 min sem queda | 0,35 GB | 29,0 | 505 | 22 MB |
+| 2 | 30 min sem queda | 0,28 GB | 29,0 | 548 | 28 MB |
+| 3 | 30 min sem queda | 0,34 GB | 29,4 | 581 | 17 MB |
+
+Capturas a cada 4,5 min (20): texturas certas, nenhuma corrompida depois de carregamento.
+A coleta de imagens tiled funciona e não quebra a imagem, mas a memória livre mínima ficou igual
+à série A (0,35-0,42): ela libera pouco no pico. Sem queda nas 3, mas a série sem ela também passa
+de 30 min na maioria das vezes, então não prova ganho. Fica desligada por padrão (SOTC_GC_TILED=0).
