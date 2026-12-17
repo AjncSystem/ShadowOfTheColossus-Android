@@ -364,3 +364,9 @@ demo do cavalo (conferida por captura: cavalo, fachada, grama certos), render 12
   **Rodada 1: SIGSEGV aos ~11 min (22:44:22) na thread `main`**, addr 0xfffffffffffff8 (ponteiro
   nulo − 8; guest rax/rbx/rcx 0). Tipo novo (não BPE JobWorkerTh). Suspeita: a compactação forçada
   despeja dados ainda em uso e algo volta errado ao guest. A série A (sem teto) não teve isso.
+- Rodada 1 (relançada pelo script): morta pelo lmkd aos ~4,5 min com **RSS 7,4 GB** ("min watermark,
+  swap is low"). Série B2 parada: com o teto valendo, 1 SIGSEGV + 1 morte em ~16 min, contra 3/3
+  rodadas de 30 min da série A. **Conclusão: o teto piora; fica desligado por padrão
+  (`SOTC_ARENA_MAX_MB=0`).** A configuração boa é a da série A: guarda do heap BPE +
+  `BB_NONSPARSE_ARENA_MB=1` + compactação 30%.
+- Odin devolvido: extra_env `SOTC_FPS=1`, pular filme ligado, cadeado solto.

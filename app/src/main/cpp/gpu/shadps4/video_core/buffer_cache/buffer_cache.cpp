@@ -4106,13 +4106,13 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
     // memory went 2.8 -> 5.2 GB over 14 minutes of the attract demo and the low memory killer
     // closed the game (01/12). Default 35% of the RAM (~3.9 GB on 12 GB); 0 turns it off.
     const bool gpu_over = GpuOverHardCap();
-    // sotc-android: SOTC_ARENA_MAX_MB (default 1792 on own-memory arenas; 0 = off): a cap on
+    // sotc-android: SOTC_ARENA_MAX_MB (default 0 = off since 16/12: with it on, SIGSEGV in main and an lmkd kill in 16 min; e.g. 1792): a cap on
     // the arena memory itself. With compaction alone it reached 2.4 GB (10,777 arenas, 35% of it
     // resident) and the GPU 4.8 GB before the game was killed (09/12, round 2): past the cap the
     // eviction runs as under low free memory and compacts arenas under 60% full.
     static const u64 arena_max = [this] {
         const char* v = std::getenv("SOTC_ARENA_MAX_MB");
-        return non_sparse_arenas ? (v ? std::strtoull(v, nullptr, 10) : 1792ull) << 20 : 0ull;
+        return non_sparse_arenas ? (v ? std::strtoull(v, nullptr, 10) : 0ull) << 20 : 0ull;
     }();
     // SOTC_ARENA_MAX_DELAY_S (default 240): not while the game loads. Acting in the entry peak
     // froze the whole device (16/12, 6n).
