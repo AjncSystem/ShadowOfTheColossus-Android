@@ -4134,14 +4134,14 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
                          static_cast<unsigned long long>(arena_max >> 20));
         }
     }
-    // sotc-android: SOTC_LOAD_RSS_MB (default 400 in 10 s; 0 = off): area-load detector. The game's RSS
+    // sotc-android: SOTC_LOAD_RSS_MB (default 0 = off; e.g. 400 MB in 10 s; 17/12: fired only ~3 s before the burst, no gain): area-load detector. The game's RSS
     // rises ~0.5 GB some 5 s before an area change brings ~1,300 new arenas and ~1,000 images
     // (17/12, attract demo at ~1370 s: device free 1.15 -> 0.34 GB in 5 s). When the RSS grew
     // that much since the last check, for 15 s arenas under SOTC_LOAD_COMPACT_PCT (default 50)
     // full are compacted (multi-page ones only) so the burst finds the fragmentation freed.
     static const u64 load_rss = [] {
         const char* v = std::getenv("SOTC_LOAD_RSS_MB");
-        return (v ? std::strtoull(v, nullptr, 10) : 400ull) << 20;
+        return (v ? std::strtoull(v, nullptr, 10) : 0ull) << 20;
     }();
     static auto load_until = std::chrono::steady_clock::time_point{};
     if (load_rss) {

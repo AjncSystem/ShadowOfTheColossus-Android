@@ -391,3 +391,26 @@ texturas seguiu em 650–800 MB: a coleta solta imagens pequenas (17–48/s) e a
 Não resolve; fica no branch, desligável. Próximos caminhos: medir o que cresce no pico de 1370 s
 (arenas novas × imagens × staging) e reservar/soltar antes dele; ou baixar SOTC_EVICT/compactação
 só nesse pico.
+
+## 6r. O pico da troca de área, segundo a segundo (17/12; SOTC_REPORT_MS=1000, SOTC_MEMWATCH_MS=1000)
+
+Rodada A (detector desligado, 25 min, sem queda), pico em t=642–657 s (o tempo do pico varia por rodada: 658 s na A, 721 s na B e ~1370 s com o relatório a 5 s):
+- t=642: 1º sinal — staging-large 256 MiB + 76 imagens novas: GPU +0,42 GB (livre 1,51 → 1,14 GB).
+- t=643–656: RSS do jogo sobe devagar 4,66 → 5,64 GB (+1 GB em 14 s, ~70 MB/s); o GC solta imagens e a memória livre fica em ~1,2 GB.
+- t=656 → 657, **num único segundo**: 1050 arenas novas (335 MiB), 849 imagens novas (cache 416 → 672 MB), staging-block 64 MiB: GPU 3,23 → 4,04 GB, livre 1,22 → 0,41 GB.
+- Antes do salto: arenas 1626 MiB com só 628 MiB residentes (~1 GB de fragmentação); depois, 2262 com 976.
+
+Tentativa — detector de carga (`SOTC_LOAD_RSS_MB`, compacta arenas <`SOTC_LOAD_COMPACT_PCT`=50% por 15 s):
+| rodada | detector | resultado | mín. livre | pior queda 5 s | FPS >10 min |
+|---|---|---|---|---|---|
+| A | desligado | 25 min sem queda | 0,13 GB | 0,91 GB | 29,2 |
+| B | salto 200 MB entre leituras | SIGSEGV BPE JobWorkerTh (0x10) aos 22 min | 0,21 GB | 0,80 GB | 29,3 |
+| C | +400 MB em 10 s | SIGSEGV BPE JobWorkerTh (0x1f0) aos ~10 min; reaberto, 15 min sem queda | 0,21 GB | 0,67 GB | 29,6 |
+
+O detector dispara só ~3 s antes do salto das arenas (C: 10:02:43,9 × salto 10:02:46,5): não dá tempo
+de compactar; diferenças dentro do ruído. **Desligado por padrão** (0). O SIGSEGV em BPE JobWorkerTh
+(ponteiro nulo, endereço pequeno) apareceu em 2 das 3 rodadas de hoje — já existia (série A, 30,5 min),
+sem relação clara de tempo com o detector; segue em aberto.
+Ideias do shadPS4 (#3396 GC parte 2): nosso GC nunca solta imagens tiled escritas pela GPU ("kept tiled"
+1–9 mil; texture_cache.cpp, "Can't download non-linear"); trazer o download por tiling.comp (+#5473, #5820)
+seria o caminho para soltar texturas grandes antes do pico.
