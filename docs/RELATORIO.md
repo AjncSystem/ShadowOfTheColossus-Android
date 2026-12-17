@@ -4,6 +4,17 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 16/12/2026 — v0.79 (fechamentos em sessão longa)
+
+- Integrado o branch `claude/area-memoria-7ba157` (93fbe0c): guarda do heap BPE ligada, compactação das
+  arenas (30%), teto dos temporários grandes (256 MB), relatório de SIGSEGV; teto das arenas desligado.
+- Arenas de 1 MiB viraram o padrão no Adreno (antes 2), como na série A.
+- Série A (área memória): 3 de 3 rodadas de 30 min na demonstração sem morte por memória; 1 SIGSEGV
+  aos 30,5 min (BPE JobWorkerTh, ponteiro nulo). Série B (com teto): piorou, teto desligado.
+- Checagem (APK de teste 0.79): parado 28,9 FPS; demonstração 15 min 29,7 FPS, sem queda, 12 quadros
+  >50 ms, pior 136 ms, menor memória livre 0,59 GB; capturas certas. Release 11,8 MB com os dois drivers,
+  SHA-256 `2a73af12…87ab47`.
+
 ## 16/12/2026 — v0.78.10 (launcher)
 
 - Integrado o branch `claude/area-outros-jogar-icone`: botão JOGAR no topo, ícone novo (adaptativo),

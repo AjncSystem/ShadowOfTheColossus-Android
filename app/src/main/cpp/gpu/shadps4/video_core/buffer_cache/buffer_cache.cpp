@@ -131,7 +131,8 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
             // sotc-android: 2 MiB on the Adreno (12 GB shared by CPU and GPU): an arena commits
             // its whole pages, and 16 MiB pages held 2.2 GB of arenas 100 s into the intro (the
             // game killed for memory), 4 MiB 1.5 GB, 2 MiB 1.3 GB at the same FPS.
-            u64 page_mib = adreno ? 2 : 16;
+            // 16/12: 1 MiB + compaction + BPE heap guard: 3 of 3 30-min runs with no memory kill.
+            u64 page_mib = adreno ? 1 : 16;
             if (const char* mb = std::getenv("BB_NONSPARSE_ARENA_MB"); mb && *mb) {
                 page_mib = std::strtoull(mb, nullptr, 10);
             }
