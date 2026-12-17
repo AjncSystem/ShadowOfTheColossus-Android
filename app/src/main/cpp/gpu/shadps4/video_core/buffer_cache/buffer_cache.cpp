@@ -4120,8 +4120,7 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
         const char* v = std::getenv("SOTC_ARENA_MAX_DELAY_S");
         return v ? std::strtoll(v, nullptr, 10) : 240ll;
     }());
-    const bool arenas_over = arena_max && now > cap_start && backed_arena_bytes > arena_max &&
-                             !GpuOverHardCap() && !DeviceFreeLow();
+    const bool arenas_over = arena_max && now > cap_start && backed_arena_bytes > arena_max;
     arena_over_now = arenas_over;
     if (arenas_over) {
         static auto last_log = std::chrono::steady_clock::time_point{};

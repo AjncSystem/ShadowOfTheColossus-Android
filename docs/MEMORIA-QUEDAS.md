@@ -349,3 +349,13 @@ demo do cavalo (conferida por captura: cavalo, fachada, grama certos), render 12
 - **Rodada 3: 30 min sem queda**, 29,9 FPS no fim, 0,65 GB livres; mínimo 26 FPS só nos primeiros 10 min.
 - **Série A: 3 de 3 rodadas chegaram aos 30 min** (antes: mortes aos 75 s, 4-16 min, 21 min).
   Um SIGSEGV logo depois dos 30 min (rodada 2). Memória livre no pior ponto: 0,35-0,42 GB.
+
+### 6p. 16/12 — série B (teto após 240 s, 447fbe5)
+
+- Rodada 1: 30 min sem queda (30 FPS de 10 min em diante; 23,6 aos 90 s); rodada 2: 30 min sem queda
+  (29,2-30 FPS; 0,39 GB livres no fim). GPU máx. 4,93 GB; arenas 2.368 MiB (771 MiB de dados, 16.123).
+- Rodada 3: o jogo sumiu antes de 60 s ("GAME GONE", log para no boot às 21:05:03; durante a pausa
+  do limite de uso). Sem SIGSEGV nem kill do lmkd registrados.
+- **O teto não agiu nenhuma vez** ("ARENA CAP" 0): exigia memória livre acima do limiar de
+  folga (1536 MiB), que nunca acontece nessa fase. A série B mediu, na prática, o mesmo que a A.
+  Correção: o teto passa a valer também com pouca memória livre (só depois de 240 s).
