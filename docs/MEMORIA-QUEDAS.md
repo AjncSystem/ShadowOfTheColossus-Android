@@ -370,3 +370,24 @@ demo do cavalo (conferida por captura: cavalo, fachada, grama certos), render 12
   (`SOTC_ARENA_MAX_MB=0`).** A configuração boa é a da série A: guarda do heap BPE +
   `BB_NONSPARSE_ARENA_MB=1` + compactação 30%.
 - Odin devolvido: extra_env `SOTC_FPS=1`, pular filme ligado, cadeado solto.
+
+## 6q. Coleta de texturas pela memória livre (17/12, v0.79 + SOTC_TEX_FREE_MB=1024, versionCode 90)
+
+Motivo: queda real da v0.79 (16/12 23:53, 1310 s): LOW_MEMORY num pico de ~0,5 GB na troca de área,
+com 919 imagens em cache (738 MB) — o coletor de texturas só olhava o orçamento da GPU.
+Mudança: com MemAvailable < SOTC_TEX_FREE_MB (padrão 1024; 0 desliga) o coletor solta imagens paradas
+há SOTC_TEX_FREE_TICKS (padrão 240) ticks, sem leitura de volta, e limpa o stash.
+Demonstração do cavalo, 3 × 30 min (long_run.sh, sem env extra):
+
+| rodada | fim | mín. livre (t>240 s) | pior queda em 5 s | GPU máx | FPS médio >10 min | s com mín <25 |
+|---|---|---|---|---|---|---|
+| 1 | 30 min, sem queda | 0,28 GB (1370 s) | 0,79 GB (1370 s) | 4,58 GB | 29,5 | 48 |
+| 2 | 30 min, sem queda | 0,23 GB (465 s) | 0,68 GB (1370 s) | 4,54 GB | 29,4 | 42 |
+| 3 | 30 min, sem queda | 0,11 GB (1110 s) | 0,81 GB (1370 s) | 4,67 GB | 29,2 | 65 |
+
+Resultado: 3/3 sem queda, mas **a folga não melhorou** (série A: mín. 0,35–0,42 GB). O cache de
+texturas seguiu em 650–800 MB: a coleta solta imagens pequenas (17–48/s) e as grandes continuam
+(em uso ou tiled/GPU). O pico está sempre em ~1370 s (mesmo ponto da queda real, 1310 s), de 0,7–0,8 GB.
+Não resolve; fica no branch, desligável. Próximos caminhos: medir o que cresce no pico de 1370 s
+(arenas novas × imagens × staging) e reservar/soltar antes dele; ou baixar SOTC_EVICT/compactação
+só nesse pico.

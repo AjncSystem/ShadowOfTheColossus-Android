@@ -30,7 +30,7 @@ android {
         applicationId 'io.github.ajncsystem.sotc'
         minSdk 31
         targetSdk 36
-        versionCode 89
+        versionCode 90
         versionName '0.79'
 
         ndk {
