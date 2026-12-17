@@ -26,7 +26,7 @@ final class Settings {
     static final String[][] FPS_MODES = {
             {"30", "30 FPS (como no PS4)"}, {"60", "60 FPS (modo 60 do jogo)"}, {"unlimited", "Ilimitado (acima de 60)"}};
     static final String[][] TEXTURES = {
-            {"off", "Desligada"}, {"high", "Alta (estável)"}, {"max", "Máxima (nítida, experimental no modo Pro)"}};
+            {"off", "Desligada"}, {"medium", "Média (mais leve)"}, {"high", "Alta (estável)"}, {"max", "Máxima (nítida, experimental no modo Pro)"}};
     static final String[][] UPSCALERS = {{"fsr1", "FSR 1 (nítido)"}, {"bilinear", "Bilinear (simples)"}};
     static final String[][] SHARPNESS = {
             {"0", "Alta"}, {"250", "Média (padrão)"}, {"600", "Baixa"}, {"off", "Desligada"}};
@@ -355,7 +355,11 @@ final class Settings {
         if (!textures.equals("off")) {
             env.put("SOTC_LOD_LINGER", "1");
             env.put("SOTC_LOD_FEEDBACK", "1");
-            env.put("SOTC_LOD_LEVEL", light ? (textures.equals("max") ? "1" : "2") : (textures.equals("max") ? "0" : "1"));
+            // Média: one mip below Alta (17/12, Odin 3, attract demo 8 min with level 3: grass and rocks
+            // fine, image close to Alta on a phone screen).
+            final boolean medium = textures.equals("medium");
+            env.put("SOTC_LOD_LEVEL", light ? (textures.equals("max") ? "1" : medium ? "3" : "2")
+                    : (textures.equals("max") ? "0" : medium ? "2" : "1"));
         }
         env.put("SOTC_POOL_FREEZE", "1");
         env.put("SOTC_RELEASE_DEFER", "1");

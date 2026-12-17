@@ -147,8 +147,9 @@ inline void Collect(u64 (&entries)[256]) {
         return v ? static_cast<u32>(std::strtoul(v, nullptr, 0)) : Linger;
     }();
     // SOTC_LOD_LEVEL=<mip>: the finest mip reported for a sampled bank. Default 2: mip 0 (Pink-
-    // shadPS4) filled an 8 GB card and stalled the GPU after a save loaded; mip 3 made the game
-    // evict mips the GPU still sampled (garbage grass).
+    // shadPS4) filled an 8 GB card and stalled the GPU after a save loaded; mip 3 gave garbage grass on the PC in
+    // Oct (0.0.11, before the page-allocator fix, PR #288); on Android it ran clean on 17 Dec
+    // (attract demo, 8 min) and is the launcher's "Media" texture option.
     static const u64 level = [] {
         const char* v = std::getenv("SOTC_LOD_LEVEL");
         return v ? std::strtoull(v, nullptr, 0) & 0xf : 2;

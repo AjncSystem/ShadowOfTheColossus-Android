@@ -37,6 +37,7 @@ final class LT {
         MAP.put("Ajuda", new String[]{"Ayuda", "帮助", "도움말", "Справка"});
         MAP.put("Alemão", new String[]{"Alemán", "德语", "독일어", "Немецкий"});
         MAP.put("Alta", new String[]{"Alta", "高", "높음", "Высокая"});
+        MAP.put("Média (mais leve)", new String[]{"Media (más ligera)", "中（更轻）", "중간 (가벼움)", "Средние (легче)"});
         MAP.put("Alta (estável)", new String[]{"Alta (estable)", "高（稳定）", "높음 (안정)", "Высокие (стабильно)"});
         MAP.put("Alto (12 GB+)", new String[]{"Alto (12 GB+)", "高（12 GB 以上）", "높음 (12 GB 이상)", "Высокий (12 ГБ+)"});
         MAP.put("Ampliação", new String[]{"Escalado", "放大", "업스케일", "Масштабирование"});

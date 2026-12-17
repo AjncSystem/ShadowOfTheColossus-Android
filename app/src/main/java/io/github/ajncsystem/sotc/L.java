@@ -70,7 +70,7 @@ final class L {
                 {"Extremo (tudo no máximo)", "Extreme (everything maxed)"}, {"Personalizado", "Custom"},
                 {"30 FPS (como no PS4)", "30 FPS (as on PS4)"}, {"60 FPS (modo 60 do jogo)", "60 FPS (the game's 60 mode)"},
                 {"Ilimitado (acima de 60)", "Unlimited (above 60)"},
-                {"Desligada", "Off"}, {"Alta (estável)", "High (stable)"},
+                {"Desligada", "Off"}, {"Média (mais leve)", "Medium (lighter)"}, {"Alta (estável)", "High (stable)"},
                 {"Máxima (nítida, experimental no modo Pro)", "Max (sharp, experimental in Pro mode)"},
                 {"FSR 1 (nítido)", "FSR 1 (sharp)"}, {"Bilinear (simples)", "Bilinear (simple)"},
                 {"Alta", "High"}, {"Média (padrão)", "Medium (default)"}, {"Baixa", "Low"},
