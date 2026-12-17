@@ -546,7 +546,13 @@ void VideoOutDriver::Flip(const Request& req) {
                 }
             }
         }
-        if (now - window_start >= std::chrono::seconds(5)) {
+        // sotc-android: SOTC_REPORT_MS (default 5000): the report window; 1000 to see a load peak.
+        static const auto report_window = std::chrono::milliseconds([] {
+            const char* v = std::getenv("SOTC_REPORT_MS");
+            const long long ms = v ? std::strtoll(v, nullptr, 10) : 5000ll;
+            return ms >= 250 ? ms : 5000ll;
+        }());
+        if (now - window_start >= report_window) {
             const double seconds = std::chrono::duration<double>(now - window_start).count();
             std::string report; // sotc: written at once off this thread (see ReportPrintf)
             bool mem_line_due = false; // sotc: SOTC MEM walk, also off this thread
