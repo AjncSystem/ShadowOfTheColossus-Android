@@ -414,3 +414,19 @@ sem relação clara de tempo com o detector; segue em aberto.
 Ideias do shadPS4 (#3396 GC parte 2): nosso GC nunca solta imagens tiled escritas pela GPU ("kept tiled"
 1–9 mil; texture_cache.cpp, "Can't download non-linear"); trazer o download por tiling.comp (+#5473, #5820)
 seria o caminho para soltar texturas grandes antes do pico.
+
+### 6s. Registro de escritas da GPU (BB_WRITE_LOG=1), 3 x 30 min, 17/12
+
+| Rodada | Resultado |
+|---|---|
+| 1 | SIGSEGV 0x10 em BPE JobWorkerTh aos ~22 min (função de liberar do heap, retorno 0x6004968e) |
+| 2 | 30 min sem queda (fps 27-30; o lmkd matou só o processo do launcher, pid diferente do jogo) |
+| 3 | 30 min sem queda |
+
+Na queda da rodada 1 o registro mostrou uma **leitura de volta de buffer (fonte 11) de 23 628 bytes em
+0x13266f9a80, 0,36 s antes da queda**, na mesma região do heap do jogo: o cabeçalho de bloco que estava
+na memória perto de rbx aponta para 0x13266f9a70, 16 bytes antes do início dessa escrita. A escrita não
+cobre o endereço exato de rbx (termina em 0x13266ff6cc, rbx = 0x1326700020), então é forte indício mas
+não prova: uma leitura de volta atrasada cai sobre memória que o jogo já liberou e reusou.
+Caminho: não escrever de volta páginas que a CPU escreveu depois do pedido (como SOTC_GC_SAFE_WRITE
+faz para imagens), também para a leitura de volta de buffers.
