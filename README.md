@@ -14,12 +14,12 @@ The app builds the game image on the device the first time (no PC needed) and st
   <img src="docs/images/gameplay2.jpg" alt="Open world at 30 FPS on the AYN Odin 3 (v0.78.9)" width="100%">
 </p>
 
-> **Status (v0.79):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB) in its
+> **Status (v0.79.1):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB) in its
 > **default** performance mode (no maximum mode needed):
 >
 > - **30 FPS** in the open world (the game's own cap);
 > - **26–27 FPS** while playing in front of the Shrine of Worship, the heaviest scene;
-> - long sessions are much more stable since v0.79 (3 of 3 30-minute runs with no memory closing), but Android can still close the game, mostly at area changes
+> - long sessions are much more stable since v0.79, and v0.79.1 fixes a crash in the game's job thread, but Android can still close the game, mostly at area changes
 >   and the central tower (the launcher tells you when it happens).
 >
 > Other Adreno 8xx devices should work but have not been tested. Please report what you see!
