@@ -4277,8 +4277,16 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
             const char* v = std::getenv("SOTC_LOAD_COMPACT_PCT");
             return v ? std::strtoull(v, nullptr, 10) : 50ull;
         }();
+        // sotc-android: SOTC_LOWFREE_COMPACT_PCT (default 0 = off while tested): under the
+        // free-memory headroom (SOTC_EVICT_FREE_MB) compact arenas up to this fill. At the
+        // low-memory deaths of 18/12 the arenas held 1874 MiB with 756 MiB resident.
+        static const u64 lowfree_pct = [] {
+            const char* v = std::getenv("SOTC_LOWFREE_COMPACT_PCT");
+            return v ? std::strtoull(v, nullptr, 10) : 0ull;
+        }();
         const u64 pct = arena_over_now   ? std::max<u64>(compact_pct, 60)
                         : load_burst_now ? std::max<u64>(compact_pct, load_pct)
+                        : (lowfree_pct && DeviceFreeLow()) ? std::max<u64>(compact_pct, lowfree_pct)
                                          : compact_pct;
         return it != arena_fill.end() && it->second * 100 < arena->size_bytes * pct;
     };
