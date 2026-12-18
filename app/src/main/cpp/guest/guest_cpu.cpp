@@ -261,6 +261,17 @@ static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
         };
         if (!where("pc", mc.pc)) CRASH_LOG("SOTC CRASH pc %llx not in a module (JIT?)", (unsigned long long)mc.pc);
         where("lr", r[30]);
+        // FEX's frame (x28 = STATE): the guest rip it dispatches and the L1 lookup cache.
+        {
+            uint64_t rip = 0, l1[2]{};
+            const uint64_t frame = r[28];
+            if (ReadSelf(frame + offsetof(FEXCore::Core::CpuStateFrame, State.rip), &rip, 8)) {
+                CRASH_LOG("SOTC CRASH fex frame %llx guest rip %llx", (unsigned long long)frame, (unsigned long long)rip);
+            }
+            if (ReadSelf(frame + offsetof(FEXCore::Core::CpuStateFrame, State.L1Pointer), l1, 16)) {
+                CRASH_LOG("SOTC CRASH fex L1 pointer %llx mask %llx", (unsigned long long)l1[0], (unsigned long long)l1[1]);
+            }
+        }
         CRASH_LOG("SOTC CRASH host sp %llx (fault - sp = %lld)", (unsigned long long)mc.sp,
                   (long long)((uint64_t)info->si_addr - mc.sp));
         const uint64_t targets[3] = {mc.pc, r[30], (uint64_t)info->si_addr};
@@ -270,11 +281,21 @@ static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
             while (len < (ssize_t)sizeof(buf) - 1 && (got = read(mfd, buf + len, sizeof(buf) - 1 - len)) > 0) len += got;
             close(mfd);
             buf[len] = 0;
+            const uint64_t fault = (uint64_t)info->si_addr;
+            const char* prev_line = nullptr;
+            unsigned long long prev_hi = 0;
             for (char* line = buf; line && *line;) {
                 char* nl = std::strchr(line, '\n');
                 if (nl) *nl = 0;
                 unsigned long long lo = 0, hi = 0;
                 if (std::sscanf(line, "%llx-%llx", &lo, &hi) == 2) {
+                    // The mappings around an unmapped fault address (who left the hole).
+                    if (prev_line && prev_hi <= fault && fault < lo) {
+                        CRASH_LOG("SOTC CRASH hole before: %.200s", prev_line);
+                        CRASH_LOG("SOTC CRASH hole after:  %.200s", line);
+                    }
+                    prev_line = line;
+                    prev_hi = hi;
                     for (uint64_t t : targets) {
                         if (t >= lo && t < hi) { CRASH_LOG("SOTC CRASH map %llx in: %.200s", (unsigned long long)t, line); break; }
                     }
