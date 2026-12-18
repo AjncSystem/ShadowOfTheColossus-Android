@@ -46,7 +46,7 @@ Detalhes completos: `docs/MEMORIA-QUEDAS.md`, `docs/RELATORIO.md`, `docs/REGISTR
 | Teto de arenas | `SOTC_ARENA_MAX_MB` | piorou (SIGSEGV e morte por memória) |
 | Perfil "Estável" (19 otimizações de leitura de volta/DMA desligadas, 540p) | ver docs 6w | custa ~7 FPS e não resolve nenhuma das duas quedas |
 | Importação de arenas | `SOTC_ARENA_IMPORT` | trava a GPU / some a grama / cavalo preto |
-| Diagnóstico | `BB_WRITE_LOG=1`, `SOTC_VM_LOG` (anel de munmap/madvise/mprotect), `SOTC_FEX_SMC`, `SOTC_FEX_MULTIBLOCK=0` | só para caçada |
+| Diagnóstico | `BB_WRITE_LOG=1`, `SOTC_VM_LOG` (anel de munmap/madvise/mprotect; 18/12: 6×45 min sem SIGSEGV, 4 mortes por memória, a66448e), `SOTC_FEX_SMC`, `SOTC_FEX_MULTIBLOCK=0` | só para caçada |
 
 ## O que se sabe das quedas (18/12/2026)
 

@@ -554,3 +554,7 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
   - c2 `SOTC_ARENA_COMPACT_PCT=0`: sem SIGSEGV; LOW_MEMORY ~33 min.
   - f2: perdida (adb travou ~5 h); interrompida.
 - Nenhum SIGSEGV em 3 rodadas → o anel ainda não pegou um crash. Compactação 0 não ajuda a memória (morre igual por LMK).
+
+### 7a. Caçada longa com o anel VM_LOG (18/12/2026, APK a66448e, perfil padrão)
+- 6 × 45 min (4,5 h), demo do cavalo, `BB_WRITE_LOG=1`, captura a cada 30 s: **nenhum SIGSEGV**. Mortes do :game por LOW_MEMORY em 4 das 6 rodadas (h_3–h_6). FPS 25,7–30.
+- O anel não teve crash para mostrar. SIGSEGV ficou raro com o padrão atual (antes: 1 a cada ~2–3 rodadas); a queda dominante agora é memória.
