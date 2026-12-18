@@ -25,6 +25,7 @@
 #include "video_core/buffer_cache/buffer_cache.h"
 #include "video_core/buffer_cache/memory_tracker.h"
 #include "video_core/sotc_stats.h"
+#include "video_core/sotc_load_cap.h"
 #include "video_core/buffer_cache/bpe_heap_guard.h"
 #include <optional>
 
@@ -3107,6 +3108,7 @@ const Buffer* BufferCache::GetBackedArena(u64 first_block, u64 last_block) {
             }
         }
     }
+    SotcLoadCap::BeforeAllocate(); // sotc-android: SOTC_LOAD_CAP_MB (sotc_load_cap.h)
     const auto* new_arena = &arenas.emplace_back(instance, base_addr, size, MemoryType::Backed);
     backed_arena_bytes += size;
     std::fprintf(stderr,
@@ -4115,6 +4117,11 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
         AdvanceUseEpoch(now);
         return FinishEviction(now, pending_idle_epochs ? pending_idle_epochs : idle_epochs, false);
     }
+    // sotc-android: SOTC_LOAD_CAP_MB asked for eviction now (memory under the cap at a load)
+    const bool cap_forced = SotcLoadCap::evict_now.exchange(false, std::memory_order_relaxed);
+    if (cap_forced) {
+        next_evict_check = now;
+    }
     if (now < next_evict_check) {
         return false;
     }
@@ -4191,7 +4198,7 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
             load_until = now + std::chrono::seconds(15);
         }
     }
-    load_burst_now = now < load_until;
+    load_burst_now = now < load_until || cap_forced;
     const bool free_low = DeviceFreeLow() || arenas_over || load_burst_now;
     const bool pressure = gpu_over || free_low;
     // Every 2 s and only data idle for 5 s even under pressure: every 0.5 s with 2 s idle evicted
