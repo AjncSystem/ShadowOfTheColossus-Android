@@ -1,0 +1,39 @@
+12-18 00:52:53.692 I/SotC-RT (12518): Write log totals: src12=1/0KiB
+12-18 01:18:56.196 I/SotC-RT (12518): Write log totals: src10=2398396/1933943KiB src11=5475075/21984528KiB src12=10325562/57132KiB src20=3637453/189569178KiB
+12-18 01:34:03.806 E/SotC    (12518): SOTC CRASH time 1797568443 tid 12590
+12-18 01:34:03.806 E/SotC    (12518): SOTC CRASH thread BPE JobWorkerTh
+12-18 01:34:03.806 E/SotC    (12518): SOTC CRASH SIGSEGV addr 0xfffffffffffff8 host pc 73d6fa2f64 lr 73d6fa2150
+12-18 01:34:03.806 E/SotC    (12518): SOTC CRASH guest rax 0 rbx 0 rcx 0 rdx 8 rsi 850 rdi 62dfc700 rbp 1146183600 rsp 11461835e0
+12-18 01:34:03.806 E/SotC    (12518): SOTC CRASH guest r8 114033a0b0 r9 62dfc780 r10 12c5a7f0d0 r11 1327452ae0 r12 62dfc760 r13 11461836d0 r14 0 r15 858
+12-18 01:34:03.807 I/SotC-RT (12518): Write log: rax=0
+12-18 01:34:03.807 I/SotC-RT (12518): Write log: rbx=0
+12-18 01:34:03.807 I/SotC-RT (12518): Write log: rcx=0
+12-18 01:34:03.807 I/SotC-RT (12518): Write log: rdx=0x8
+12-18 01:34:03.807 I/SotC-RT (12518): Write log: rsi=0x850
+12-18 01:34:03.807 I/SotC-RT (12518): Write log: rdi=0x62dfc700
+12-18 01:34:03.807 I/SotC-RT (12518): Write log: r14=0
+12-18 01:34:03.807 I/SotC-RT (12518): Write log: r15=0x858
+12-18 01:34:03.807 I/SotC-RT (12518): Write log: pattern buffer readback 0x12dcf05470 +40 first 0x5300000000 tid 12556, 1567.043 s before the fault
+12-18 01:34:03.807 I/SotC-RT (12518): Write log: pattern buffer readback 0x12dcf05250 +40 first 0x5300000000 tid 12556, 1560.424 s before the fault
+12-18 01:34:03.807 I/SotC-RT (12518): Write log: pattern buffer readback 0x12dcf05220 +40 first 0x5300000000 tid 12556, 1519.754 s before the fault
+12-18 01:34:03.807 I/SotC-RT (12518): Write log: pattern buffer readback 0x12dcf05280 +40 first 0x5300000000 tid 12556, 1519.720 s before the fault
+12-18 01:34:03.807 I/SotC-RT (12518): Write log: pattern buffer readback 0x129d307470 +40 first 0x5300000000 tid 12556, 236.405 s before the fault
+12-18 01:34:03.856 I/SotC-RT (12518): Write log: value 0x53 buffer readback 0x12d0f06a70 +200 first 0x7700000053 tid 12556, 9.427 s before the fault
+12-18 01:34:03.856 I/SotC-RT (12518): Write log: value 0x53 buffer readback 0x12d0f06b40 +200 first 0x7800000053 tid 12556, 9.458 s before the fault
+12-18 01:34:03.856 I/SotC-RT (12518): Write log: value 0x53 buffer readback 0x10cc20dc50 +80 first 0x400000053 tid 12556, 25.793 s before the fault
+12-18 01:34:03.856 I/SotC-RT (12518): Write log: value 0x53 backing (other) 0x114560ba90 +228 first 0x4d00000053 tid 12556, 28.842 s before the fault
+12-18 01:34:03.860 I/SotC-RT (12518): Write log: 34256230 writes logged
+12-18 01:34:03.866 E/SotC    (12518): SOTC CRASH pc 73d6fa2f64 not in a module (JIT?)
+12-18 01:34:03.866 E/SotC    (12518): SOTC CRASH host sp 6f811990f0 (fault - sp = 72057115130621704)
+12-18 01:34:03.885 E/SotC    (12518): SOTC CRASH map 73d6fa2f64 in: 73d6e94000-73d8e93000 rwxp 00000000 00:00 0                              [anon:FEXMemJIT]
+12-18 01:34:03.890 E/SotC    (12518): SOTC CRASH hstack+048 7351009c1c = /data/app/~~yOLDPO3PVUmSRozhTBmAzQ==/io.github.ajncsystem.sotc-Wz5lQysIUFOu-oDnIA0XRg==/lib/arm64/libmain.so+57fc1c (_ZN4sotc5guest8GuestCpu4CallEmPKmmPNS0_11GuestThreadE+248)
+12-18 01:34:03.890 E/SotC    (12518): SOTC CRASH hstack+080 7351507180 = /data/app/~~yOLDPO3PVUmSRozhTBmAzQ==/io.github.ajncsystem.sotc-Wz5lQysIUFOu-oDnIA0XRg==/lib/arm64/libmain.so+a7d180 (?+0)
+12-18 01:34:03.890 E/SotC    (12518): SOTC CRASH stack +000: 8 62dfc760 62dfc700 850 1146183670 60048d70 0 850
+12-18 01:34:03.890 E/SotC    (12518): SOTC CRASH stack +040: 11461836d0 0 8 62dfb600 62dfc700 850 8 62dfb5a0
+12-18 01:34:03.890 E/SotC    (12518): SOTC CRASH stack +080: 1 62dfb500 11461836c0 60047eed 461836a0 11461836d0 0 62dfb500
+12-18 01:34:03.890 E/SotC    (12518): SOTC CRASH stack +0c0: 850 0 735194e8b8 0 1146183720 600128ff 0 0
+12-18 01:34:03.890 E/SotC    (12518): SOTC CRASH stack +100: 0 1 f7933fcc6f1e0400 850 0 0 10 15
+12-18 01:34:03.890 E/SotC    (12518): SOTC CRASH stack +140: 1146183800 6010fb75 114b880800 16 11461837a0 10a4a07320 108 18
+12-18 01:34:03.890 E/SotC    (12518): SOTC CRASH stack +180: 0 13 3 a4a07301600955fc 1100000001 0 100ad0d000 1100000001
+12-18 01:34:03.890 E/SotC    (12518): SOTC CRASH stack +1c0: 0 0 1146183818 1 114a615e80 114a6160d8 f7933fcc6f1e0400 10a4a07320
+12-18 01:34:03.890 E/SotC    (12518): SOTC CRASH mem x9-64: 10ac9c93c0 558 1146183600 60017a66 8 62dfc760 62dfc700 850 | 1146183670 60048d70 0 850 11461836d0 0 8 62dfb600

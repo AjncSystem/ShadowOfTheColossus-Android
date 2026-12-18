@@ -532,3 +532,16 @@ rax muda a cada execução e se repete na pilha (canário ou semente). Retornos 
 não a do free do heap 0x6004968e). O registro de escritas não mostra escrita da GPU perto:
 a hipótese da leitura de volta não vale para este. Próximo: desmontar o eboot nesses endereços.
 Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
+
+### 6y. Teto rígido 450 MB + pilha do host 16 MB, 2 x 45 min (18/12)
+
+- Rodada 1: 45 min sem queda; livre mín. 0,10 GB; FPS 27,7.
+- Rodada 2: SIGSEGV aos ~41 min (01:34), outro tipo: endereço 0xfffffffffffff8 (nulo - 8), retornos
+  no eboot 0x60048d70 / 0x60047eed (perto do free do heap, como o 6s), rbx = rax = 0
+  (docs/crash_2026-12-18_0134.txt). O processo reaberto morreu por LOW_MEMORY 4 min depois.
+- Pilha de 16 MB não resolveu, e este crash nem é do tipo ...ff0. O teto (SOTC_LOAD_CAP_MB=450)
+  quase não agiu: 984 acionamentos e só 2 esperas (800 ms). Com 800 MB ele trava o jogo (17 FPS);
+  sozinho não segura a memória.
+- Existem pelo menos dois SIGSEGV: (1) ...ff0 no FEX, na busca de blocos (última entrada de um bloco
+  de 64 KB da tabela L2 sem mapa: alguém desmapeou memória do FEX?); (2) cabeçalho de bloco do heap
+  do jogo zerado. Relatório 7a491a1: mapeamentos em volta do buraco, rip e L1 do FEX. Caçada em curso.
