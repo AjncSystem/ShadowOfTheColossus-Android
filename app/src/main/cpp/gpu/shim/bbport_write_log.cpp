@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include <sys/uio.h>
+#include <unistd.h>
 #include "bbport_write_log.h"
 
 #include <array>
@@ -165,7 +167,12 @@ void DumpNear(const std::uint64_t* regs) {
     const std::uint64_t block = regs[0];
     for (std::uint64_t at = block - 0x30; block > 0x10000 && at < block + 0x60; at += 8) {
         std::uint64_t value = 0;
-        std::memcpy(&value, reinterpret_cast<const void*>(at), 8);
+        // sotc: read through process_vm_readv: rax may hold any value (a non-canonical one
+        // faulted inside the crash report on 17 Dec and lost the rest of it).
+        struct iovec local{&value, 8}, remote{reinterpret_cast<void*>(at), 8};
+        if (process_vm_readv(getpid(), &local, 1, &remote, 1, 0) != 8) {
+            continue;
+        }
         std::fprintf(stderr, "Write log: [%#llx] = %#llx\n", (unsigned long long)at, (unsigned long long)value);
     }
     {

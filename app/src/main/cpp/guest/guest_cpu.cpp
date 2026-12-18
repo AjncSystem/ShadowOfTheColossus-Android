@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include <dlfcn.h>
 #include <ctime>
 #include <sys/prctl.h>
 #include <fcntl.h>
@@ -242,6 +243,55 @@ static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
                 dup2(saved, 2);
             }
             if (saved >= 0) close(saved);
+        }
+    }
+    // sotc-android: where the host pc is: module + offset (dladdr), the /proc/self/maps lines of
+    // pc, lr and the fault address, and host stack words that point into a loaded module.
+    {
+        const auto where = [](const char* tag, uint64_t a) {
+            Dl_info di{};
+            if (a && dladdr(reinterpret_cast<void*>(a), &di) && di.dli_fname) {
+                CRASH_LOG("SOTC CRASH %s %llx = %s+%llx (%s+%llx)", tag, (unsigned long long)a,
+                          di.dli_fname, (unsigned long long)(a - (uint64_t)di.dli_fbase),
+                          di.dli_sname ? di.dli_sname : "?",
+                          (unsigned long long)(di.dli_saddr ? a - (uint64_t)di.dli_saddr : 0));
+                return true;
+            }
+            return false;
+        };
+        if (!where("pc", mc.pc)) CRASH_LOG("SOTC CRASH pc %llx not in a module (JIT?)", (unsigned long long)mc.pc);
+        where("lr", r[30]);
+        const uint64_t targets[3] = {mc.pc, r[30], (uint64_t)info->si_addr};
+        if (int mfd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC); mfd >= 0) {
+            static char buf[256 * 1024];
+            ssize_t len = 0, got;
+            while (len < (ssize_t)sizeof(buf) - 1 && (got = read(mfd, buf + len, sizeof(buf) - 1 - len)) > 0) len += got;
+            close(mfd);
+            buf[len] = 0;
+            for (char* line = buf; line && *line;) {
+                char* nl = std::strchr(line, '\n');
+                if (nl) *nl = 0;
+                unsigned long long lo = 0, hi = 0;
+                if (std::sscanf(line, "%llx-%llx", &lo, &hi) == 2) {
+                    for (uint64_t t : targets) {
+                        if (t >= lo && t < hi) { CRASH_LOG("SOTC CRASH map %llx in: %.200s", (unsigned long long)t, line); break; }
+                    }
+                }
+                line = nl ? nl + 1 : nullptr;
+            }
+        }
+        uint64_t hstack[128]{};
+        if (ReadSelf(mc.sp, hstack, sizeof(hstack))) {
+            int shown = 0;
+            for (int i = 0; i < 128 && shown < 24; ++i) {
+                char tag[24];
+                std::snprintf(tag, sizeof(tag), "hstack+%03x", i * 8);
+                Dl_info di{};
+                if (hstack[i] > 0x10000 && dladdr(reinterpret_cast<void*>(hstack[i]), &di) && di.dli_fname) {
+                    where(tag, hstack[i]);
+                    ++shown;
+                }
+            }
         }
     }
     // The guest stack: 64 qwords from rsp (return addresses into the game's code show up here).
