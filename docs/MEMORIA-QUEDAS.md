@@ -562,3 +562,8 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
 ### 7b. GC de textura mais cedo + Textura Média (18/12/2026, sem build)
 - `SOTC_VRAM_GC_PERCENT=40 SOTC_LOD_LEVEL=3`, 3 × 45 min: mortes por memória 2/3 (base 7a: 4/6), memória livre mínima 223–310 MB (base 169–395), FPS médio 29,1–29,5.
 - **Sem efeito**: as texturas não são o que cresce. Na morte, o buffer cache (arenas) tem ~1,9 GB e há ~380 MB de folga em blocos VMA; o RSS do processo passa de 5,5 GB.
+
+### 7c. Compactação de arenas com pouca memória (18/12/2026, commit f36ea83)
+- `SOTC_LOWFREE_COMPACT_PCT=60` (padrão 0): abaixo da folga (`SOTC_EVICT_FREE_MB`, 1536), esvazia arenas até 60% de ocupação.
+- 3 × 45 min: mortes por memória 1/3 (base 7a 4/6; 7b 2/3), memória livre mínima 202–291 MB, FPS médio 29,2–29,4 (sem custo visível).
+- Inconclusivo: 1/3 contra 4/6 pode ser sorte com 3 rodadas; o livre mínimo não subiu. Precisa de mais rodadas antes de virar padrão.
