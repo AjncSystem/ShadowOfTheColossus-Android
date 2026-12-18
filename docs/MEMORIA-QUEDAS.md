@@ -558,3 +558,7 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
 ### 7a. Caçada longa com o anel VM_LOG (18/12/2026, APK a66448e, perfil padrão)
 - 6 × 45 min (4,5 h), demo do cavalo, `BB_WRITE_LOG=1`, captura a cada 30 s: **nenhum SIGSEGV**. Mortes do :game por LOW_MEMORY em 4 das 6 rodadas (h_3–h_6). FPS 25,7–30.
 - O anel não teve crash para mostrar. SIGSEGV ficou raro com o padrão atual (antes: 1 a cada ~2–3 rodadas); a queda dominante agora é memória.
+
+### 7b. GC de textura mais cedo + Textura Média (18/12/2026, sem build)
+- `SOTC_VRAM_GC_PERCENT=40 SOTC_LOD_LEVEL=3`, 3 × 45 min: mortes por memória 2/3 (base 7a: 4/6), memória livre mínima 223–310 MB (base 169–395), FPS médio 29,1–29,5.
+- **Sem efeito**: as texturas não são o que cresce. Na morte, o buffer cache (arenas) tem ~1,9 GB e há ~380 MB de folga em blocos VMA; o RSS do processo passa de 5,5 GB.

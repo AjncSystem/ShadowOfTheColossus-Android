@@ -44,6 +44,7 @@ Detalhes completos: `docs/MEMORIA-QUEDAS.md`, `docs/RELATORIO.md`, `docs/REGISTR
 | Teto rígido na carga | `SOTC_LOAD_CAP_MB` | 800 trava o jogo (17 FPS); 450 quase não age |
 | Pilha do host maior | `SOTC_HOST_STACK_MB` | 16 MB não resolve o SIGSEGV |
 | Teto de arenas | `SOTC_ARENA_MAX_MB` | piorou (SIGSEGV e morte por memória) |
+| GC de textura a 40% + LOD 3 (18/12) | `SOTC_VRAM_GC_PERCENT=40 SOTC_LOD_LEVEL=3` | 2/3 mortes por memória (base 4/6): não muda |
 | Perfil "Estável" (19 otimizações de leitura de volta/DMA desligadas, 540p) | ver docs 6w | custa ~7 FPS e não resolve nenhuma das duas quedas |
 | Importação de arenas | `SOTC_ARENA_IMPORT` | trava a GPU / some a grama / cavalo preto |
 | Diagnóstico | `BB_WRITE_LOG=1`, `SOTC_VM_LOG` (anel de munmap/madvise/mprotect; 18/12: 6×45 min sem SIGSEGV, 4 mortes por memória, a66448e), `SOTC_FEX_SMC`, `SOTC_FEX_MULTIBLOCK=0` | só para caçada |
