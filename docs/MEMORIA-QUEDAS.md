@@ -487,3 +487,22 @@ logcat rolou e o relatório se perdeu.
   chega antes de o jogo reusar a página ainda é escrita (e o jogo a sobrescreve depois, o que é
   certo). Sobra: escrita atrasada em memória que o jogo já liberou e ainda não reescreveu, mas que
   o alocador lê (cabeçalho de bloco livre). Próximo crash com BB_WRITE_LOG dirá se ainda é isso.
+
+### 6w. Perfil "Estável" (modo agressivo), 17/12
+
+Variáveis: SOTC_RB_SAFE=1 SOTC_GC_SAFE_WRITE=1 SOTC_RB_AHEAD=0 SOTC_RB_ASYNC=0 SOTC_RB_DIRECT=0
+SOTC_RB_EARLY=0 SOTC_RB_PART=0 SOTC_RB_NARROW=0 SOTC_RB_STREAM=0 SOTC_RB_REQUEUE=0 SOTC_RB_PUSH=0
+SOTC_RB_GROUP=0 SOTC_DMA_INCR=0 SOTC_DMA_MERGE=0 SOTC_DMA_OVERLAP=0 SOTC_DMA_SYNC_SKIP=0
+SOTC_INDIRECT_DIRECT=0 SOTC_TEX_DIRECT=0 SOTC_VIS_DIRECT=0 SOTC_RENDER=960x540
+SOTC_STAGING_LARGE_CAP_MB=128 SOTC_ARENA_EVICT_MB=256 SOTC_ARENA_EVICT_IDLE_S=5
+SOTC_ARENA_COMPACT_PCT=50 SOTC_VRAM_GC_PERCENT=25 SOTC_TEX_FREE_MB=1536 SOTC_LOAD_RSS_MB=300.
+
+| Rodada (45 min) | Resultado | Livre mín. | FPS médio após 10 min |
+|---|---|---|---|
+| 1 | morto pelo lmkd (LOW_MEMORY) aos ~34 min | 0,26 GB | 23,1 |
+| 2 | 45 min sem queda | 0,14 GB | 22,7 |
+
+Nenhum SIGSEGV; a memória continua derrubando. Custo: ~7 FPS (30 → 23).
+Correção: SOTC_LOD_LEVEL=3 vale no Odin (a principal testou 17/12, grama certa; o comentário era do
+PC de outubro). Versão 2 do perfil: LOD 3, staging 64 MB, SOTC_TEX_FREE_MB=2048 com 120 ticks,
+SOTC_ARENA_EVICT_MB=128, SOTC_ARENA_COMPACT_PCT=70.
