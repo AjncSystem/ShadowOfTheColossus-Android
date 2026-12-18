@@ -514,3 +514,10 @@ nas 4 rodadas do Estável. As variáveis sobem o mínimo, mas não seguram o pic
 próximo passo em código: teto rígido no crescimento durante a carga.
 Fora do jogo (pico): o launcher 45 MB (não vale encerrar); WhatsApp 223 MB, YouTube 179 MB
 evitáveis (o lmkd os mata antes, mas ocupam swap).
+
+**Correção 6w (pelo exit-info, 17/12):** a rodada 1 do Estável v2 NÃO foi memória: SIGSEGV às 22:14
+(~37 min, BPE JobWorkerTh, addr 0x6edac4aff0 = memória do host, fora do guest; host pc 73da4fb1a8,
+lr 73da4f9ea8). O LOW_MEMORY das 22:17 é do processo reaberto. Estável: 1 SIGSEGV + 1 queda de
+memória em 4 rodadas; não resolve. Lição: contar mortes pelo exit-info do :game, não pelo grep
+"Fatal signal" (este crash não deixou a linha). O relatório caiu no meio ao ler a memória em
+rax inválido; corrigido em 9f0fc4f, que também inclui dladdr do pc/lr, /proc/self/maps e pilha do host.
