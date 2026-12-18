@@ -174,6 +174,7 @@ static bool ReadSelf(uint64_t addr, void* out, size_t size) {
 }
 
 extern "C" __attribute__((weak)) void bbgpu_dump_guest_writes_regs(const uint64_t* regs);
+extern "C" __attribute__((weak)) void sotc_vm_log_dump(int fd, const uint64_t* addrs, int count);
 
 // sotc-android: the report also goes to files/crash_last.txt (the logcat rolls over in minutes:
 // a crash on 17 Dec was lost). The path is chosen at start-up, outside the signal handler.
@@ -316,6 +317,13 @@ static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
                 }
             }
         }
+    }
+    // sotc-android: munmap/madvise/mremap/mprotect calls that cover the fault address or the
+    // registers (sotc_vm_log.cpp, SOTC_VM_LOG=0 off).
+    if (sotc_vm_log_dump) {
+        const uint64_t addrs[] = {(uint64_t)info->si_addr, r[4], r[6], r[7], r[5], r[10], r[11], r[19], r[29], r[9]};
+        sotc_vm_log_dump(g_crash_fd, addrs, 10);
+        sotc_vm_log_dump(2, addrs, 10);
     }
     // The guest stack: 64 qwords from rsp (return addresses into the game's code show up here).
     uint64_t stack[64]{};
