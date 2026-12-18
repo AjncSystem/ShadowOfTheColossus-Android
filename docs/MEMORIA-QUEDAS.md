@@ -521,3 +521,14 @@ lr 73da4f9ea8). O LOW_MEMORY das 22:17 é do processo reaberto. Estável: 1 SIGS
 memória em 4 rodadas; não resolve. Lição: contar mortes pelo exit-info do :game, não pelo grep
 "Fatal signal" (este crash não deixou a linha). O relatório caiu no meio ao ler a memória em
 rax inválido; corrigido em 9f0fc4f, que também inclui dladdr do pc/lr, /proc/self/maps e pilha do host.
+
+### 6x. SIGSEGV pego com o relatório completo (17/12 ~23:41, padrão v0.79.1 + BB_WRITE_LOG)
+
+Relatório em docs/crash_2026-12-17_2341.txt. Mesmo crash das 22:14 (Estável v2), registradores
+iguais (rbx 0x80d30000, rcx 1, rdx 0x20, rsi 0xe, rdi 1, r9 0x200000, r10 0x400): caminho fixo.
+pc no JIT (código do jogo), endereço inválido fora da memória do jogo (0x6f3360cff0 / 0x6edac4aff0).
+rax muda a cada execução e se repete na pilha (canário ou semente). Retornos no eboot:
+0x60885722, 0x608888bf, 0x6087ee67, 0x600938a9, 0x600128ff, 0x600939a4, 0x600c29a7 (outra cadeia,
+não a do free do heap 0x6004968e). O registro de escritas não mostra escrita da GPU perto:
+a hipótese da leitura de volta não vale para este. Próximo: desmontar o eboot nesses endereços.
+Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.

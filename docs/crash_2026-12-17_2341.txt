@@ -1,0 +1,72 @@
+SOTC CRASH time 1797561674 tid 11638
+SOTC CRASH thread BPE JobWorkerTh
+SOTC CRASH SIGSEGV addr 0x6f3360cff0 host pc 73d79efe68 lr 73d79ef958
+SOTC CRASH guest rax d38aa02a1c130700 rbx 80d30000 rcx 1 rdx 20 rsi e rdi 1 rbp 114618bae0 rsp 114618ba88
+SOTC CRASH guest r8 0 r9 200000 r10 400 r11 2b r12 1 r13 e r14 7355b48ab8 r15 114618baf4
+Write log: rax=0xd38aa02a1c130700
+Write log: rbx=0x80d30000
+Write log: rcx=0x1
+Write log: rdx=0x20
+Write log: rsi=0xe
+Write log: rdi=0x1
+Write log: r14=0x7355b48ab8
+Write log: r15=0x114618baf4
+Write log: pattern buffer readback 0x12f1605e98 +40 first 0x5300000000 tid 11598, 1456.486 s before the fault
+Write log: pattern buffer readback 0x12f1605eb0 +40 first 0x5300000000 tid 11598, 1451.018 s before the fault
+Write log: pattern buffer readback 0x12f1605e80 +40 first 0x5300000000 tid 11598, 1450.986 s before the fault
+Write log: pattern buffer readback 0x12f1605ca0 +40 first 0x5300000000 tid 11598, 1205.904 s before the fault
+Write log: pattern buffer readback 0x12ddf05598 +40 first 0x5300000000 tid 11598, 919.127 s before the fault
+Write log: value 0x53 buffer readback 0x12f921b540 +184 first 0x5300000002 tid 11598, 12.220 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e040 +200 first 0x5300000057 tid 11598, 31.120 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e110 +200 first 0x5300000057 tid 11598, 31.159 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0df70 +200 first 0x5300000057 tid 11598, 31.193 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e040 +200 first 0x5300000057 tid 11598, 31.227 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e110 +200 first 0x5300000057 tid 11598, 31.264 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0df70 +200 first 0x5300000057 tid 11598, 31.297 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e040 +200 first 0x5300000057 tid 11598, 31.330 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e110 +200 first 0x5300000057 tid 11598, 31.366 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0df70 +200 first 0x5300000057 tid 11598, 31.410 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e040 +200 first 0x5300000057 tid 11598, 31.455 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e110 +200 first 0x5300000057 tid 11598, 31.490 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0df70 +200 first 0x5300000057 tid 11598, 31.524 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e040 +200 first 0x5300000057 tid 11598, 31.558 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e110 +200 first 0x5300000057 tid 11598, 31.588 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0df70 +200 first 0x5300000057 tid 11598, 31.626 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e040 +200 first 0x5300000057 tid 11598, 31.660 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e110 +200 first 0x5300000057 tid 11598, 31.692 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0df70 +200 first 0x5300000057 tid 11598, 31.726 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e040 +200 first 0x5300000057 tid 11598, 31.763 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e110 +200 first 0x5300000057 tid 11598, 31.795 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0df70 +200 first 0x5300000057 tid 11598, 31.827 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e040 +200 first 0x5300000057 tid 11598, 31.863 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e110 +200 first 0x5300000057 tid 11598, 31.894 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0df70 +200 first 0x5300000057 tid 11598, 31.924 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e040 +200 first 0x5300000057 tid 11598, 31.957 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e110 +200 first 0x5300000057 tid 11598, 31.996 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0df70 +200 first 0x5300000057 tid 11598, 32.029 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e040 +200 first 0x5300000057 tid 11598, 32.064 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e110 +200 first 0x5300000057 tid 11598, 32.095 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0df70 +200 first 0x5300000057 tid 11598, 32.128 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e040 +200 first 0x5300000057 tid 11598, 32.161 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e110 +200 first 0x5300000057 tid 11598, 32.196 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0df70 +200 first 0x5300000057 tid 11598, 32.226 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e040 +200 first 0x5300000057 tid 11598, 32.260 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e110 +200 first 0x5300000057 tid 11598, 32.292 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0df70 +200 first 0x5300000057 tid 11598, 32.325 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e040 +200 first 0x5300000057 tid 11598, 32.359 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0e110 +200 first 0x5300000057 tid 11598, 32.395 s before the fault
+Write log: value 0x53 buffer readback 0x10cde0df70 +200 first 0x5300000057 tid 11598, 32.428 s before the fault
+Write log: 24790727 writes logged
+SOTC CRASH pc 73d79efe68 not in a module (JIT?)
+SOTC CRASH hstack+048 73555c4528 = /data/app/~~nVNDIuXZ3fUl6jeRZOwrWg==/io.github.ajncsystem.sotc-rZIGxEZR2kukcxgz_ll27w==/lib/arm64/libmain.so+57f528 (_ZN4sotc5guest8GuestCpu4CallEmPKmmPNS0_11GuestThreadE+248)
+SOTC CRASH hstack+080 7355ac1398 = /data/app/~~nVNDIuXZ3fUl6jeRZOwrWg==/io.github.ajncsystem.sotc-rZIGxEZR2kukcxgz_ll27w==/lib/arm64/libmain.so+a7c398 (?+0)
+SOTC CRASH stack +000: 60885722 113c977bd0 20 3f00b14dc39b0285 3f80000043829347 d38aa02a1c130700 114618bb2c 7355b48ab8
+SOTC CRASH stack +040: 50410 7355b48ab8 e 114618bb10 608888bf 10229ae9f0 d38aa02a1c130700 1
+SOTC CRASH stack +080: 10549000 114618bb60 6087ee67 0 204404 d38aa02a1c130700 114670a640 0
+SOTC CRASH stack +0c0: 1 ffffffff 114670a724 114618bbc0 600938a9 7355b48ab8 1152846d00 114618bbe0
+SOTC CRASH stack +100: 600128ff d38aa02a1c130700 12fce2d830 1152846d00 7355b48ab8 114670a640 113c698640 114618bc20
+SOTC CRASH stack +140: 600939a4 113c7fe360 12fce2d830 60fa0e24 4 d38aa02a1c130700 12fce2d830 60fa0e24
+SOTC CRASH stack +180: 4 1152846d00 113c698640 114618bd50 600c29a7 113c70d470 113c70d548 c0012f05c2cc0
+SOTC CRASH stack +1c0: 2006f3ac00000849 1145f6f038 18067fac00000849 113c7fe360 12fce2d830 12fce2d830 96d8092400000001 10
+SOTC CRASH mem x29-64: 4618bb2cd38aa02a 55b48ab800000011 5041000000073 55b48ab800000000 e00000073 4618bb1000000000 608888bf00000011 229ae9f000000000 | 1c13070000000010 1d38aa02a 1054900000000000 4618bb6000000000 6087ee6700000011 0 20440400000000 1c13070000000000
+SOTC CRASH mem x9-64: 3f00b14dc39b0285 3f80000043829347 d38aa02a1c130700 114618bb2c 7355b48ab8 50410 7355b48ab8 e | 114618bb10 608888bf 10229ae9f0 d38aa02a1c130700 1 10549000 114618bb60 6087ee67
