@@ -1,0 +1,72 @@
+---
+name: sotc-correcoes
+description: Catálogo de correções e melhorias do SotC-Android (o que foi feito, a variável que desliga, o resultado medido e o que foi descartado). Use antes de propor ou testar qualquer correção (quedas, memória, SIGSEGV, FPS, imagem, launcher) e atualize-o a cada correção ou teste concluído.
+---
+
+# Correções e melhorias do SotC-Android
+
+Leia antes de propor uma correção, para não repetir o que já foi tentado. **Toda correção ou teste
+concluído entra aqui** (data, o que mudou, a variável que desliga, o resultado medido, o commit).
+Detalhes completos: `docs/MEMORIA-QUEDAS.md`, `docs/RELATORIO.md`, `docs/REGISTRO.md`, `docs/areas/`.
+
+## Como testar (padrão)
+
+- Aparelho: AYN Odin 3, modo de desempenho padrão (nunca o máximo).
+- Demonstração do cavalo: `tools/attract_bench.sh <min> [VAR=valor ...]` (segura X para pular a
+  intro). Checagem antes de publicar: `tools/checagem.sh <apk debug> <min> <pasta>`.
+- Cadeado do Odin: `bash tools/odin_lock.sh pegar|soltar|estado`.
+- Como o jogo saiu: `adb shell dumpsys activity exit-info io.github.ajncsystem.sotc` — conte só o
+  processo `:game`; `LOW_MEMORY` com importance=400 é o launcher, não o jogo. `SIGNALED status=11`
+  é SIGSEGV (nem sempre deixa "Fatal signal" no logcat).
+- Relatório de queda em arquivo: `adb exec-out run-as io.github.ajncsystem.sotc cat files/crash_last.txt`.
+- Memória a cada N ms: `SOTC_MEMWATCH_MS`; arquivo `files/memlog.txt` / `memlog_prev.txt`.
+
+## Ligadas por padrão (publicadas)
+
+| Desde | Correção | Desliga | Resultado |
+|---|---|---|---|
+| v0.79 | Guarda do heap BPE no Android | `SOTC_HEAP_GUARD=0` | parte do pacote que levou 3/3 rodadas a 30 min |
+| v0.79 | Páginas de arena de 1 MiB (eram 2) | `BB_NONSPARSE_ARENA_MB=2` | idem |
+| v0.79 | Compactação de arenas <30% | `SOTC_ARENA_COMPACT_PCT=0` | idem; desligar não muda as quedas |
+| v0.79 | Teto de staging grande (256 MB) | `SOTC_STAGING_LARGE_CAP_MB=0` | tira o pico de 0,5–0,9 GB em 1 s |
+| v0.79 | Relatório de crash (logcat + `crash_last.txt`) | `SOTC_CRASH_REPORT=0` | grava thread, registradores, pilha, maps |
+| v0.79.1 | Leitura de volta que pula páginas escritas pelo jogo | `SOTC_RB_SAFE=0` | reduziu o SIGSEGV, mas **não acabou** (voltou em 18:32 de 17/12) |
+| — | Memória fria do guest | `SOTC_GUEST_COLD_MB=0` | **precisa ficar ligada**: sem ela morre por memória aos ~26 min |
+| launcher | Textura "Média (mais leve)" = LOD 3 no perfil leve | escolher Alta | 30 min sem queda, imagem certa; não muda a memória de forma medível |
+
+## Desligadas (experimentais, por variável)
+
+| Item | Liga | Por que ficou desligado |
+|---|---|---|
+| GC parte 2 (texturas tiled escritas pela GPU, shadPS4 #3396/#5473/#5820) | `SOTC_GC_TILED=1` | 3/3 sem queda e sem textura corrompida, mas não abre memória |
+| Coleta de texturas por memória livre | `SOTC_TEX_FREE_MB` | piorou a folga (0,11–0,28 GB) |
+| Detector de carga de área | `SOTC_LOAD_RSS_MB` | dispara ~3 s antes do salto: tarde demais |
+| Teto rígido na carga | `SOTC_LOAD_CAP_MB` | 800 trava o jogo (17 FPS); 450 quase não age |
+| Pilha do host maior | `SOTC_HOST_STACK_MB` | 16 MB não resolve o SIGSEGV |
+| Teto de arenas | `SOTC_ARENA_MAX_MB` | piorou (SIGSEGV e morte por memória) |
+| Perfil "Estável" (19 otimizações de leitura de volta/DMA desligadas, 540p) | ver docs 6w | custa ~7 FPS e não resolve nenhuma das duas quedas |
+| Importação de arenas | `SOTC_ARENA_IMPORT` | trava a GPU / some a grama / cavalo preto |
+| Diagnóstico | `BB_WRITE_LOG=1`, `SOTC_VM_LOG` (anel de munmap/madvise/mprotect), `SOTC_FEX_SMC`, `SOTC_FEX_MULTIBLOCK=0` | só para caçada |
+
+## O que se sabe das quedas (18/12/2026)
+
+1. **Memória cheia (lmkd):** na troca de área, em 1 s surgem ~1050 arenas (335 MiB) e ~850
+   imagens (+280 MB); ~1 GB das arenas é fragmentação. O jogo carrega a área nova antes de soltar a
+   velha (RSS até 7 GB). Nenhuma variável segura; o caminho é código.
+2. **SIGSEGV, ao menos 2 tipos:** (a) página da tabela L2 de blocos do FEX **desmapeada**
+   (`...ff0`, SEGV_MAPERR) — o FEX nunca desmapeia essa memória; (b) cabeçalho de bloco do heap do
+   jogo **zerado**. Hipótese atual: alguém do nosso lado faz munmap/madvise no endereço errado;
+   4 de 5 SIGSEGV vieram logo depois de muita liberação (carga, troca de área ou despejo grande).
+   A pilha do host e as leituras de volta da GPU foram descartadas como causa.
+
+## Descartado (não repetir)
+
+- Backport do "infinite stack growth" do FEX-2612: a regressão é de out/2026, posterior ao nosso FEX.
+- "Nível 3 de textura estraga a grama": era do PC de outubro, antes do PR #288; no Android está certo.
+- Limitar só por variáveis o pico de memória da troca de área.
+
+## Fluxo
+
+Pedido → sessão principal encaminha à área → a área testa no próprio branch e atualiza o documento
+→ a principal integra, roda `tools/checagem.sh` e publica com o OK do usuário. Notas de release em
+inglês no modelo da v0.78.7.
