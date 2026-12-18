@@ -581,6 +581,17 @@ bool GuestCpu::Init(const std::string& home, std::string* error) {
     const char* tso = getenv("SOTC_FEX_TSO");
     info_.tso = !(tso && tso[0] == '0');
     FEXCore::Config::Set(FEXCore::Config::CONFIG_TSOENABLED, info_.tso ? "1" : "0");
+    // sotc-android: the SIGSEGV in BPE JobWorkerTh (17 Dec) faults in FEX while the guest returns
+    // from a leaf (block lookup): SOTC_FEX_SMC=none|mtrack|full (FEX SMCChecks, default mtrack:
+    // page-tracking invalidation of translated code) and SOTC_FEX_MULTIBLOCK=0 test whether code
+    // invalidation racing that thread is the cause. Unset: FEX's defaults.
+    if (const char* smc = getenv("SOTC_FEX_SMC")) {
+        const char* v = std::strcmp(smc, "none") == 0 ? "0" : std::strcmp(smc, "full") == 0 ? "2" : "1";
+        FEXCore::Config::Set(FEXCore::Config::CONFIG_SMCCHECKS, v);
+    }
+    if (const char* mb = getenv("SOTC_FEX_MULTIBLOCK")) {
+        FEXCore::Config::Set(FEXCore::Config::CONFIG_MULTIBLOCK, mb[0] == '0' ? "0" : "1");
+    }
     LogMan::Msg::InstallHandler(FexLog);
     LogMan::Throw::InstallHandler(FexThrow);
 
