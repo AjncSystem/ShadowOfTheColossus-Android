@@ -506,3 +506,11 @@ Nenhum SIGSEGV; a memória continua derrubando. Custo: ~7 FPS (30 → 23).
 Correção: SOTC_LOD_LEVEL=3 vale no Odin (a principal testou 17/12, grama certa; o comentário era do
 PC de outubro). Versão 2 do perfil: LOD 3, staging 64 MB, SOTC_TEX_FREE_MB=2048 com 120 ticks,
 SOTC_ARENA_EVICT_MB=128, SOTC_ARENA_COMPACT_PCT=70.
+
+Estável v2 (LOD 3, staging 64 MB, TEX_FREE 2048/120, ARENA_EVICT 128, COMPACT 70), 2 x 45 min:
+rodada 1 morta pelo lmkd aos ~40 min (RSS do jogo 7,1 GB na morte, swap livre 0,33 GB; livre mín.
+0,34 GB, FPS 23,7); rodada 2 45 min sem queda (livre mín. 0,41 GB, FPS 23,6). Nenhum SIGSEGV
+nas 4 rodadas do Estável. As variáveis sobem o mínimo, mas não seguram o pico da troca de área;
+próximo passo em código: teto rígido no crescimento durante a carga.
+Fora do jogo (pico): o launcher 45 MB (não vale encerrar); WhatsApp 223 MB, YouTube 179 MB
+evitáveis (o lmkd os mata antes, mas ocupam swap).
