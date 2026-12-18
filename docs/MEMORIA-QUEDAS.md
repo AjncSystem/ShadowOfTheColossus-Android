@@ -545,3 +545,12 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
 - Existem pelo menos dois SIGSEGV: (1) ...ff0 no FEX, na busca de blocos (última entrada de um bloco
   de 64 KB da tabela L2 sem mapa: alguém desmapeou memória do FEX?); (2) cabeçalho de bloco do heap
   do jogo zerado. Relatório 7a491a1: mapeamentos em volta do buraco, rip e L1 do FEX. Caçada em curso.
+
+### 6z. Anel de mapas + A/B compactação/memória fria (18/12/2026, commit a66448e)
+- Novo: `SOTC_VM_LOG` (padrão ligado, `=0` desliga) — anel de 65 mil chamadas munmap/madvise/mremap/mprotect do libmain (nosso código + FEX, via `--wrap`; driver Vulkan fora). No crash, `crash_last.txt` lista as que cobrem o endereço da falha e os registradores, com o chamador resolvido. FPS sem diferença visível (29–30).
+- A/B 45 min cada, demo do cavalo, `BB_WRITE_LOG=1`:
+  - c1 `SOTC_ARENA_COMPACT_PCT=0`: sem SIGSEGV; :game morto por LOW_MEMORY aos ~44 min.
+  - f1 `SOTC_GUEST_COLD_MB=0`: sem SIGSEGV; swap fica em 21 MB e o :game cai por LOW_MEMORY aos ~26 min (e de novo nas reaberturas). **Memória fria é necessária — não desligar.**
+  - c2 `SOTC_ARENA_COMPACT_PCT=0`: sem SIGSEGV; LOW_MEMORY ~33 min.
+  - f2: perdida (adb travou ~5 h); interrompida.
+- Nenhum SIGSEGV em 3 rodadas → o anel ainda não pegou um crash. Compactação 0 não ajuda a memória (morre igual por LMK).
