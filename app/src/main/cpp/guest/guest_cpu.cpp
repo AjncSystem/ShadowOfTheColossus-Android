@@ -261,9 +261,11 @@ static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
         };
         if (!where("pc", mc.pc)) CRASH_LOG("SOTC CRASH pc %llx not in a module (JIT?)", (unsigned long long)mc.pc);
         where("lr", r[30]);
+        CRASH_LOG("SOTC CRASH host sp %llx (fault - sp = %lld)", (unsigned long long)mc.sp,
+                  (long long)((uint64_t)info->si_addr - mc.sp));
         const uint64_t targets[3] = {mc.pc, r[30], (uint64_t)info->si_addr};
         if (int mfd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC); mfd >= 0) {
-            static char buf[256 * 1024];
+            static char buf[4 * 1024 * 1024]; // ~45k arenas: maps is large
             ssize_t len = 0, got;
             while (len < (ssize_t)sizeof(buf) - 1 && (got = read(mfd, buf + len, sizeof(buf) - 1 - len)) > 0) len += got;
             close(mfd);
