@@ -414,7 +414,14 @@ static int32_t create(GuestThread **out,ThreadAttr **attr_slot,GuestEntry entry,
     /* sotc-android: the guest stack is mapped by sotc_guest_attach; the host stack only runs
      * the JIT and the runtime. */
     (void)stack_bytes;
-    pthread_attr_setstacksize(&host,(size_t)4<<20);
+    /* SOTC_HOST_STACK_MB (default 4): the SIGSEGV in BPE JobWorkerTh (17 Dec) faulted 16 bytes
+     * under a page boundary while the guest returned from a leaf: a host stack overflow is one
+     * of the candidates. */
+    {
+        static size_t host_mb=0;
+        if (!host_mb) { const char *v=getenv("SOTC_HOST_STACK_MB"); host_mb=v&&atoi(v)>0?(size_t)atoi(v):4; }
+        pthread_attr_setstacksize(&host,host_mb<<20);
+    }
 #elif defined(_WIN32)
     /* Windows places the stack itself (low: no high-entropy ASLR) and commits all of it:
      * guest code has no stack probes and would step over the guard page. */
