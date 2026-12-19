@@ -567,3 +567,8 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
 - `SOTC_LOWFREE_COMPACT_PCT=60` (padrão 0): abaixo da folga (`SOTC_EVICT_FREE_MB`, 1536), esvazia arenas até 60% de ocupação.
 - 3 × 45 min: mortes por memória 1/3 (base 7a 4/6; 7b 2/3), memória livre mínima 202–291 MB, FPS médio 29,2–29,4 (sem custo visível).
 - Inconclusivo: 1/3 contra 4/6 pode ser sorte com 3 rodadas; o livre mínimo não subiu. Precisa de mais rodadas antes de virar padrão.
+
+### 7d. Noite com compactação 60 + teto de arenas 1100 (19/12/2026)
+- Noite (`SOTC_LOWFREE_COMPACT_PCT=60`, adb caiu às 19:51 e o app foi reaberto sozinho): várias mortes LOW_MEMORY do :game (06:06, 06:10, 06:15, 06:50, 06:54, 07:38, 07:43…), ~30–45 min cada. Não resolve.
+- `SOTC_ARENA_MAX_MB=1100 SOTC_LOWFREE_COMPACT_PCT=60`, 1 × 45 min: **reprovado** — livre mínimo 28 MB, 1 morte LOW_MEMORY, FPS médio 28,5. Não segui para mais 2.
+- Distância de visão / resolução de sombras: são do próprio jogo; não há variável nossa para isso.

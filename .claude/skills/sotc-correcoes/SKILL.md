@@ -46,6 +46,7 @@ Detalhes completos: `docs/MEMORIA-QUEDAS.md`, `docs/RELATORIO.md`, `docs/REGISTR
 | Teto de arenas | `SOTC_ARENA_MAX_MB` | piorou (SIGSEGV e morte por memória) |
 | GC de textura a 40% + LOD 3 (18/12) | `SOTC_VRAM_GC_PERCENT=40 SOTC_LOD_LEVEL=3` | 2/3 mortes por memória (base 4/6): não muda |
 | Compactação com pouca memória (18/12, f36ea83) | `SOTC_LOWFREE_COMPACT_PCT=60` | 1/3 mortes (base 4/6), livre mín. igual, FPS igual: inconclusivo |
+| Teto de arenas 1100 + compactação 60 (19/12) | `SOTC_ARENA_MAX_MB=1100 SOTC_LOWFREE_COMPACT_PCT=60` | reprovado: livre mín. 28 MB, 1 morte, 28,5 FPS; noite com 60 sozinho: mortes a cada 30–45 min |
 | Perfil "Estável" (19 otimizações de leitura de volta/DMA desligadas, 540p) | ver docs 6w | custa ~7 FPS e não resolve nenhuma das duas quedas |
 | Importação de arenas | `SOTC_ARENA_IMPORT` | trava a GPU / some a grama / cavalo preto |
 | Diagnóstico | `BB_WRITE_LOG=1`, `SOTC_VM_LOG` (anel de munmap/madvise/mprotect; 18/12: 6×45 min sem SIGSEGV, 4 mortes por memória, a66448e), `SOTC_FEX_SMC`, `SOTC_FEX_MULTIBLOCK=0` | só para caçada |
