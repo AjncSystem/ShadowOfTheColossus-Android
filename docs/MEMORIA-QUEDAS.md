@@ -582,3 +582,15 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
 - Liberação de memória direta/flexível do jogo já devolve as páginas (fallocate PUNCH_HOLE) — não há vazamento nosso aí.
 - O heap BPE tem **600 MiB** no total: mesmo todo livre, não explica a subida de 3,0 → 6,8 GB da RAM emulada. Descartar blocos livres dele não foi implementado (risco de cabeçalho zerado e ganho máximo pequeno).
 - **Achado:** a guarda do heap (`SOTC_HEAP_GUARD`) percorre 0 nós no Android ("0 free blocks from 0 visits" em todas as rodadas): a árvore de livres não é lida (raiz em heap+0x80 não bate ou a leitura de fora da memória do jogo falha). Ou seja, a guarda está ligada mas não protege nada.
+
+### 7g. RAM do jogo por mapeamento + teste com TUDO ligado (19/12/2026, commit 4d63272)
+- **Correção da medição 7e:** os 6,8 GB eram contados em dobro. O memfd do jogo aparece nos mapeamentos do PS4 e na nossa visão única (backing view); página tocada pelos dois conta duas vezes no smaps. Páginas reais: ~3,2–3,5 GB, estáveis a partir de ~6 min.
+- **Tudo ligado** (`SOTC_LOD_LEVEL=3 SOTC_VRAM_GC_PERCENT=40 SOTC_LOWFREE_COMPACT_PCT=60 SOTC_ARENA_COMPACT_PCT=60 SOTC_STAGING_LARGE_CAP_MB=128 SOTC_GUEST_COLD_MODE=pageout SOTC_GUEST_COLD_MB=2048 SOTC_GUEST_COLD_EVERY_S=3 SOTC_RENDER_RES=960x540 SOTC_RB_SAFE=1`, apps de terceiros fechados), 2 × 45 min:
+  | rodada | mortes por memória | SIGSEGV | livre mín. | FPS médio |
+  |---|---|---|---|---|
+  | 1 | 0 | 1 (aos ~32 min) | 339 MB | 29,2 |
+  | 2 | 0 | 0 | 345 MB | 28,9 |
+- O lmkd matou **211 outros processos** (launcher3 113×, fota 26×, teclado 16×…) para manter o jogo; o jogo nunca foi morto por memória. Jogo: PSS médio 6,3 GB (máx 8,1); outros processos ~1,3 GB.
+- **SIGSEGV 13:14 (novo tipo):** BPE JobWorkerTh, endereço lixo 0xe4bb15bb8de767 (rax c0e4bb15bb8de75f, ponteiro corrompido). O anel VM_LOG pegou, 0,089 s antes, `runtime_memory_gpu_protect` de **duas threads** (20356 e 20252) mudando a proteção das páginas 0x10d4977000–0x10d4979000 (NONE → READ → RW), exatamente onde apontam rdi/r12/r13/r14 (0x10d49778a0, 0x10d4977860, 0x10d4977d90). Pista forte: corrida no rastreio de escrita da GPU em páginas de objetos do jogo.
+- Guarda do heap: a raiz lida em heap+0x80 é 0x611c0000 (endereço do eboot, fora da faixa de ponteiros do heap) → 0 nós; o layout do heap no Android não é o que a guarda supõe.
+- Gráficos: `docs/graficos/tudo_rodada1.png`, `tudo_rodada2.png`, `tudo_processos_eventos.png`.

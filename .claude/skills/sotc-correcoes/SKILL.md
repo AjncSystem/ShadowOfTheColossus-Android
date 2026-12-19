@@ -48,6 +48,7 @@ Detalhes completos: `docs/MEMORIA-QUEDAS.md`, `docs/RELATORIO.md`, `docs/REGISTR
 | Compactação com pouca memória (18/12, f36ea83) | `SOTC_LOWFREE_COMPACT_PCT=60` | 1/3 mortes (base 4/6), livre mín. igual, FPS igual: inconclusivo |
 | Teto de arenas 1100 + compactação 60 (19/12) | `SOTC_ARENA_MAX_MB=1100 SOTC_LOWFREE_COMPACT_PCT=60` | reprovado: livre mín. 28 MB, 1 morte, 28,5 FPS; noite com 60 sozinho: mortes a cada 30–45 min |
 | Memória fria em pageout (19/12) | `SOTC_GUEST_COLD_MODE=pageout` | 1 rodada: 0 mortes, livre mín. 378 MB (base 339), FPS igual: diferença pequena |
+| Tudo ligado (19/12, 2×45 min) | ver MEMORIA-QUEDAS 7g | 0 mortes por memória em 2 rodadas (lmkd matou 211 outros processos), livre mín. ~340 MB, FPS 28,9–29,2; 1 SIGSEGV de ponteiro corrompido |
 | Perfil "Estável" (19 otimizações de leitura de volta/DMA desligadas, 540p) | ver docs 6w | custa ~7 FPS e não resolve nenhuma das duas quedas |
 | Importação de arenas | `SOTC_ARENA_IMPORT` | trava a GPU / some a grama / cavalo preto |
 | Diagnóstico | `BB_WRITE_LOG=1`, `SOTC_VM_LOG` (anel de munmap/madvise/mprotect; 18/12: 6×45 min sem SIGSEGV, 4 mortes por memória, a66448e), `SOTC_FEX_SMC`, `SOTC_FEX_MULTIBLOCK=0` | só para caçada |
