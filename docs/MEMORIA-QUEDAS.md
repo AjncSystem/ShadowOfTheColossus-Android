@@ -572,3 +572,8 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
 - Noite (`SOTC_LOWFREE_COMPACT_PCT=60`, adb caiu às 19:51 e o app foi reaberto sozinho): várias mortes LOW_MEMORY do :game (06:06, 06:10, 06:15, 06:50, 06:54, 07:38, 07:43…), ~30–45 min cada. Não resolve.
 - `SOTC_ARENA_MAX_MB=1100 SOTC_LOWFREE_COMPACT_PCT=60`, 1 × 45 min: **reprovado** — livre mínimo 28 MB, 1 morte LOW_MEMORY, FPS médio 28,5. Não segui para mais 2.
 - Distância de visão / resolução de sombras: são do próprio jogo; não há variável nossa para isso.
+
+### 7e. Onde está a RAM do :game (smaps a cada 30 s) e memória fria em pageout (19/12/2026)
+- Rodada padrão (1 morte LOW_MEMORY), RSS+swap por grupo, início → ~27 min: memória do jogo (memfd bb-guest-memory) 3,0 → **6,8 GB** (3,3 RAM + 3,5 swap); heap nativo (scudo) 1,06 → 1,18; driver GPU (kgsl) 0,30 → 0,61; FEX/libmain + resto ~0,17. Livre 2,1 → 0,25 GB no mínimo.
+- O maior item é a RAM do PS4 emulada: o jogo reserva o bloco e vai tocando mais páginas; quem segura é a memória fria (swap).
+- `SOTC_GUEST_COLD_MODE=pageout`, 1 × 45 min: 0 mortes, livre mínimo 378 MB (base 339), FPS 29,2 (base 29,3). Diferença pequena; não chega a 1 GB livre.
