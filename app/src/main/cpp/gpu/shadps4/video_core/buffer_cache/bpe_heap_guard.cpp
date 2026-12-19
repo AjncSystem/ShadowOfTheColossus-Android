@@ -195,7 +195,7 @@ size_t BpeHeapGuard::CollectFreeTree() {
     u64 repeats = 0;
     const VAddr sentinel = heap + 0x80;
     VAddr root = 0;
-    Read(sentinel, &root, sizeof(root));
+    const bool root_ok = Read(sentinel, &root, sizeof(root));
     VAddr pending = 0;
     if (Read(heap + 0xc0, &pending, sizeof(pending)) && IsHeapPointer(pending)) {
         AddFreeBlock(pending);
@@ -263,8 +263,8 @@ size_t BpeHeapGuard::CollectFreeTree() {
         const auto now = std::chrono::steady_clock::now();
         if (now - last_log > std::chrono::seconds(10)) {
             last_log = now;
-            std::fprintf(stderr, "SOTC HEAP FREE: %llu MiB free in the BPE heap (%llu MiB in blocks of 64 KiB or more), %zu nodes\n",
-                         (unsigned long long)(free_bytes >> 20), (unsigned long long)(big_bytes >> 20), visited);
+            std::fprintf(stderr, "SOTC HEAP FREE: %llu MiB free in the BPE heap (%llu MiB in blocks of 64 KiB or more), %zu nodes; heap %#llx root %#llx read %d\n",
+                         (unsigned long long)(free_bytes >> 20), (unsigned long long)(big_bytes >> 20), visited, (unsigned long long)heap, (unsigned long long)root, (int)root_ok);
         }
     }
     const size_t adds = free_blocks.size();

@@ -722,6 +722,9 @@ static void *guest_cold_thread(void *arg) {
     const uint64_t threshold=(v ? strtoull(v,NULL,10) : 640ull)<<20;
     const int advice=(m && !strcmp(m,"pageout")) ? 21 /* MADV_PAGEOUT */ : 20 /* MADV_COLD */;
     if (!threshold) return NULL;
+    /* sotc-android: SOTC_GUEST_COLD_EVERY_S (default 10): seconds between passes. */
+    const char *e=getenv("SOTC_GUEST_COLD_EVERY_S");
+    const uint64_t every_ns=(e ? strtoull(e,NULL,10) : 10ull)*1000000000ull;
     uint64_t last_ns=0; unsigned long count=0;
     for (;;) {
         struct timespec t={0,500000000}; nanosleep(&t,NULL);
@@ -731,7 +734,7 @@ static void *guest_cold_thread(void *arg) {
         if (!avail_kb || (uint64_t)avail_kb*1024>=threshold) continue;
         struct timespec now; clock_gettime(CLOCK_MONOTONIC,&now);
         const uint64_t ns=(uint64_t)now.tv_sec*1000000000ull+(uint64_t)now.tv_nsec;
-        if (last_ns && ns-last_ns<10000000000ull) continue;
+        if (last_ns && ns-last_ns<every_ns) continue;
         last_ns=ns;
         /* In 64 MiB pieces with a pause between them: one call over the whole 4+ GiB took
          * 80-120 ms and the game stuttered every 2 s while it ran (user, 01/12). */
