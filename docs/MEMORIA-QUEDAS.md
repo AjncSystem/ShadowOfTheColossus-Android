@@ -577,3 +577,8 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
 - Rodada padrão (1 morte LOW_MEMORY), RSS+swap por grupo, início → ~27 min: memória do jogo (memfd bb-guest-memory) 3,0 → **6,8 GB** (3,3 RAM + 3,5 swap); heap nativo (scudo) 1,06 → 1,18; driver GPU (kgsl) 0,30 → 0,61; FEX/libmain + resto ~0,17. Livre 2,1 → 0,25 GB no mínimo.
 - O maior item é a RAM do PS4 emulada: o jogo reserva o bloco e vai tocando mais páginas; quem segura é a memória fria (swap).
 - `SOTC_GUEST_COLD_MODE=pageout`, 1 × 45 min: 0 mortes, livre mínimo 378 MB (base 339), FPS 29,2 (base 29,3). Diferença pequena; não chega a 1 GB livre.
+
+### 7f. Heap BPE: tamanho e espaço livre (19/12/2026, commit da medição SOTC HEAP FREE)
+- Liberação de memória direta/flexível do jogo já devolve as páginas (fallocate PUNCH_HOLE) — não há vazamento nosso aí.
+- O heap BPE tem **600 MiB** no total: mesmo todo livre, não explica a subida de 3,0 → 6,8 GB da RAM emulada. Descartar blocos livres dele não foi implementado (risco de cabeçalho zerado e ganho máximo pequeno).
+- **Achado:** a guarda do heap (`SOTC_HEAP_GUARD`) percorre 0 nós no Android ("0 free blocks from 0 visits" em todas as rodadas): a árvore de livres não é lida (raiz em heap+0x80 não bate ou a leitura de fora da memória do jogo falha). Ou seja, a guarda está ligada mas não protege nada.
