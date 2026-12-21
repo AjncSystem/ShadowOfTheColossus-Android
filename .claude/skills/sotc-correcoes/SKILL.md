@@ -51,6 +51,7 @@ Detalhes completos: `docs/MEMORIA-QUEDAS.md`, `docs/RELATORIO.md`, `docs/REGISTR
 | Tudo ligado (19/12, 2×45 min) | ver MEMORIA-QUEDAS 7g | 0 mortes por memória em 2 rodadas (lmkd matou 211 outros processos), livre mín. ~340 MB, FPS 28,9–29,2; 1 SIGSEGV de ponteiro corrompido |
 | Perfil "Estável" (19 otimizações de leitura de volta/DMA desligadas, 540p) | ver docs 6w | custa ~7 FPS e não resolve nenhuma das duas quedas |
 | Importação de arenas | `SOTC_ARENA_IMPORT` | trava a GPU / some a grama / cavalo preto |
+| Leitura direta após fusão de arenas (21/12) | `SOTC_RB_MERGE_SAFE` (ligada; `0` desliga) | a leitura levava ao jogo bytes da arena nova antes da cópia da GPU; teste forçado (`SOTC_RB_MERGE_TEST=20`): 4,7 de 8,0 MB errados sem a correção, 0 aplicados antes da cópia com ela. Ligação com o SIGSEGV de 19/12 não provada (MEMORIA-QUEDAS 7h). A "corrida de mprotect" foi descartada: bits e mprotect já estão sob a mesma trava |
 | Diagnóstico | `BB_WRITE_LOG=1`, `SOTC_VM_LOG` (anel de munmap/madvise/mprotect; 18/12: 6×45 min sem SIGSEGV, 4 mortes por memória, a66448e), `SOTC_FEX_SMC`, `SOTC_FEX_MULTIBLOCK=0` | só para caçada |
 
 ## O que se sabe das quedas (18/12/2026)

@@ -384,6 +384,18 @@ private:
         u64 tick, addr, size, program;
     };
     std::unordered_map<u64, WriteMark> write_ticks;
+    /// sotc-android: arena merges whose copy the GPU may not have run yet (draw thread only).
+    /// write_ticks still names the old write, so the direct read and the second queue took the
+    /// merged arena's bytes as ready before the copy into it ran (SOTC_RB_MERGE_SAFE).
+    struct PendingMerge {
+        u64 tick;
+        VAddr start, end;
+        const Buffer* source;
+        u64 source_offset;
+    };
+    std::vector<PendingMerge> pending_merges;
+    template <typename Items>
+    bool ReadsPendingMerge(const Items& items);
     /// sotc-android: SOTC_RB_DIRECT_VERIFY: what a direct read of the arena gave, checked against
     /// the GPU copy of the same bytes.
     struct VerifySample {

@@ -555,6 +555,66 @@ void BufferCache::MarkWrittenByGuest(VAddr addr, u64 size) {
     memory_tracker->MarkRegionAsCpuModified(addr, size);
 }
 
+// sotc-android: does this readback take bytes of a merged arena whose copy (MigrateBackedArenas) the
+// GPU has not finished? Then only the graphics queue, behind that copy, has the right bytes.
+// SOTC_RB_MERGE_SAFE=0: only counts them (the old behavior). The log line compares the merged
+// arena's bytes now with the replaced arena's (alive until two submissions later).
+template <typename Items>
+bool BufferCache::ReadsPendingMerge(const Items& items) {
+    static const bool safe = [] {
+        const char* v = std::getenv("SOTC_RB_MERGE_SAFE");
+        return !v || v[0] != '0';
+    }();
+    std::erase_if(pending_merges, [&](const PendingMerge& m) {
+        return m.tick < scheduler.CurrentTick() && scheduler.IsFree(m.tick);
+    });
+    if (pending_merges.empty()) {
+        return false;
+    }
+    bool hit = false;
+    u64 bytes = 0, differ = 0;
+    for (const auto& item : items) {
+        const u8* now = item.arena->mapped_data.data();
+        for (const auto& copy : item.copies) {
+            const VAddr start = item.arena->cpu_addr + copy.srcOffset;
+            for (const PendingMerge& m : pending_merges) {
+                const VAddr lo = std::max<VAddr>(start, m.start);
+                const VAddr hi = std::min<VAddr>(start + copy.size, m.end);
+                if (lo >= hi) {
+                    continue;
+                }
+                hit = true;
+                bytes += hi - lo;
+                const u8* old = m.source->mapped_data.data();
+                if (!now || !old) {
+                    continue;
+                }
+                now = item.arena->mapped_data.data() + (lo - item.arena->cpu_addr);
+                old += m.source_offset + (lo - m.start);
+                for (u64 i = 0; i < hi - lo; ++i) {
+                    differ += now[i] != old[i];
+                }
+            }
+        }
+    }
+    if (hit) {
+        static u64 hits = 0, total = 0, wrong = 0;
+        ++hits;
+        total += bytes;
+        wrong += differ;
+        if (hits <= 20 || hits % 100 == 0) {
+            std::fprintf(stderr,
+                         "SOTC RB MERGE: %llu readbacks before the merge copy (%s), %llu bytes, "
+                         "%llu not there yet; last %#llx\n",
+                         static_cast<unsigned long long>(hits), safe ? "waited" : "applied",
+                         static_cast<unsigned long long>(total),
+                         static_cast<unsigned long long>(wrong),
+                         static_cast<unsigned long long>(items.begin()->addr));
+        }
+    }
+    return hit && safe;
+}
+
 void BufferCache::BeginAsyncReadback(AsyncReadback& readback) {
     Vulkan::SotcGpuTimes::Note(Vulkan::SotcGpuTimes::CReadback); // sotc: SOTC_GPU_TIMES
     const SotcStats::SplitTimer begin_split{SotcStats::SplitRbBegin};
@@ -608,6 +668,17 @@ void BufferCache::BeginAsyncReadback(AsyncReadback& readback) {
     const u32 first_block = readback.device_addr >> block_shift;
     const u32 last_block = (readback.device_addr + readback.size - 1) >> block_shift;
     const auto* arena = GetArena(first_block, last_block);
+    // sotc-android: SOTC_RB_MERGE_TEST=<n> (test only): every n-th readback first merges its arena
+    // with the next page, so the readback meets a merge copy that has not run.
+    static const u64 merge_test = [] {
+        const char* v = std::getenv("SOTC_RB_MERGE_TEST");
+        return v ? std::strtoull(v, nullptr, 10) : 0ULL;
+    }();
+    if (static u64 count = 0; merge_test != 0 && non_sparse_arenas &&
+                              arena->mem_type == MemoryType::Backed &&
+                              arena->size_bytes <= 4_MB && ++count % merge_test == 0) {
+        arena = GetArena(first_block, (arena->cpu_addr + arena->size_bytes) >> block_shift);
+    }
     auto [window_start, window_end] =
         ReadbackWindow(arena, readback.device_addr, readback.size, readback.stream);
     // sotc: SOTC_CULL_QUEUE: bytes only cull dispatches wrote are copied on the cull queue, the
@@ -678,7 +749,7 @@ void BufferCache::BeginAsyncReadback(AsyncReadback& readback) {
             }
         }
         if (known && last_write != 0 && last_write < scheduler.CurrentTick() &&
-            scheduler.IsFree(last_write)) {
+            scheduler.IsFree(last_write) && !ReadsPendingMerge(readback.pending)) {
             // sotc-android: SOTC_RB_DIRECT (on): the GPU finished these bytes and the arenas are
             // mapped (unified memory): copy them straight into guest memory, no GPU copy, no wait.
             // SOTC_RB_DIRECT_VERIFY=1 also makes the GPU copy below and compares the two.
@@ -3246,6 +3317,12 @@ void BufferCache::MigrateBackedArenas(const Buffer* merged, u64 base_block, u64 
         }
         if (!copies.empty()) {
             runtime.CopyBuffer(source, merged, copies);
+        }
+    }
+    for (const auto& range : moved) {
+        if (!range.in_place) {
+            pending_merges.push_back({scheduler.CurrentTick(), range.start << block_shift,
+                                      range.end << block_shift, range.source, range.source_offset});
         }
     }
     // The moved blocks now live in the merged arena's memory (offsets in blocks).
