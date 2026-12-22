@@ -618,5 +618,6 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
   | `SOTC_RENDER_RES=960x540` (2ª) | 0 | 0 | 448 MB | 29,1 | passa: fica desligada |
   | `SOTC_LOD_LEVEL=3` (960x540 já fora) | 1 (`:game` às 00:32:05, ~25 min) | 0 | 356 MB | 29,3 | falha: volta a ficar ligada |
   | `SOTC_VRAM_GC_PERCENT=40` (volta ao padrão do app; 960x540 já fora) | 0 | 0 | 376 MB | 29,3 | passa: fica desligada |
+  | `SOTC_LOWFREE_COMPACT_PCT=60` (960x540 e GC 40 já fora) | 0 | 0 | 464 MB | 29,3 | passa: fica desligada |
 - **O SIGSEGV voltou com `SOTC_RB_MERGE_SAFE=1` (21/12 22:48:31):** a correção da 7h não acaba com ele. BPE JobWorkerTh, ponteiro lixo 0x420c97ddbe03486d (rbx); o jogo estava destruindo um vetor de objetos de 0x48 bytes (laço em 0x60a70110, elemento em 0x12d3488398). Mesmo tipo da queda de 19/12 13:14, em outro ponto do código do jogo.
 - Diferença: desta vez o anel VM_LOG (65.536 chamadas, uns 6 s na média da sessão) não listou nenhuma mudança de proteção nos endereços dos registradores. A última leitura desviada pela 7h foi 64 s antes, em outra faixa (0x12ee900000). A origem do lixo continua desconhecida.
