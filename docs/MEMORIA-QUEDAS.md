@@ -679,3 +679,12 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
 - **Confirmado: a varredura custa ~1,4 FPS e dobra os quadros lentos; o calor pesa ~0,5 FPS.** O recuo por bloco não resolveu (5 vezes menos páginas soltas, mesmo FPS). O tempo a mais nos quadros lentos é a GPU parada esperando o jogo (80 contra 39-48 ms por 5 s).
 - **Recuo + reação em 250 ms** (sem controle de temperatura): 6144 MB: média 5096, pico 6681, 1 s acima, 26,8 FPS; tirando 1300 MB antes: 4763, 6653, 1 s, 26,6 FPS. O pico que sobra é a 1ª carga do cenário (~70 s).
 - **Em teste:** varredura por amostra (1 página por bloco de 64 KiB em uso; o bloco inteiro só depois de 2 ciclos parado). `SOTC_RAM_SCAN_DROP=0` só lê as tabelas, para medir.
+- **Varredura por amostra, a frio (8 min; início 42 °C, fim 55-57 °C):**
+  | rodada | RAM média (máx.) MB | FPS | >50 ms / 5 s | quedas |
+  |---|---|---|---|---|
+  | 12 GB, por amostra (s99) | 7954 (8487) | 27,8 | 8,4 | 0 |
+  | 12 GB, só lê as tabelas (r0) | 7902 (8633) | 28,8 | 4,9 | 1 SIGSEGV (13:49:12, sem soltar nem tirar página alguma; retorno 0x60048f74, mesma região do de 11:09) |
+  | 6144 MB, por amostra (s6) | 5193 (6612), 4 s acima | 26,7 | 8,3 | 0 |
+- **Mecanismo (contadores por thread, 2 min, orçamento de 12 GB, nada tirado por nós):** soltando páginas, 295 faltas *maiores* por segundo (volta do swap; 106 na GpuDraw, 85 nas JobWorker); só lendo, 1 por segundo. Hipótese coerente com isso: sem a entrada de página o kernel deixa de ver o uso e o kswapd tira a página. Por isso soltar menos não ajudou. FPS 27,2 contra 28,8.
+- **À parte (para a área fps):** as JobWorker gastam ~122% de CPU dentro do kernel mesmo sem a varredura (110% em código do jogo).
+- **Staging:** os blocos do anel eram usados em rodízio, então nenhum ficava 300 quadros parado para ser liberado. Em teste: `SOTC_STAGING_RING_PACK=1`, `SOTC_STAGING_RING_CAP_MB` e a linha "SOTC STAGING" no log. Além disso, 128 MB fixos no `stream_buffer`.
