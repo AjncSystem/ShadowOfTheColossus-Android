@@ -609,3 +609,12 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
   | 2 | 0 | 0 | 355 MB | 29,1 | 4 (0,69 MB, 0,32 MB ainda sem a cópia) |
 - Igual à 7g em FPS e memória livre. O lmkd matou o processo do launcher do app (não o `:game`) uma vez em cada rodada. Imagem: 8 capturas por rodada, sem defeito visível.
 - **O defeito existe sem forçar, mas é raro.** A 7g teve 1 SIGSEGV em 2 rodadas; 0 em 2 agora não prova que ele acabou.
+
+### 7i. Conjunto mínimo: uma opção desligada por rodada de 45 min (começou 21/12/2026, em andamento)
+- Eliminação acumulada a partir do "tudo ligado" (7g), com `SOTC_RB_SAFE=1 SOTC_RB_MERGE_SAFE=1` fixas. Passa com 0 mortes por memória do `:game` e livre mín. >= 300 MB; queda de outro tipo repete a rodada.
+  | opção desligada | mortes por memória | SIGSEGV | livre mín. | FPS médio | resultado |
+  |---|---|---|---|---|---|
+  | `SOTC_RENDER_RES=960x540` | 0 | 1 (aos ~14 min) | 362 MB | 29,1 | repetir |
+  | `SOTC_RENDER_RES=960x540` (2ª) | 0 | 0 | 448 MB | 29,1 | passa: fica desligada |
+- **O SIGSEGV voltou com `SOTC_RB_MERGE_SAFE=1` (21/12 22:48:31):** a correção da 7h não acaba com ele. BPE JobWorkerTh, ponteiro lixo 0x420c97ddbe03486d (rbx); o jogo estava destruindo um vetor de objetos de 0x48 bytes (laço em 0x60a70110, elemento em 0x12d3488398). Mesmo tipo da queda de 19/12 13:14, em outro ponto do código do jogo.
+- Diferença: desta vez o anel VM_LOG (65.536 chamadas, uns 6 s na média da sessão) não listou nenhuma mudança de proteção nos endereços dos registradores. A última leitura desviada pela 7h foi 64 s antes, em outra faixa (0x12ee900000). A origem do lixo continua desconhecida.
