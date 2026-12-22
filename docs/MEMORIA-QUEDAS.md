@@ -602,3 +602,10 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
 - **Não explica com certeza a queda das 13:14:** a arena daquela página é de 13:10:29 e não há fusão dela registrada depois.
 - **Correção:** `SOTC_RB_MERGE_SAFE` (ligada; `0` desliga): leitura que toca fusão ainda não executada vai pela fila gráfica, atrás da cópia. Log `SOTC RB MERGE`. Teste forçado: `SOTC_RB_MERGE_TEST=<n>`.
 - **Teste forçado (`SOTC_RB_MERGE_TEST=20`, 5 min cada):** com `SAFE=0`, 1.100 leituras antes da cópia, 8,0 MB aplicados, dos quais 4,7 MB ainda diferentes da arena de origem; FPS final 28,9. Com `SAFE=1`, 1.200 leituras desviadas para a fila gráfica, nenhuma aplicada antes da cópia; FPS final 30,0. Nenhum sinal de queda nas duas. O teste não provoca o SIGSEGV; prova só que bytes errados chegavam à memória do jogo.
+- **Tudo ligado + correção, 2 × 45 min (21/12, commit fc5500a), modo demo:**
+  | rodada | mortes por memória | SIGSEGV | livre mín. | FPS médio | leituras antes da cópia (sem forçar) |
+  |---|---|---|---|---|---|
+  | 1 | 0 | 0 | 340 MB | 29,0 | 0 |
+  | 2 | 0 | 0 | 355 MB | 29,1 | 4 (0,69 MB, 0,32 MB ainda sem a cópia) |
+- Igual à 7g em FPS e memória livre. O lmkd matou o processo do launcher do app (não o `:game`) uma vez em cada rodada. Imagem: 8 capturas por rodada, sem defeito visível.
+- **O defeito existe sem forçar, mas é raro.** A 7g teve 1 SIGSEGV em 2 rodadas; 0 em 2 agora não prova que ele acabou.
