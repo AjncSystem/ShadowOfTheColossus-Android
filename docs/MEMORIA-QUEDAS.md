@@ -628,6 +628,7 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
   | `SOTC_GUEST_COLD_MB=2048` (volta ao padrão do app; `EVERY_S=3` e `pageout` ligadas) | 0 | 0 | 222 MB (abaixo do limite) | 28,4 | falha pela folga, sem morte: volta a ficar ligada |
   | confirmação 1: só `SOTC_LOD_LEVEL=3 SOTC_GUEST_COLD_EVERY_S=3 SOTC_GUEST_COLD_MODE=pageout SOTC_GUEST_COLD_MB=2048` | 0 | 0 | 450 MB | 29,1 | passa |
   | confirmação 2: o mesmo conjunto | 1 (`:game` às 09:09:45, ~35 min) | 0 | 401 MB nas amostras | 29,3 | **falha: o conjunto de quatro não basta** |
+  | as quatro + `SOTC_STAGING_LARGE_CAP_MB=128` (1ª) | 0 | 0 | 330 MB | 28,7 | passa; a 2ª rodada ficou para depois (nova meta de 6 GB, 7j) |
 
 - **Morte da confirmação 2:** pico rápido, não crescimento lento. Livre 0,49 -> 0,41 GB com a GPU em 4,24 -> 4,46 GB em 5 s, e o lmkd matou ~4 s depois; rss 4,3 GB e swap 0,97 GB, sem o sintoma da rodada sem `pageout`. As amostras de 30 s não pegam esse pico.
 - **Próximo teste (22/12, em andamento):** religar uma opção por vez, começando por `SOTC_STAGING_LARGE_CAP_MB=128` (a duvidosa), até um conjunto passar 2 × 45 min.
@@ -641,3 +642,18 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
 - **Terceira queda na mesma função (22/12 05:16:30, BPE JobWorkerTh):** pilha com 0x60564d41 e 0x60566796; entidade r13 = 0x10c3900670, objeto = entidade + 0x40 e ponteiro lixo 0x411cc08341e45da8 (dois floats, ~9,8 e ~28,5). A página 0x10c3900000 ficou sem acesso (extra 0) 0,119 s antes e voltou a leitura (extra 0x1) **0,038 s antes** da queda. Em volta da entidade há dados com cara de floats. Já são 3 das 4 quedas analisadas com esse sinal; a causa continua hipótese. Dados: `col/queda_051630`.
 - **Sem `pageout` o jogo morre em ~4,5 min depois de cada reabertura (22/12):** as 4 mortes vieram em sequência, sempre com a memória do jogo quase toda na RAM (rss 6,5 GB, swap 0,02 GB). O MADV_COLD roda e devolve 0, mas quase nada vai para o swap até a falta de memória chegar; o lmkd cita "min watermark is breached and swap is low". As opções eram as mesmas nas 6 aberturas (conferido no log). A 1ª abertura, com 0,6 GB em swap aos 3 min, não morreu por memória até o SIGSEGV.
 - **SIGSEGV de 22/12 06:23:30:** BPE JobWorkerTh, leitura de 0x30 com ponteiro nulo (rdi 0), pilha com 0x60a67715 e 0x60495d4c: outra função. A página do objeto (0x12c2f41000) foi liberada para escrita pela própria thread 0,044 s antes, sem leitura de volta recente (a última mudança para leitura foi 4,3 s antes). Dados: `col/queda_062330`. Placar: 3 das 5 quedas analisadas na função 0x60564ce0 com leitura de volta recente.
+
+### 7j. Meta nova: no máximo 6 GB de RAM física, picos incluídos (22/12/2026, em andamento)
+- **Medida (`SOTC_RAM_LOG=1`, 1 vez por segundo):** páginas do memfd na RAM (mincore) + GPU (kgsl `kernel`) + RssAnon + RssFile. O RSS não serve: conta duas vezes a memória do jogo, mapeada em dois endereços. Aos ~28 min o total real era ~5,1 GB (soma bruta 6,3); no começo da demonstração chega a **8,7 GB** (jogo 3,5 + GPU 3,1 + heap 1,3).
+- **A memória fria nunca alcançou as páginas do jogo mapeadas duas vezes:** MADV_COLD/PAGEOUT pulam página sem entrada na vista usada ou com mais de um mapeamento. Prova no Odin (kernel 6.6, 16 MB): 0 de 4096 páginas saíram; soltando antes a outra vista, 4096 de 4096, e voltaram certas.
+- **Swap do Odin:** zram de 6,0 GB (lzo-rle, ~1,65:1: 5,0 GB ocupam 3,1 GB de RAM) + `/data/swap.img` de 4 GB (prioridade 0, sem uso). Não são ~8 GB de zram. Cada GB tirado da RAM devolve só ~0,4 GB ao aparelho.
+- **Tamanho da página de arena** (8 min por tamanho, 1 rodada cada, LOD 3 + staging 128 + memória fria; médias após ~100 s):
+  | página | em uso / reservado | GPU média (máx.) MB | RAM média (máx.) MB | FPS | >50 ms / 5 s | pior ms | vivas | fusões | mortes |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 1024 KiB | 868 / 1736 (50%) | 3459 (4120) | 7239 (8283) | 28,3 | 6,1 | 470 | 724 | 40 | 0 |
+  | 512 KiB | 988 / 1547 (64%) | 3059 (3743) | 7794 (8606) | 28,7 | 4,6 | 565 | 718 | 75 | 1 por memória (10:23:42) |
+  | 256 KiB | 944 / 1407 (67%) | 2946 (3609) | 7789 (8381) | 28,7 | 5,0 | 525 | 751 | 1270 | 0 |
+  | 128 KiB | 919 / 1283 (72%) | 2865 (3696) | 7852 (8393) | 28,6 | 5,2 | 376 | 833 | 2249 | 0 |
+  | 64 KiB | 859 / 1177 (73%) | 2783 (3528) | 7790 (8511) | 29,0 | 4,5 | 227 | 800 | 1924 | 0 |
+- **`SOTC_RAM_BUDGET_MB=6144` + arena 256 KiB (1ª versão), 8 min:** RAM média 5395 MB, 3 s acima de 6 GB (pico 7036 na carga aos 81 s), 0 quedas, mas FPS 25,7 e pior quadro 1,7 s: tirava páginas em uso (16 GB para o swap em 4 min).
+- **Heap nativo (heapprofd na abertura, 1151 MB vivos aos 71 s):** cache de shaders: 252 MB dos arquivos lidos na abertura e guardados de propósito, ~190 MB em módulos do driver, ~130 MB em `LoadPipelineStage`; ~100 MB em mutex por página (`PageManager`); 58 MB em buffers de leitura de 2 threads.

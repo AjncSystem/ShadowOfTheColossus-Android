@@ -718,6 +718,7 @@ static int pool(void) {
  * them out at once (MADV_PAGEOUT) instead. Checked every 500 ms, acted on at most every 10 s, in 64 MiB pieces. */
 static void *guest_cold_thread(void *arg) {
     (void)arg;
+    { const char *b=getenv("SOTC_RAM_BUDGET_MB"); if (b && strtoull(b,NULL,10)) return NULL; } /* the budget replaces it */
     const char *v=getenv("SOTC_GUEST_COLD_MB"), *m=getenv("SOTC_GUEST_COLD_MODE");
     const uint64_t threshold=(v ? strtoull(v,NULL,10) : 640ull)<<20;
     const int advice=(m && !strcmp(m,"pageout")) ? 21 /* MADV_PAGEOUT */ : 20 /* MADV_COLD */;
@@ -754,6 +755,9 @@ static void *guest_cold_thread(void *arg) {
     return NULL;
 }
 #endif
+#if defined(__linux__) && !defined(_WIN32)
+static void *ram_budget_thread(void *arg);
+#endif
 /* Direct memory occupies [0,POOL_SIZE) of the memfd, flexible memory [POOL_SIZE,+FLEX_SPAN). */
 static int pool(void) {
     if (pool_fd>=0) return 0;
@@ -765,6 +769,7 @@ static int pool(void) {
     backing_base=view;
 #if defined(__linux__) && !defined(_WIN32)
     { pthread_t cold; if (!pthread_create(&cold,NULL,guest_cold_thread,NULL)) pthread_detach(cold); }
+    { pthread_t ram; if (!pthread_create(&ram,NULL,ram_budget_thread,NULL)) pthread_detach(ram); }
 #endif
     return 0;
 }
@@ -2231,4 +2236,4 @@ void runtime_memory_report(void) {
     printf("Runtime: flexible maps=%zu, in use=%" PRIu64 ", protects=%zu, queries=%zu, regions=%zu\n",
            flexible_maps, flexible_bytes, protects, queries, vma_count);
 }
-
+#include "runtime_ram_budget.inc"

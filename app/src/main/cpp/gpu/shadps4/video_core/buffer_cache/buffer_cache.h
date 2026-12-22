@@ -56,7 +56,7 @@ class BufferCache {
     /// (BB_NONSPARSE_ARENAS) are committed in full when made, so their pages are small
     /// (BB_NONSPARSE_ARENA_MB, 16 by default): the page size is set at construction.
     static constexpr u64 MAX_ARENA_PAGE_BITS = 32;
-    static constexpr u64 MIN_BACKED_PAGE_BITS = 19; // 512 KiB (sotc-android: BB_NONSPARSE_ARENA_MB/KB, 09/12)
+    static constexpr u64 MIN_BACKED_PAGE_BITS = 16; // 64 KiB, one block (sotc-android: BB_NONSPARSE_ARENA_MB/KB, 09/12)
     u64 ARENA_PAGE_BITS = MAX_ARENA_PAGE_BITS;
     u64 ARENA_PAGE_SIZE = u64{1} << MAX_ARENA_PAGE_BITS;
     u64 NUM_ARENA_PAGES = u64{1} << (ADDRESS_SPACE_BITS - MAX_ARENA_PAGE_BITS);
@@ -421,7 +421,23 @@ private:
     u64 unwaited_bind_tick{}; ///< sotc: SubmitArenaBindsNow's tick the graphics queue owes a wait
     bool gather_hot_off{};    ///< sotc: GatherDownloads without hot regions (cull readbacks)
 
-    std::vector<const Buffer*> address_space;
+    /// sotc-android: calloc'd: with 64-128 KiB pages a filled vector held 64-128 MiB of zeros in RAM.
+    struct ArenaTable {
+        const Buffer** pages{};
+        ~ArenaTable() {
+            std::free(pages);
+        }
+        void Reset(u64 count) {
+            std::free(pages);
+            pages = static_cast<const Buffer**>(std::calloc(count, sizeof(const Buffer*)));
+        }
+        const Buffer*& operator[](u64 page) {
+            return pages[page];
+        }
+        const Buffer* operator[](u64 page) const {
+            return pages[page];
+        }
+    } address_space;
     std::deque<Buffer> arenas;
     std::vector<ArenaBinds> pending_binds;
 
@@ -431,6 +447,7 @@ private:
     /// allocation, no bind, no unbind; only the BDA page table changes.
     bool non_sparse_arenas{};
     u64 backed_arena_bytes{};
+    u64 live_arenas{}, arena_merges{}, arena_merge_bytes{}; ///< sotc-android: "SOTC ARENA FILL" line
     u64 max_backed_arena_bytes{};
     /// sotc: how many arenas are backed by an imported chunk (MemoryType::Imported); 0 when the
     /// import is off, so the staleness checks cost nothing there.

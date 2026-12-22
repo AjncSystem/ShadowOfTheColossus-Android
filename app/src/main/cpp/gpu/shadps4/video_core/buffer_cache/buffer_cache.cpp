@@ -156,14 +156,14 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
             NUM_ARENA_PAGES = u64{1} << (ADDRESS_SPACE_BITS - ARENA_PAGE_BITS);
             std::fprintf(stderr,
                          "Buffer cache: no sparse binding (%s): arenas own their memory, pages of "
-                         "%llu MiB (allocation limit %llu MiB)\n",
+                         "%llu KiB (allocation limit %llu MiB)\n",
                          !has_sparse ? "the driver has none"
                          : env && *env ? "BB_NONSPARSE_ARENAS=1"
                                        : "Adreno default",
                          static_cast<unsigned long long>(ARENA_PAGE_SIZE >> 10),
                          static_cast<unsigned long long>(instance.MaxMemoryAllocationSize() >> 20));
         }
-        address_space.assign(NUM_ARENA_PAGES, nullptr);
+        address_space.Reset(NUM_ARENA_PAGES);
     }
     const vk::BufferCreateInfo probe_ci = {
         .flags = non_sparse_arenas ? vk::BufferCreateFlags{}
@@ -3182,6 +3182,11 @@ const Buffer* BufferCache::GetBackedArena(u64 first_block, u64 last_block) {
     SotcLoadCap::BeforeAllocate(); // sotc-android: SOTC_LOAD_CAP_MB (sotc_load_cap.h)
     const auto* new_arena = &arenas.emplace_back(instance, base_addr, size, MemoryType::Backed);
     backed_arena_bytes += size;
+    ++live_arenas;
+    if (merged) {
+        ++arena_merges;
+        arena_merge_bytes += size;
+    }
     std::fprintf(stderr,
                  "Buffer cache: arena guest 0x%llx-0x%llx with its own memory (%llu MiB%s); "
                  "%llu MiB in %zu arenas\n",
@@ -3388,10 +3393,9 @@ void BufferCache::ReleaseRetiredArenas() {
     while (!retired_arenas.empty() && scheduler.IsFree(retired_arenas.front().tick)) {
         const Buffer* old = retired_arenas.front().arena;
         retired_arenas.pop_front();
-        for (auto& arena : arenas) {
-            if (&arena != old || !arena.Handle()) {
-                continue;
-            }
+        // sotc-android: directly: a search over every arena ever made (20,000 after 30 min) was slower
+        // with each release, and small pages make many more.
+        if (auto& arena = *const_cast<Buffer*>(old); arena.Handle()) {
             if (arena.mem_type == MemoryType::Imported) {
                 --imported_arena_count; // the chunk stays with SotcGuestMemory
                 std::scoped_lock lock{imported_ranges_mutex};
@@ -3399,6 +3403,7 @@ void BufferCache::ReleaseRetiredArenas() {
                     arena.cpu_addr, arena.cpu_addr + arena.size_bytes);
             } else {
                 backed_arena_bytes -= arena.size_bytes;
+                --live_arenas;
                 released += arena.size_bytes;
             }
             // The VkBuffer always; its memory only when the arena owns it (MemoryType::Backed) —
@@ -3414,7 +3419,6 @@ void BufferCache::ReleaseRetiredArenas() {
                 Vulkan::SotcGuestMemory::FreeExact(arena.owned_import, arena.size_bytes);
                 arena.owned_import = nullptr;
             }
-            break;
         }
     }
     if (released) {
@@ -4301,9 +4305,12 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
             for (const Backing& range : resident_ranges) {
                 blocks += range.end - range.start;
             }
-            std::fprintf(stderr, "SOTC ARENA FILL: %llu MiB resident in %llu MiB of %zu arenas\n",
+            std::fprintf(stderr, "SOTC ARENA FILL: %llu MiB resident in %llu MiB of %llu live arenas (%zu made, %llu merges into %llu MiB)\n",
                          static_cast<unsigned long long>((blocks << block_shift) >> 20),
-                         static_cast<unsigned long long>(backed_arena_bytes >> 20), arenas.size());
+                         static_cast<unsigned long long>(backed_arena_bytes >> 20),
+                         static_cast<unsigned long long>(live_arenas), arenas.size(),
+                         static_cast<unsigned long long>(arena_merges),
+                         static_cast<unsigned long long>(arena_merge_bytes >> 20));
         }
     }
     const u64 resident = non_sparse_arenas ? backed_arena_bytes : ArenaUsedBytes();

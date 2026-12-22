@@ -12,6 +12,9 @@
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 
+#ifdef __ANDROID__
+#include <malloc.h>
+#endif
 #include <miniz.h>
 
 #include <algorithm>
@@ -700,6 +703,15 @@ void DataBase::FinishPreload() {
     // there. Dropping them sent every later lookup to the disk, one small file at a time, while
     // the game loaded a save from the same hard disk: the game stood still for 27 s (22 Oct).
     prefetch_active = false;
+#ifdef __ANDROID__
+    // sotc-android: not here: they held ~250 MB of the 12 GB the CPU and the GPU share (heapprofd,
+    // 22/12), and the phone's storage reads a small file in well under a millisecond.
+    // SOTC_SHADER_PREFETCH_KEEP=1 keeps them.
+    if (const char* v = std::getenv("SOTC_SHADER_PREFETCH_KEEP"); !v || v[0] != '1') {
+        prefetched.clear();
+        mallopt(M_PURGE, 0);
+    }
+#endif
     if (EmulatorSettings.IsPipelineCacheArchived()) {
         mz_zip_writer_init_from_reader(&zip_ar, cache_path.string().c_str());
         ar_is_read_only = false;
