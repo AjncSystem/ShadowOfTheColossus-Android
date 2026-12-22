@@ -667,3 +667,15 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
   | orçamento de 12 GB: só a varredura, nada tirado (v99) | 7611 (8431) | todos após 60 s | 27,8 | 9,3 | 207 | 0 |
 - **Quem custa FPS é a varredura, não o swap:** sem tirar nada ela já dobra os quadros acima de 50 ms (1 rodada). Em teste: recuo por bloco de 64 KiB (`SOTC_RAM_BACKOFF`, padrão 16) e reação em 250 ms nas cargas.
 - **Só soltar os arquivos de shader e os buffers de leitura não basta:** heap nativo ainda ~1,07 GB na RAM sem orçamento. Desligam com `SOTC_SHADER_PREFETCH_KEEP=1` e `SOTC_BOUNCE_KEEP=1`.
+- **Temperatura (22/12 12:10):** depois de horas de rodadas seguidas o Odin estava a 52-55 °C por fora (sensor `skin`), estado térmico 3 ("severo", a partir de 50 °C), sem a frequência da CPU cair (2,2 GHz). Daqui em diante cada rodada começa com 42 °C ou menos (~6 min parado), com a temperatura registrada a cada 20 s, e o jogo é fechado se o estado passar de 3. As comparações de FPS das duas tabelas acima (arenas e orçamento) foram feitas sem esse controle: valem para RAM, ficam em aberto para FPS.
+- **Controles a frio** (início 41,9-42,0 °C, fim 54-56 °C, 8 min, arena 64 KiB):
+  | rodada | FPS | >50 ms / 5 s | 1% low | RAM média (máx.) MB |
+  |---|---|---|---|---|
+  | sem orçamento, 1ª (k0) | 28,9 | 4,6 | 14,1 | 7439 (8142) |
+  | orçamento de 12 GB sem varredura (kns) | 29,1 | 3,7 | 15,9 | 7723 (8423) |
+  | orçamento de 12 GB com varredura e recuo (k99) | 27,6 | 8,4 | 11,0 | 7906 (8401) |
+  | sem orçamento, 2ª (k1) | 28,9 | 4,7 | 14,3 | 7401 (8037) |
+  | sem orçamento, a quente, 52-56 °C (kq) | 28,4 | 5,4 | 13,7 | 7733 (8525) |
+- **Confirmado: a varredura custa ~1,4 FPS e dobra os quadros lentos; o calor pesa ~0,5 FPS.** O recuo por bloco não resolveu (5 vezes menos páginas soltas, mesmo FPS). O tempo a mais nos quadros lentos é a GPU parada esperando o jogo (80 contra 39-48 ms por 5 s).
+- **Recuo + reação em 250 ms** (sem controle de temperatura): 6144 MB: média 5096, pico 6681, 1 s acima, 26,8 FPS; tirando 1300 MB antes: 4763, 6653, 1 s, 26,6 FPS. O pico que sobra é a 1ª carga do cenário (~70 s).
+- **Em teste:** varredura por amostra (1 página por bloco de 64 KiB em uso; o bloco inteiro só depois de 2 ciclos parado). `SOTC_RAM_SCAN_DROP=0` só lê as tabelas, para medir.

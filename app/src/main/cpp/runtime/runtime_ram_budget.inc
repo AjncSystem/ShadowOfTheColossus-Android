@@ -17,15 +17,19 @@
 #define RB_PAGE UINT64_C(4096)
 #define RB_PIECE (UINT64_C(16)<<20)
 #define RB_PIECE_PAGES (RB_PIECE/RB_PAGE)
-static unsigned char *rb_age;      /* cycles since the last touch, per 4 KiB page of the pool */
-static unsigned char *rb_touched;  /* seen in this cycle */
-/* Per 64 KiB (what one fault maps back, fault_around_bytes): cycles until its entries are dropped again, and
- * the interval, doubled each time it was found in use. Dropping everything each cycle cost the game a
- * fault per 64 KiB of its working set: frames over 50 ms went from 4.7 to 9.3 per 5 s with nothing
- * paged out (22/12). SOTC_RAM_BACKOFF=1 drops everything each cycle again. */
+/* All per chunk of 64 KiB. A write fault on a shared mapping maps back 4 KiB, so dropping whole chunks in use
+ * cost the game's threads thousands of faults per cycle: 29.0 -> 27.6 FPS and twice the frames over 50 ms
+ * with nothing paged out, same temperature (22/12). A chunk in use now loses one page, another one each
+ * time, and whole chunks go only once the sampled page stayed untouched. */
 #define RB_CHUNK_PAGES 16u
-static unsigned char *rb_wait, *rb_interval;
+#define RB_WHOLE 2u                 /* idle cycles after which the whole chunk is dropped */
+#define RB_IDLE (RB_WHOLE+2u)       /* ... and after which nothing can have an entry: may be paged out */
+static unsigned char *rb_age;      /* cycles since the last touch */
+static unsigned char *rb_hit;      /* seen in this cycle */
+static unsigned char *rb_probe;    /* the page sampled */
+static unsigned char *rb_wait, *rb_interval; /* cycles until the next look; doubled each time it was in use (SOTC_RAM_BACKOFF) */
 static uint64_t rb_dropped;        /* bytes of mappings whose entries were dropped in this cycle */
+static int rb_drop=1;              /* SOTC_RAM_SCAN_DROP=0: reads the tables only (to measure the cost) */
 static uint64_t rb_entries[RB_PIECE_PAGES];
 static unsigned char rb_core[RB_PIECE_PAGES];
 static int rb_pagemap=-1;
@@ -42,24 +46,38 @@ static uint64_t rb_field(const char *path, const char *name) { /* bytes of a "Na
     fclose(f);
     return (uint64_t)v<<10;
 }
-/* Marks the pages of [at,at+len) (pool offset phys) that have an entry and drops the entries. */
+/* Looks at the chunks of [at,at+len) (pool offset phys) that are due and drops their entries. */
+static void rb_drop_pages(uintptr_t at, size_t from, size_t to) {
+    if (!rb_drop) return;
+    madvise((void *)(at+from*RB_PAGE),(to-from)*RB_PAGE,MADV_DONTNEED); rb_dropped+=(to-from)*RB_PAGE;
+}
 static int rb_scan(uintptr_t at, uint64_t len, uint64_t phys) {
     const size_t pages=len/RB_PAGE;
     if (pread(rb_pagemap,rb_entries,pages*8,(off_t)(at/RB_PAGE*8))!=(ssize_t)(pages*8)) return -1;
-    const uint64_t first=phys/RB_PAGE;
-    size_t from=0; int open=0, any=0; /* runs of pages to drop, joined */
+    const uint64_t first=phys/RB_PAGE, before=rb_dropped;
+    size_t from=0; int open=0; /* run of whole chunks to drop, joined */
     for (size_t p=0;p<pages;) {
         const uint64_t chunk=(first+p)/RB_CHUNK_PAGES;
-        size_t e=p+(RB_CHUNK_PAGES-(first+p)%RB_CHUNK_PAGES); if (e>pages) e=pages;
-        int present=0;
-        for (size_t q=p;q<e;++q) if (rb_entries[q]>>63) { rb_touched[first+q]=1; present=1; }
-        const int drop=present && !rb_wait[chunk];
-        if (drop && !open) { from=p; open=1; }
-        if (!drop && open) { madvise((void *)(at+from*RB_PAGE),(p-from)*RB_PAGE,MADV_DONTNEED); rb_dropped+=(p-from)*RB_PAGE; open=0; any=1; }
+        const size_t start=(first+p)%RB_CHUNK_PAGES;
+        size_t e=p+(RB_CHUNK_PAGES-start); if (e>pages) e=pages;
+        int whole=0;
+        if (!rb_wait[chunk]) {
+            if (rb_age[chunk]>=RB_WHOLE) {
+                for (size_t q=p;q<e && !whole;++q) whole=(int)(rb_entries[q]>>63);
+                /* the first whole drop finds what was touched before the samples: not a use */
+                if (whole && rb_age[chunk]>RB_WHOLE) rb_hit[chunk]=1;
+            } else {
+                const size_t now=rb_probe[chunk], next=(now+5)%RB_CHUNK_PAGES;
+                if (now>=start && now-start<e-p && rb_entries[p+now-start]>>63) rb_hit[chunk]=1;
+                if (next>=start && next-start<e-p && rb_entries[p+next-start]>>63) rb_drop_pages(at,p+next-start,p+next-start+1);
+            }
+        }
+        if (whole && !open) { from=p; open=1; }
+        if (!whole && open) { rb_drop_pages(at,from,p); open=0; }
         p=e;
     }
-    if (open) { madvise((void *)(at+from*RB_PAGE),(pages-from)*RB_PAGE,MADV_DONTNEED); rb_dropped+=(pages-from)*RB_PAGE; any=1; }
-    return any;
+    if (open) rb_drop_pages(at,from,pages);
+    return rb_dropped!=before;
 }
 static uint64_t rb_resident(uint64_t total) {
     uint64_t pages=0;
@@ -73,14 +91,15 @@ static uint64_t rb_resident(uint64_t total) {
 /* Pages out idle pages at least [age] cycles old, at most [want] bytes; returns the bytes asked. */
 static uint64_t rb_page_out(unsigned char *view, uint64_t total, unsigned age, uint64_t want, uint64_t *cursor) {
     uint64_t done=0;
+    if (age<RB_IDLE) age=RB_IDLE;
     for (uint64_t seen=0; seen<total && done<want; seen+=RB_PIECE) {
         const uint64_t off=*cursor, len=total-off<RB_PIECE ? total-off : RB_PIECE;
         *cursor=off+RB_PIECE>=total ? 0 : off+RB_PIECE;
-        const unsigned char *a=rb_age+off/RB_PAGE;
+        const unsigned char *a=rb_age+off/RB_PAGE/RB_CHUNK_PAGES;
         if (mincore(backing_base+off,len,rb_core)) continue;
         for (size_t p=0;p<len/RB_PAGE;) {
-            if (!(rb_core[p]&1) || a[p]<age) { ++p; continue; }
-            size_t e=p; while (e<len/RB_PAGE && (rb_core[e]&1) && a[e]>=age) ++e;
+            if (!(rb_core[p]&1) || a[p/RB_CHUNK_PAGES]<age) { ++p; continue; }
+            size_t e=p; while (e<len/RB_PAGE && (rb_core[e]&1) && a[e/RB_CHUNK_PAGES]>=age) ++e;
             const uint64_t at=off+p*RB_PAGE, n=(e-p)*RB_PAGE;
             if (!madvise(view+at,n,22 /* MADV_POPULATE_READ */)) {
                 madvise(view+at,n,21 /* MADV_PAGEOUT */);
@@ -121,10 +140,11 @@ static void *ram_budget_thread(void *arg) {
     unsigned char *view=NULL;
     if (budget) {
         rb_pagemap=open("/proc/self/pagemap",O_RDONLY|O_CLOEXEC);
-        rb_age=calloc(total/RB_PAGE,1); rb_touched=calloc(total/RB_PAGE,1);
-        rb_wait=calloc(total/RB_PAGE/RB_CHUNK_PAGES+1,1); rb_interval=calloc(total/RB_PAGE/RB_CHUNK_PAGES+1,1);
+        const size_t chunks=total/RB_PAGE/RB_CHUNK_PAGES+1;
+        rb_age=calloc(chunks,1); rb_hit=calloc(chunks,1); rb_probe=calloc(chunks,1); rb_wait=calloc(chunks,1); rb_interval=calloc(chunks,1);
+        const char *dr=getenv("SOTC_RAM_SCAN_DROP"); rb_drop=!dr || dr[0]!='0';
         void *v=mmap(NULL,total,PROT_READ,MAP_SHARED|MAP_NORESERVE,pool_fd,0);
-        if (rb_pagemap<0 || !rb_age || !rb_touched || !rb_wait || !rb_interval || v==MAP_FAILED) { fprintf(stderr,"SOTC RAM: budget off, setup failed (pagemap %d, errno %d)\n",rb_pagemap,errno); return NULL; }
+        if (rb_pagemap<0 || !rb_age || !rb_hit || !rb_probe || !rb_wait || !rb_interval || v==MAP_FAILED) { fprintf(stderr,"SOTC RAM: budget off, setup failed (pagemap %d, errno %d)\n",rb_pagemap,errno); return NULL; }
         view=v;
     }
     char gpu_path[96]; snprintf(gpu_path,sizeof gpu_path,"/sys/class/kgsl/kgsl/proc/%d/kernel",(int)getpid());
@@ -167,17 +187,15 @@ static void *ram_budget_thread(void *arg) {
             for (uint64_t off=0;off<total;off+=RB_PIECE) if (rb_scan((uintptr_t)backing_base+off,total-off<RB_PIECE ? total-off : RB_PIECE,off)>0) nanosleep(&gap,NULL);
             for (uint64_t k=0;k<total/RB_PAGE/RB_CHUNK_PAGES;++k) {
                 if (rb_wait[k]) { --rb_wait[k]; continue; }
-                int hot=0;
-                for (unsigned p=0;p<RB_CHUNK_PAGES;++p) hot|=rb_touched[k*RB_CHUNK_PAGES+p];
+                const int hot=rb_hit[k]; rb_hit[k]=0;
+                if (rb_age[k]<RB_WHOLE) rb_probe[k]=(unsigned char)((rb_probe[k]+5)%RB_CHUNK_PAGES);
+                if (hot) rb_age[k]=0; else if (rb_age[k]<255) ++rb_age[k];
                 unsigned n=hot ? (rb_interval[k] ? rb_interval[k]*2u : 1u) : 0u;
                 if (n>backoff) n=backoff;
                 rb_interval[k]=(unsigned char)n;
                 rb_wait[k]=(unsigned char)(n>1 ? n-1-(n>=4 ? (unsigned)((k*2654435761u)>>16)%(n/2) : 0) : 0); /* not all at once */
             }
             dropped=rb_dropped;
-            for (uint64_t p=0;p<total/RB_PAGE;++p) {
-                if (rb_touched[p]) { rb_age[p]=0; rb_touched[p]=0; } else if (rb_age[p]<255) ++rb_age[p];
-            }
             scan_ms=rb_ms()-t1; next_cycle=rb_ms()+cycle_ms;
         }
         const uint64_t growth=prev && used>prev ? (used-prev<(UINT64_C(800)<<20) ? used-prev : UINT64_C(800)<<20) : 0;
