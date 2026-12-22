@@ -19,6 +19,13 @@
 #define RB_PIECE_PAGES (RB_PIECE/RB_PAGE)
 static unsigned char *rb_age;      /* cycles since the last touch, per 4 KiB page of the pool */
 static unsigned char *rb_touched;  /* seen in this cycle */
+/* Per 64 KiB (what one fault maps back, fault_around_bytes): cycles until its entries are dropped again, and
+ * the interval, doubled each time it was found in use. Dropping everything each cycle cost the game a
+ * fault per 64 KiB of its working set: frames over 50 ms went from 4.7 to 9.3 per 5 s with nothing
+ * paged out (22/12). SOTC_RAM_BACKOFF=1 drops everything each cycle again. */
+#define RB_CHUNK_PAGES 16u
+static unsigned char *rb_wait, *rb_interval;
+static uint64_t rb_dropped;        /* bytes of mappings whose entries were dropped in this cycle */
 static uint64_t rb_entries[RB_PIECE_PAGES];
 static unsigned char rb_core[RB_PIECE_PAGES];
 static int rb_pagemap=-1;
@@ -39,10 +46,20 @@ static uint64_t rb_field(const char *path, const char *name) { /* bytes of a "Na
 static int rb_scan(uintptr_t at, uint64_t len, uint64_t phys) {
     const size_t pages=len/RB_PAGE;
     if (pread(rb_pagemap,rb_entries,pages*8,(off_t)(at/RB_PAGE*8))!=(ssize_t)(pages*8)) return -1;
-    int any=0;
-    for (size_t p=0;p<pages;++p) if (rb_entries[p]>>63) { rb_touched[phys/RB_PAGE+p]=1; any=1; }
-    if (any) madvise((void *)at,len,MADV_DONTNEED);
-    return 0;
+    const uint64_t first=phys/RB_PAGE;
+    size_t from=0; int open=0, any=0; /* runs of pages to drop, joined */
+    for (size_t p=0;p<pages;) {
+        const uint64_t chunk=(first+p)/RB_CHUNK_PAGES;
+        size_t e=p+(RB_CHUNK_PAGES-(first+p)%RB_CHUNK_PAGES); if (e>pages) e=pages;
+        int present=0;
+        for (size_t q=p;q<e;++q) if (rb_entries[q]>>63) { rb_touched[first+q]=1; present=1; }
+        const int drop=present && !rb_wait[chunk];
+        if (drop && !open) { from=p; open=1; }
+        if (!drop && open) { madvise((void *)(at+from*RB_PAGE),(p-from)*RB_PAGE,MADV_DONTNEED); rb_dropped+=(p-from)*RB_PAGE; open=0; any=1; }
+        p=e;
+    }
+    if (open) { madvise((void *)(at+from*RB_PAGE),(pages-from)*RB_PAGE,MADV_DONTNEED); rb_dropped+=(pages-from)*RB_PAGE; any=1; }
+    return any;
 }
 static uint64_t rb_resident(uint64_t total) {
     uint64_t pages=0;
@@ -105,14 +122,25 @@ static void *ram_budget_thread(void *arg) {
     if (budget) {
         rb_pagemap=open("/proc/self/pagemap",O_RDONLY|O_CLOEXEC);
         rb_age=calloc(total/RB_PAGE,1); rb_touched=calloc(total/RB_PAGE,1);
+        rb_wait=calloc(total/RB_PAGE/RB_CHUNK_PAGES+1,1); rb_interval=calloc(total/RB_PAGE/RB_CHUNK_PAGES+1,1);
         void *v=mmap(NULL,total,PROT_READ,MAP_SHARED|MAP_NORESERVE,pool_fd,0);
-        if (rb_pagemap<0 || !rb_age || !rb_touched || v==MAP_FAILED) { fprintf(stderr,"SOTC RAM: budget off, setup failed (pagemap %d, errno %d)\n",rb_pagemap,errno); return NULL; }
+        if (rb_pagemap<0 || !rb_age || !rb_touched || !rb_wait || !rb_interval || v==MAP_FAILED) { fprintf(stderr,"SOTC RAM: budget off, setup failed (pagemap %d, errno %d)\n",rb_pagemap,errno); return NULL; }
         view=v;
     }
     char gpu_path[96]; snprintf(gpu_path,sizeof gpu_path,"/sys/class/kgsl/kgsl/proc/%d/kernel",(int)getpid());
-    /* Pages idle for 8 cycles go early, so that an area load finds room: 1.2 GB of guest memory and
-     * 0.8 GB of GPU memory came within 3 s (22/12), faster than the swap takes pages out. */
-    const uint64_t early=budget>(UINT64_C(1536)<<20) ? budget-(UINT64_C(1536)<<20) : target;
+    /* Pages idle for SOTC_RAM_EARLY_AGE cycles go SOTC_RAM_EARLY_MB before the budget, so that an area
+     * load finds room (1.2 GB of guest memory and 0.8 GB of GPU memory came within 3 s). 1536 MB and
+     * 8 cycles held 6.18 GB but swapped 22 GB in 6 min: 29 -> 25.7 FPS (22/12). */
+    const char *eh=getenv("SOTC_RAM_EARLY_MB"), *ea=getenv("SOTC_RAM_EARLY_AGE");
+    const uint64_t head=(eh ? strtoull(eh,NULL,10) : 900ull)<<20;
+    unsigned early_age=ea ? (unsigned)strtoul(ea,NULL,10) : 15u;
+    if (early_age<1) early_age=1; else if (early_age>255) early_age=255;
+    const uint64_t early=budget>head ? budget-head : target;
+    const char *bo=getenv("SOTC_RAM_BACKOFF");
+    unsigned backoff=bo ? (unsigned)strtoul(bo,NULL,10) : 16u;
+    if (backoff<1) backoff=1; else if (backoff>64) backoff=64;
+    const struct timespec gap={0,500000}; /* between pieces: the faults come spread, not in one frame */
+    uint64_t prev=0, next_log=0, dropped=0;
     const uint64_t heap_every=300000; uint64_t next_heap=rb_ms()+20000;
     uint64_t next_cycle=rb_ms()+cycle_ms, cursor=0, peak=0, sum=0, count=0, out_total=0, over=0;
     for (;;) {
@@ -122,6 +150,7 @@ static void *ram_budget_thread(void *arg) {
         const uint64_t used=guest+gpu+anon+file;
         uint64_t scan_ms=0, out=0, out_ms=0;
         if (budget && t1>=next_cycle) {
+            rb_dropped=0;
             for (uintptr_t at=0;;) { /* guest mappings, one piece per hold of the table lock */
                 read_lock();
                 size_t i=vma_index(at);
@@ -130,22 +159,35 @@ static void *ram_budget_thread(void *arg) {
                 const Vma v=V(i);
                 const uintptr_t start=v.start>at ? v.start : at;
                 const uint64_t len=v.end-start<RB_PIECE ? v.end-start : RB_PIECE;
-                rb_scan(start,len,v.phys+(start-v.start));
+                const int any=rb_scan(start,len,v.phys+(start-v.start));
                 read_unlock();
+                if (any>0) nanosleep(&gap,NULL);
                 at=start+len;
             }
-            for (uint64_t off=0;off<total;off+=RB_PIECE) rb_scan((uintptr_t)backing_base+off,total-off<RB_PIECE ? total-off : RB_PIECE,off);
+            for (uint64_t off=0;off<total;off+=RB_PIECE) if (rb_scan((uintptr_t)backing_base+off,total-off<RB_PIECE ? total-off : RB_PIECE,off)>0) nanosleep(&gap,NULL);
+            for (uint64_t k=0;k<total/RB_PAGE/RB_CHUNK_PAGES;++k) {
+                if (rb_wait[k]) { --rb_wait[k]; continue; }
+                int hot=0;
+                for (unsigned p=0;p<RB_CHUNK_PAGES;++p) hot|=rb_touched[k*RB_CHUNK_PAGES+p];
+                unsigned n=hot ? (rb_interval[k] ? rb_interval[k]*2u : 1u) : 0u;
+                if (n>backoff) n=backoff;
+                rb_interval[k]=(unsigned char)n;
+                rb_wait[k]=(unsigned char)(n>1 ? n-1-(n>=4 ? (unsigned)((k*2654435761u)>>16)%(n/2) : 0) : 0); /* not all at once */
+            }
+            dropped=rb_dropped;
             for (uint64_t p=0;p<total/RB_PAGE;++p) {
                 if (rb_touched[p]) { rb_age[p]=0; rb_touched[p]=0; } else if (rb_age[p]<255) ++rb_age[p];
             }
             scan_ms=rb_ms()-t1; next_cycle=rb_ms()+cycle_ms;
         }
-        if (budget && used>early) {
+        const uint64_t growth=prev && used>prev ? (used-prev<(UINT64_C(800)<<20) ? used-prev : UINT64_C(800)<<20) : 0;
+        prev=used;
+        if (budget && used+growth>early) {
             const uint64_t t2=rb_ms();
             /* pages used seconds ago only when over: taking them earlier swapped the working set
              * in and out (22/12: 16 GB in 4 min, 29 -> 26 FPS) */
-            out=rb_page_out(view,total,8,used-early,&cursor);
-            if (used>target+out) out+=rb_page_out(view,total,3,used-target-out,&cursor);
+            out=rb_page_out(view,total,early_age,used+growth-early,&cursor);
+            if (used+growth>target+out) out+=rb_page_out(view,total,3,used+growth-target-out,&cursor); /* a load: room for its next second */
             if (used>budget+out) out+=rb_page_out(view,total,1,used-budget-out,&cursor);
             if (used>target && t2>=next_heap && anon>(UINT64_C(700)<<20)) {
                 const uint64_t h=rb_heap_out(); next_heap=rb_ms()+heap_every;
@@ -155,16 +197,16 @@ static void *ram_budget_thread(void *arg) {
             out_ms=rb_ms()-t2; out_total+=out;
         }
         if (used>peak) peak=used;
-        if (budget && used>budget) ++over;
-        sum+=used; ++count;
-        if (log) fprintf(stderr,"SOTC RAM: %llu MiB = guest %llu + gpu %llu + anon %llu + file %llu; peak %llu, mean %llu, over %llu/%llu s; out %llu MiB in %llu ms (total %llu); scan %llu ms, count %llu ms; device free %llu, avail %llu, file cache %llu\n",
+        const int tick=t0>=next_log; /* the counters stay one per second; the peak sees every sample */
+        if (tick) { next_log=t0+990; sum+=used; ++count; if (budget && used>budget) ++over; }
+        if (log && tick) fprintf(stderr,"SOTC RAM: %llu MiB = guest %llu + gpu %llu + anon %llu + file %llu; peak %llu, mean %llu, over %llu/%llu s; out %llu MiB in %llu ms (total %llu); scan %llu ms (dropped %llu MiB), count %llu ms; device free %llu, avail %llu, file cache %llu\n",
                          (unsigned long long)(used>>20),(unsigned long long)(guest>>20),(unsigned long long)(gpu>>20),(unsigned long long)(anon>>20),(unsigned long long)(file>>20),
                          (unsigned long long)(peak>>20),(unsigned long long)(sum/count>>20),(unsigned long long)over,(unsigned long long)count,
-                         (unsigned long long)(out>>20),(unsigned long long)out_ms,(unsigned long long)(out_total>>20),(unsigned long long)scan_ms,(unsigned long long)(t1-t0),
+                         (unsigned long long)(out>>20),(unsigned long long)out_ms,(unsigned long long)(out_total>>20),(unsigned long long)scan_ms,(unsigned long long)(dropped>>20),(unsigned long long)(t1-t0),
                          (unsigned long long)(rb_field("/proc/meminfo","MemFree:")>>20),(unsigned long long)(rb_field("/proc/meminfo","MemAvailable:")>>20),
                          (unsigned long long)((rb_field("/proc/meminfo","Active(file):")+rb_field("/proc/meminfo","Inactive(file):"))>>20));
-        const uint64_t spent=rb_ms()-t0;
-        if (spent<1000) { struct timespec s={0,(long)(1000-spent)*1000000}; if (s.tv_nsec>999999999) s.tv_nsec=999999999; nanosleep(&s,NULL); }
+        const uint64_t spent=rb_ms()-t0, period=budget && used+growth>target ? 250 : 1000;
+        if (spent<period) { struct timespec s={0,(long)(period-spent)*1000000}; if (s.tv_nsec>999999999) s.tv_nsec=999999999; nanosleep(&s,NULL); }
     }
     return NULL;
 }

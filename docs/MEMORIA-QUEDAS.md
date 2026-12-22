@@ -657,3 +657,13 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
   | 64 KiB | 859 / 1177 (73%) | 2783 (3528) | 7790 (8511) | 29,0 | 4,5 | 227 | 800 | 1924 | 0 |
 - **`SOTC_RAM_BUDGET_MB=6144` + arena 256 KiB (1ª versão), 8 min:** RAM média 5395 MB, 3 s acima de 6 GB (pico 7036 na carga aos 81 s), 0 quedas, mas FPS 25,7 e pior quadro 1,7 s: tirava páginas em uso (16 GB para o swap em 4 min).
 - **Heap nativo (heapprofd na abertura, 1151 MB vivos aos 71 s):** cache de shaders: 252 MB dos arquivos lidos na abertura e guardados de propósito, ~190 MB em módulos do driver, ~130 MB em `LoadPipelineStage`; ~100 MB em mutex por página (`PageManager`); 58 MB em buffers de leitura de 2 threads.
+- **Orçamento de 6144 MB, arena de 64 KiB, heap nativo menor** (8 min, 1 rodada cada; "varredura" = soltar as entradas de página para ver o que é usado):
+  | rodada | RAM média (máx.) MB | s acima de 6 GB | FPS | >50 ms / 5 s | pior ms | quedas |
+  |---|---|---|---|---|---|---|
+  | sem orçamento (h64) | 7620 (8259) | todos após 60 s | 28,9 | 4,7 | 557 | 0 |
+  | tira cedo, 1536 MB antes, idade 8 (p64) | 4710 (6180) | 1 | 25,7 | 9,4 | 1228 | 1 SIGSEGV (11:09:04, ponteiro nulo + 0x10, retorno 0x6004968e; ponto novo) |
+  | 900 MB antes, idade 15 (e9) | 5096 (6514) | 3 | 27,3 | 8,9 | 472 | 0 |
+  | varredura a cada 10 s, margem 250 (c8) | 5251 (6415) | 8 | 27,1 | 8,5 | 786 | 0 |
+  | orçamento de 12 GB: só a varredura, nada tirado (v99) | 7611 (8431) | todos após 60 s | 27,8 | 9,3 | 207 | 0 |
+- **Quem custa FPS é a varredura, não o swap:** sem tirar nada ela já dobra os quadros acima de 50 ms (1 rodada). Em teste: recuo por bloco de 64 KiB (`SOTC_RAM_BACKOFF`, padrão 16) e reação em 250 ms nas cargas.
+- **Só soltar os arquivos de shader e os buffers de leitura não basta:** heap nativo ainda ~1,07 GB na RAM sem orçamento. Desligam com `SOTC_SHADER_PREFETCH_KEEP=1` e `SOTC_BOUNCE_KEEP=1`.
