@@ -29,6 +29,7 @@ static unsigned char *rb_hit;      /* seen in this cycle */
 static unsigned char *rb_probe;    /* the page sampled */
 static unsigned char *rb_wait, *rb_interval; /* cycles until the next look; doubled each time it was in use (SOTC_RAM_BACKOFF) */
 static uint64_t rb_dropped;        /* bytes of mappings whose entries were dropped in this cycle */
+static uint64_t rb_stuck;          /* bytes asked out that stayed, in all */
 static int rb_drop=1;              /* SOTC_RAM_SCAN_DROP=0: reads the tables only (to measure the cost) */
 static uint64_t rb_entries[RB_PIECE_PAGES];
 static unsigned char rb_core[RB_PIECE_PAGES];
@@ -79,14 +80,36 @@ static int rb_scan(uintptr_t at, uint64_t len, uint64_t phys) {
     if (open) rb_drop_pages(at,from,pages);
     return rb_dropped!=before;
 }
-static uint64_t rb_resident(uint64_t total) {
-    uint64_t pages=0;
+static uint64_t rb_resident(uint64_t total, int spread) {
+    uint64_t pages=0; const struct timespec gap={0,1000000};
     for (uint64_t off=0;off<total;off+=RB_PIECE) {
         const uint64_t len=total-off<RB_PIECE ? total-off : RB_PIECE;
         if (mincore(backing_base+off,len,rb_core)) continue;
         for (size_t p=0;p<len/RB_PAGE;++p) pages+=rb_core[p]&1;
+        if (spread) nanosleep(&gap,NULL);
     }
     return pages*RB_PAGE;
+}
+static int64_t rb_shmem(const char *gpu) { return (int64_t)rb_field("/proc/meminfo","Shmem:")-(int64_t)rb_number(gpu); }
+/* Guest memory in RAM without walking it: the device's Shmem, less the GPU memory
+ * (kgsl allocates from shmem too) and what is not ours (measured now and then).
+ * Walking it every second (mincore) was the whole cost of the budget: modes alternated every 40 s in
+ * one run, 29.9 FPS with nothing, 28.4 with the count alone, 29.8 dropping every mapping without it
+ * (22/12). SOTC_RAM_COUNT=1 walks it every second as before. */
+static uint64_t rb_guest(uint64_t total, const char *gpu, int log) {
+    static int64_t others; static uint64_t next;
+    const uint64_t now=rb_ms(); int64_t shmem=rb_shmem(gpu);
+    if (now>=next) {
+        const int64_t walked=(int64_t)rb_resident(total,1), after=rb_shmem(gpu);
+        const int64_t moved=after>shmem ? after-shmem : shmem-after;
+        if (!next || moved<(INT64_C(32)<<20)) { /* a load in the middle: keep the old one, try again soon */
+            const int64_t was=others; others=(shmem+after)/2-walked;
+            if (log) fprintf(stderr,"SOTC RAM: guest walked %lld MiB, shmem less gpu %lld, others %lld -> %lld\n",(long long)(walked>>20),(long long)(after>>20),(long long)(was>>20),(long long)(others>>20));
+            next=rb_ms()+120000;
+        } else next=rb_ms()+10000;
+        shmem=after;
+    }
+    return shmem>others ? (uint64_t)(shmem-others) : 0;
 }
 /* Pages out idle pages at least [age] cycles old, at most [want] bytes; returns the bytes asked. */
 static uint64_t rb_page_out(unsigned char *view, uint64_t total, unsigned age, uint64_t want, uint64_t *cursor) {
@@ -95,7 +118,9 @@ static uint64_t rb_page_out(unsigned char *view, uint64_t total, unsigned age, u
     for (uint64_t seen=0; seen<total && done<want; seen+=RB_PIECE) {
         const uint64_t off=*cursor, len=total-off<RB_PIECE ? total-off : RB_PIECE;
         *cursor=off+RB_PIECE>=total ? 0 : off+RB_PIECE;
-        const unsigned char *a=rb_age+off/RB_PAGE/RB_CHUNK_PAGES;
+        unsigned char *a=rb_age+off/RB_PAGE/RB_CHUNK_PAGES;
+        int idle=0; for (size_t k=0;k<(len/RB_PAGE+RB_CHUNK_PAGES-1)/RB_CHUNK_PAGES && !idle;++k) idle=a[k]>=age;
+        if (!idle) continue; /* the walk is what costs: only where something can go */
         if (mincore(backing_base+off,len,rb_core)) continue;
         for (size_t p=0;p<len/RB_PAGE;) {
             if (!(rb_core[p]&1) || a[p/RB_CHUNK_PAGES]<age) { ++p; continue; }
@@ -104,7 +129,12 @@ static uint64_t rb_page_out(unsigned char *view, uint64_t total, unsigned age, u
             if (!madvise(view+at,n,22 /* MADV_POPULATE_READ */)) {
                 madvise(view+at,n,21 /* MADV_PAGEOUT */);
                 madvise(view+at,n,MADV_DONTNEED); /* what the kernel kept: no third entry stays */
-                done+=n;
+                /* pages that cannot go (pinned by the GPU import) wait like pages in use: the same 50 MB
+                 * were asked for 4 times a second, 190 ms each (22/12) */
+                static unsigned char left[RB_PIECE_PAGES];
+                uint64_t kept=0;
+                if (!mincore(backing_base+at,n,left)) for (size_t q=p;q<e;++q) if (left[q-p]&1) { ++kept; a[q/RB_CHUNK_PAGES]=0; }
+                done+=n-kept*RB_PAGE; rb_stuck+=kept*RB_PAGE;
             }
             p=e;
         }
@@ -135,6 +165,7 @@ static void *ram_budget_thread(void *arg) {
     const uint64_t budget=(b ? strtoull(b,NULL,10) : 0ull)<<20, margin=(m ? strtoull(m,NULL,10) : 400ull)<<20;
     const uint64_t target=budget>margin ? budget-margin : budget/2, cycle_ms=(c ? strtoull(c,NULL,10) : 4ull)*1000;
     const int log=l && l[0]!='0';
+    const char *ct=getenv("SOTC_RAM_COUNT"); const int exact=ct && ct[0]=='1';
     if (!budget && !log) return NULL;
     const uint64_t total=POOL_SIZE+FLEX_SPAN;
     unsigned char *view=NULL;
@@ -165,7 +196,7 @@ static void *ram_budget_thread(void *arg) {
     uint64_t next_cycle=rb_ms()+cycle_ms, cursor=0, peak=0, sum=0, count=0, out_total=0, over=0;
     for (;;) {
         const uint64_t t0=rb_ms();
-        const uint64_t guest=rb_resident(total), t1=rb_ms();
+        const uint64_t guest=exact ? rb_resident(total,0) : rb_guest(total,gpu_path,log), t1=rb_ms();
         const uint64_t gpu=rb_number(gpu_path), anon=rb_field("/proc/self/status","RssAnon:"), file=rb_field("/proc/self/status","RssFile:");
         const uint64_t used=guest+gpu+anon+file;
         uint64_t scan_ms=0, out=0, out_ms=0;
@@ -217,10 +248,10 @@ static void *ram_budget_thread(void *arg) {
         if (used>peak) peak=used;
         const int tick=t0>=next_log; /* the counters stay one per second; the peak sees every sample */
         if (tick) { next_log=t0+990; sum+=used; ++count; if (budget && used>budget) ++over; }
-        if (log && tick) fprintf(stderr,"SOTC RAM: %llu MiB = guest %llu + gpu %llu + anon %llu + file %llu; peak %llu, mean %llu, over %llu/%llu s; out %llu MiB in %llu ms (total %llu); scan %llu ms (dropped %llu MiB), count %llu ms; device free %llu, avail %llu, file cache %llu\n",
+        if (log && tick) fprintf(stderr,"SOTC RAM: %llu MiB = guest %llu + gpu %llu + anon %llu + file %llu; peak %llu, mean %llu, over %llu/%llu s; out %llu MiB in %llu ms (total %llu, stayed %llu); scan %llu ms (dropped %llu MiB), count %llu ms; device free %llu, avail %llu, file cache %llu\n",
                          (unsigned long long)(used>>20),(unsigned long long)(guest>>20),(unsigned long long)(gpu>>20),(unsigned long long)(anon>>20),(unsigned long long)(file>>20),
                          (unsigned long long)(peak>>20),(unsigned long long)(sum/count>>20),(unsigned long long)over,(unsigned long long)count,
-                         (unsigned long long)(out>>20),(unsigned long long)out_ms,(unsigned long long)(out_total>>20),(unsigned long long)scan_ms,(unsigned long long)(dropped>>20),(unsigned long long)(t1-t0),
+                         (unsigned long long)(out>>20),(unsigned long long)out_ms,(unsigned long long)(out_total>>20),(unsigned long long)(rb_stuck>>20),(unsigned long long)scan_ms,(unsigned long long)(dropped>>20),(unsigned long long)(t1-t0),
                          (unsigned long long)(rb_field("/proc/meminfo","MemFree:")>>20),(unsigned long long)(rb_field("/proc/meminfo","MemAvailable:")>>20),
                          (unsigned long long)((rb_field("/proc/meminfo","Active(file):")+rb_field("/proc/meminfo","Inactive(file):"))>>20));
         const uint64_t spent=rb_ms()-t0, period=budget && used+growth>target ? 250 : 1000;

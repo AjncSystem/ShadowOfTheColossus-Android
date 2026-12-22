@@ -685,6 +685,25 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
   | 12 GB, por amostra (s99) | 7954 (8487) | 27,8 | 8,4 | 0 |
   | 12 GB, só lê as tabelas (r0) | 7902 (8633) | 28,8 | 4,9 | 1 SIGSEGV (13:49:12, sem soltar nem tirar página alguma; retorno 0x60048f74, mesma região do de 11:09) |
   | 6144 MB, por amostra (s6) | 5193 (6612), 4 s acima | 26,7 | 8,3 | 0 |
-- **Mecanismo (contadores por thread, 2 min, orçamento de 12 GB, nada tirado por nós):** soltando páginas, 295 faltas *maiores* por segundo (volta do swap; 106 na GpuDraw, 85 nas JobWorker); só lendo, 1 por segundo. Hipótese coerente com isso: sem a entrada de página o kernel deixa de ver o uso e o kswapd tira a página. Por isso soltar menos não ajudou. FPS 27,2 contra 28,8.
+- **Contadores por thread (2 min, orçamento de 12 GB, nada tirado por nós):** soltando páginas, 295 faltas *maiores* por segundo (volta do swap); só lendo, 1 por segundo. FPS 27,2 contra 28,8. ~~O swap seria a causa~~: refutado pelas duas rodadas seguintes.
+- **Mais folga não devolve FPS** (a frio, varredura por amostra): 7168 MB (x7): média 5775, pico 7473, 27,3 FPS, 7,5 quadros > 50 ms / 5 s, fechada aos 5 min 49 s por chegar a 60,17 °C; 6144 MB tirando 300 MB antes, margem 250 (x6): média 5447, pico 6380, 6 s acima, 27,4 FPS, 7,7. 0 quedas nas duas.
+- **CAUSA DO CUSTO: a contagem do medidor (`mincore` da memória do jogo inteira, 60-105 ms por segundo), não a varredura.** Modos alternados a cada 40 s e 37 s dentro da mesma rodada (2 × 8 min a frio, 12 GB, nada tirado; as duas rodadas concordam):
+  | modo | FPS | >50 ms / 5 s |
+  |---|---|---|
+  | nada | 29,9 | 0,2 |
+  | só conta | 28,4 | 5,6 |
+  | conta + lê as tabelas | 28,2 | 6,6 |
+  | conta + solta as vistas do jogo | 29,0 | 4,6 |
+  | conta + solta a vista do host | 28,4 | 6,1 |
+  | **lê e solta as duas, sem contar** | **29,8** | **0,3** |
+
+  Consequência: toda rodada desta seção com `SOTC_RAM_LOG=1`, controles incluídos, pagou essa contagem; os FPS das tabelas acima servem só para comparar entre si, e as conclusões "a varredura custa FPS" ficam anuladas. Correção: a memória do jogo passa a sair do `Shmem` de `/proc/meminfo` menos o que não é nosso, conferido por contagem espaçada a cada 2 min; `SOTC_RAM_COUNT=1` volta à contagem por segundo.
+- **Medidor barato:** o `Shmem` inclui a memória da GPU (kgsl), que precisa ser descontada; depois disso a estimativa bate com a contagem completa (diferença de 0-8 MB em 6 conferências). Uma rodada sem o desconto foi anulada.
+- **6 GB valendo, a frio, medidor barato, `SOTC_STAGING_RING_PACK=1`, arena 64 KiB (8 min cada, 0 mortes, 0 SIGSEGV):**
+  | rodada | RAM média (máx.) MB | s acima de 6 GB | FPS | >50 ms / 5 s | 1% low | pior ms |
+  |---|---|---|---|---|---|---|
+  | 6144 MB, 900 antes, idade 15 (n6) | 5097 (6667) | 3 | 28,6 | 1,9 | 19,3 | 1665 (na 1ª carga) |
+  | sem orçamento (n0) | 7343 (8393) | todos após 60 s | 29,7 | 0,4 | 23,2 | 561 |
+- **Laço encontrado em n6:** ~50 MB que o kernel não deixa sair (provavelmente presos pela importação da GPU) eram pedidos 4 vezes por segundo, ~190 ms cada. Agora o bloco que fica volta a contar como em uso.
 - **À parte (para a área fps):** as JobWorker gastam ~122% de CPU dentro do kernel mesmo sem a varredura (110% em código do jogo).
 - **Staging:** os blocos do anel eram usados em rodízio, então nenhum ficava 300 quadros parado para ser liberado. Em teste: `SOTC_STAGING_RING_PACK=1`, `SOTC_STAGING_RING_CAP_MB` e a linha "SOTC STAGING" no log. Além disso, 128 MB fixos no `stream_buffer`.
