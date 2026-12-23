@@ -14,7 +14,7 @@ The app builds the game image on the device the first time (no PC needed) and st
   <img src="docs/images/gameplay2.jpg" alt="Open world at 30 FPS on the AYN Odin 3 (v0.78.9)" width="100%">
 </p>
 
-> **Status (v0.80):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB) in its
+> **Status (v0.81):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB) in its
 > **default** performance mode (no maximum mode needed):
 >
 > - **30 FPS** in the open world (the game's own cap);
@@ -30,6 +30,10 @@ The app builds the game image on the device the first time (no PC needed) and st
 | In game: on-screen controls and performance bar | Quick menu (side drawer) |
 |---|---|
 | ![Gameplay](docs/images/gameplay.jpg) | ![Quick menu](docs/images/quick-menu.jpg) |
+
+| Trophy card | Trophies tab | Quit game |
+|---|---|---|
+| ![Trophy card](docs/images/trophy-card.jpg) | ![Trophies tab](docs/images/trophies-tab.jpg) | ![Quit game](docs/images/quit-game.jpg) |
 
 | Launcher |
 |---|
@@ -94,7 +98,7 @@ Changes apply live and are saved for the next session.
 - **FPS monitor**: show or hide the performance bar (FPS, CPU, GPU, RAM, VRAM, battery, play time, version)
 - **Upscaling**: FSR 1 / bilinear
 - **Sharpening (RCAS)**: high / medium / low / off
-- **Textures**: off / high / max
+- **Textures**: off / medium / high / max
 - **Frame pacing**: vblank / smooth
 - **Far shadows**: on / off
 - **Touch controls**: automatic (hidden when a physical controller is connected), on, off
@@ -103,6 +107,9 @@ Changes apply live and are saved for the next session.
 
 ### Other
 
+- **Trophies**, as in the PC port: a card with icon and sound when you earn one, and a **Trophies** tab in the in-game
+  menu with progress and dates. They stay on the device (no PlayStation Network) and count from v0.81 on.
+- **Quit game**, last row of the side drawer: asks first, waits for a save in progress and returns to the launcher.
 - Minimizing the app no longer closes the game: it picks up where it was when you come back.
 - The game runs in its own process; closing it frees all its memory.
 
@@ -146,7 +153,8 @@ is in [docs/REGISTRO.md](docs/REGISTRO.md).
 | v0.78.10 | 16 Dec | PLAY button on top, new icon, launcher settings that stick |
 | v0.79 | 17 Dec | Far fewer closings in long sessions (smaller buffer arenas, heap guard) |
 | v0.79.1 | 17 Dec | Safe buffer readbacks (fixes one source of job-thread crashes) |
-| **v0.80** | 23 Dec | 6 GB memory target; FEX call/return overflow fixed; ordered vector and `memcpy` copies; Medium textures |
+| v0.80 | 23 Dec | 6 GB memory target; FEX call/return overflow fixed; ordered vector and `memcpy` copies; Medium textures |
+| **v0.81** | 23 Dec | Trophies (from SotC-PC) with card, sound and tab; "Quit game" in the in-game menu; texture level fixed in the in-game menu, with Medium |
 
 ### Performance
 

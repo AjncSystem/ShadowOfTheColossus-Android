@@ -4,6 +4,15 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 23/12/2026 — v0.81 publicada (troféus, "Sair do jogo", nível de textura no menu)
+
+- Junta 3e4e99d e b2d54fe; versionCode 93. APK release conferido no Odin (~55 s): 30 FPS, menu com "Texturas: Média", saída
+  EXIT_SELF de volta ao launcher. Sem rodada longa; memória e quedas como na v0.80.
+- Compilada com o daemon do Gradle em FFFFF0FF (conferido) e sem erro novo do processador no Windows.
+- **Correção:** o `gradlew --stop` de mais cedo não parou o daemon (faltava `GRADLE_USER_HOME`). Não está provado, então, que
+  aquela 1ª compilação sem falha e a da v0.80 de conferência rodaram só nos núcleos bons. A `libmain.so` igual em duas
+  compilações separadas continua sendo bom sinal de que a v0.80 está íntegra.
+
 ## 23/12/2026 — área outros: textura Média no menu do jogo (branch, não publicado)
 
 - O menu mostrava "Alta" com Média no launcher, e trocar o nível no menu não mudava o mip. Corrigido: quatro níveis, mudando na hora
