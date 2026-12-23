@@ -36,7 +36,8 @@ final class Settings {
     static final String[][] RENDER_SIZES = {
             {"1920x1080", "1080p (como no PS4)"}, {"1280x720", "720p (recomendado)"}, {"960x540", "540p (mais rápido)"}};
     static final String[][] OUTPUTS = {
-            {"1280x720", "1280 × 720 (720p)"}, {"1920x1080", "1920 × 1080 (1080p, tela do Odin 3)"}};
+            {"auto", "Automática"}, {"1280x720", "1280 × 720 (720p)"},
+            {"1920x1080", "1920 × 1080 (1080p, tela do Odin 3)"}, {"2560x1440", "2560 × 1440 (1440p)"}};
     // The memory the emulator may use: the textures and the copies of the game's buffers (the
     // guest's own memory is the game's, it is not in this budget). The automatic level follows the
     // RAM of the device: the game, the Android and the emulator share it.
@@ -89,7 +90,7 @@ final class Settings {
         DEFAULTS.put("af16", false);
         DEFAULTS.put("upscaler", "fsr1");
         DEFAULTS.put("sharpness", "250");
-        DEFAULTS.put("output_res", "1920x1080");
+        DEFAULTS.put("output_res", "auto");  // only for who never chose one: a saved size stays
         DEFAULTS.put("vram_use", "auto");
         DEFAULTS.put("vram_profile", "light");
         DEFAULTS.put("present_mode", "Fifo");
@@ -348,7 +349,9 @@ final class Settings {
         env.put("SOTC_VOLUME", str("volume"));
         env.put("SOTC_AUDIO_CHANNELS", str("audio_channels"));
         env.put("SOTC_SHADOW_REUSE", bool("shadow_reuse") ? "1" : "0");
-        env.put("SOTC_OUTPUT_RES", str("output_res"));
+        String auto = autoOutput(ctx);
+        env.put("SOTC_OUTPUT_AUTO", auto);  // the in-game menu writes it beside "Automática"
+        env.put("SOTC_OUTPUT_RES", str("output_res").equals("auto") ? auto : str("output_res"));
         env.put("SOTC_NEO", "0");  // sotc-android: no PS4 Pro mode on Android
         env.put("SOTC_FRAMEGEN", "off");
 
@@ -465,6 +468,7 @@ final class Settings {
         json.append("  \"play_mode\": \"").append(str("play_mode")).append("\",\n");
         json.append("  \"fps_mode\": \"").append(str("fps_mode")).append("\",\n");
         json.append("  \"textures\": \"").append(str("textures")).append("\",\n");
+        json.append("  \"output_res\": \"").append(str("output_res")).append("\",\n");
         json.append("  \"upscaler\": \"").append(str("upscaler")).append("\",\n");
         json.append("  \"trophy_sound\": \"").append(str("trophy_sound")).append("\",\n");
         json.append("  \"sharpness\": \"").append(str("sharpness")).append("\",\n");
@@ -511,7 +515,7 @@ final class Settings {
         try {
             JSONObject json = new JSONObject(text);
             // The play mode keys first: changing one by hand makes the mode Custom (put).
-            for (String key : new String[]{"fps_mode", "textures", "upscaler", "sharpness", "trophy_sound"}) {
+            for (String key : new String[]{"fps_mode", "textures", "upscaler", "sharpness", "trophy_sound", "output_res"}) {
                 if (!json.has(key)) continue;
                 String value = json.optString(key, str(key));
                 if (!value.equals(str(key))) put(key, value);
@@ -535,6 +539,37 @@ final class Settings {
         } catch (Exception e) {
             android.util.Log.w("SotC", "cannot read the menu settings file", e);
         }
+    }
+
+    /** The output list, with the size "Automática" gives on this device written beside it. */
+    String[][] outputs(Context ctx) {
+        String[][] list = new String[OUTPUTS.length][];
+        for (int i = 0; i < list.length; ++i) list[i] = OUTPUTS[i].clone();
+        list[0][1] = L.tr(list[0][1]) + " — " + autoOutput(ctx).replace("x", " × ");
+        return list;
+    }
+
+    /** The automatic output, "WxH": from the largest physical mode of the screen. */
+    String autoOutput(Context ctx) {
+        int[] screen = {0, 0};
+        try {
+            android.hardware.display.DisplayManager dm =
+                    (android.hardware.display.DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE);
+            android.view.Display d = dm.getDisplay(android.view.Display.DEFAULT_DISPLAY);
+            for (android.view.Display.Mode m : d.getSupportedModes()) {
+                int w = m.getPhysicalWidth(), h = m.getPhysicalHeight();
+                if ((long) w * h > (long) screen[0] * screen[1]) screen = new int[]{w, h};
+            }
+        } catch (Exception e) {
+            android.util.Log.w("SotC", "cannot read the screen's modes", e);
+        }
+        // Tests: SOTC_SCREEN=WxH in the extra variables stands for another device's screen.
+        for (String item : str("extra_env").split("\\s+")) {
+            int[] test = item.startsWith("SOTC_SCREEN=") ? OutputSize.parse(item.substring(12)) : null;
+            if (test != null) screen = test;
+        }
+        int[] out = OutputSize.forScreen(screen[0], screen[1]);
+        return out[0] + "x" + out[1];
     }
 
     static float displayHz(Context ctx) {

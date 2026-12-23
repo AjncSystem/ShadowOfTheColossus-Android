@@ -22,6 +22,7 @@ final class LT {
         MAP.put("\"Acesso a todos os arquivos\" para isso.", new String[]{"\"Acceso a todos los archivos\" para ello.", "“所有文件访问权限”。", "\"모든 파일 접근\" 권한을 요청합니다.", "\"Доступ ко всем файлам\"."});
         MAP.put(". Em aparelhos com menos de 9 GB o nível escolhido é limitado ao automático.", new String[]{". En dispositivos con menos de 9 GB el nivel elegido se limita al automático.", "。内存低于 9 GB 的设备上，所选级别不会超过自动级别。", ". 9 GB 미만 기기에서는 선택한 단계가 자동 단계로 제한됩니다.", ". На устройствах с менее чем 9 ГБ выбранный уровень ограничен автоматическим."});
         MAP.put("1080p (como no PS4)", new String[]{"1080p (como en PS4)", "1080p（与 PS4 相同）", "1080p (PS4와 같음)", "1080p (как на PS4)"});
+        MAP.put("Automática", new String[]{"Automática", "自动", "자동", "Авто"});
         MAP.put("1920 × 1080 (1080p, tela do Odin 3)", new String[]{"1920 × 1080 (1080p, pantalla del Odin 3)", "1920 × 1080（1080p，Odin 3 屏幕）", "1920 × 1080 (1080p, Odin 3 화면)", "1920 × 1080 (1080p, экран Odin 3)"});
         MAP.put("30 FPS (como no PS4)", new String[]{"30 FPS (como en PS4)", "30 帧（与 PS4 相同）", "30 FPS (PS4와 같음)", "30 FPS (как на PS4)"});
         MAP.put("540p (mais rápido)", new String[]{"540p (más rápido)", "540p（最快）", "540p (가장 빠름)", "540p (быстрее всего)"});

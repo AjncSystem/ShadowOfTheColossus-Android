@@ -4,6 +4,13 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 23/12/2026 — área outros: resolução de saída automática (branch, não publicado)
+
+- "Automática — L × A" no launcher e no menu: maior 16:9 que cabe na tela, teto 1440p; padrão só para quem nunca escolheu.
+- 13 telas de celulares e tablets simuladas no Odin: 30 FPS em todas as saídas, 1440p com +6% de GPU sobre 720p. Imagem, barras, toque
+  e menus conferidos em 20:9, 16:10 e 4:3 com `wm size` (voltou ao original). Tabela e o que falta em `areas/resolucao.md`.
+- Odin devolvido com a v0.81, 720p do usuário e saves idênticos.
+
 ## 23/12/2026 — v0.81 publicada (troféus, "Sair do jogo", nível de textura no menu)
 
 - Junta 3e4e99d e b2d54fe; versionCode 93. APK release conferido no Odin (~55 s): 30 FPS, menu com "Texturas: Média", saída

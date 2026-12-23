@@ -76,6 +76,7 @@ final class L {
                 {"Alta", "High"}, {"Média (padrão)", "Medium (default)"}, {"Baixa", "Low"},
                 {"1080p (como no PS4)", "1080p (as on PS4)"}, {"720p (recomendado)", "720p (recommended)"},
                 {"540p (mais rápido)", "540p (fastest)"},
+                {"Automática", "Automatic"},
                 {"1920 × 1080 (1080p, tela do Odin 3)", "1920 × 1080 (1080p, Odin 3 screen)"},
                 {"Automático (pela RAM do aparelho)", "Automatic (by the device's RAM)"}, {"Econômico (4-6 GB)", "Economy (4-6 GB)"},
                 {"Médio (6-9 GB)", "Medium (6-9 GB)"}, {"Padrão (9-12 GB)", "Default (9-12 GB)"}, {"Alto (12 GB+)", "High (12 GB+)"},

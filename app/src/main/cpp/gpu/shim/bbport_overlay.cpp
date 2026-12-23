@@ -1159,6 +1159,24 @@ void BuildItems() {
         .hotkey = "F11";
     {
         std::vector<MenuChoice> outputs;
+#ifdef __ANDROID__
+        // sotc-android: the launcher's list; it worked out the automatic size from the screen.
+        std::string automatic = L("Automática", "Automatic");
+        if (const char* v = std::getenv("SOTC_OUTPUT_AUTO"); v && std::strchr(v, 'x')) {
+            std::string size = v;
+            automatic += " — " + size.replace(size.find('x'), 1, " × ");
+        }
+        outputs = {{automatic, "\"auto\""},
+                   {"1280 × 720 (720p)", "\"1280x720\""},
+                   {"1920 × 1080 (1080p)", "\"1920x1080\""},
+                   {"2560 × 1440 (1440p)", "\"2560x1440\""}};
+        AddRestart(kTabDisplay, "output_res", L("Resolução de saída", "Output resolution"),
+                   L("O tamanho da imagem final. Automática usa a maior imagem 16:9 que cabe na tela; em telas de "
+                     "outro formato ficam barras pretas.",
+                     "The size of the final picture. Automatic uses the largest 16:9 picture that fits the screen; "
+                     "screens of another shape get black bars."),
+                   std::move(outputs), "\"auto\"");
+#else
         for (const char* size : {"1280x720", "1600x900", "1920x1080", "2560x1440", "3840x2160", "1920x1200",
                                  "2560x1600", "2560x1080", "3440x1440", "3840x1600", "3840x1080", "5120x1440"}) {
             std::string label = size;
@@ -1174,6 +1192,7 @@ void BuildItems() {
                    L("O tamanho da imagem final. Com DLSS ou FSR 4 o jogo desenha menor e amplia até ela.",
                      "The size of the final picture. With DLSS or FSR 4 the game renders smaller and scales up to it."),
                    std::move(outputs), "\"1920x1080\"");
+#endif
     }
     {
         MenuItem& up = AddRestart(kTabDisplay, "upscaler", L("Upscaler", "Upscaler"),

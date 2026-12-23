@@ -394,7 +394,7 @@ public class LauncherActivity extends Activity {
         heading(L.t("Imagem e FPS", "Image and FPS"));
         label(L.t("Resolução e quadros", "Resolution and frame rate"));
         choice(L.t("Resolução interna", "Internal resolution"), Settings.RENDER_SIZES, settings.str("render_res"), v -> settings.put("render_res", v));
-        choice(L.t("Saída", "Output"), Settings.OUTPUTS, settings.str("output_res"), v -> settings.put("output_res", v));
+        choice(L.t("Saída", "Output"), settings.outputs(this), settings.str("output_res"), v -> settings.put("output_res", v));
         choice(L.t("Taxa de quadros", "Frame rate"), Settings.FPS_MODES, settings.str("fps_mode"), v -> { settings.put("fps_mode", v); showPage("image"); });
         if (settings.str("fps_mode").equals("60"))
             toggle(L.t("FPS dinâmico (cai para um passo estável quando 60 não dá)", "Dynamic FPS (drops to a stable step when 60 is out of reach)"), "fps_dynamic");
