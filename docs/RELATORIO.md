@@ -15,6 +15,8 @@ feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterio
   por SIGSEGV 0xc4 (o mesmo tipo de 16/12), 29,1 FPS, máximo 6473 MB, 6 s acima. Nenhum estouro ...ff0 em 72 min.
   O jogo não morreu por memória; o Android fechou o launcher uma vez (23:36:07). **A meta de 6 GB continua não cumprida.**
 - Falta: baixar o pico da GPU (3,5-4,0 GB) e achar a causa do SIGSEGV 0xc4. Detalhes em `MEMORIA-QUEDAS.md`, 7j e 7k.
+- 23/12: o SIGSEGV 0xc4 é um objeto do jogo sobrescrito por floats. Em teste: TSO vetorial e memcpy do FEX (45fa4e8),
+  sem custo medível em 8 min (28,8 FPS contra 28,9); rodadas de 45 min até as 8h em andamento.
 
 ## 17/12/2026 — v0.79.1 (correção do SIGSEGV)
 
