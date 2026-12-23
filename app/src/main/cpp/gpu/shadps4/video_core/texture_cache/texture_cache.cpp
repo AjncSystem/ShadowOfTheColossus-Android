@@ -28,6 +28,7 @@
 #include "video_core/renderer_vulkan/vk_runtime.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/sotc_stats.h"
+#include "video_core/sotc_load_cap.h"
 #include "video_core/texture_cache/host_compatibility.h"
 
 #include <vk_mem_alloc.h>
@@ -260,7 +261,8 @@ void TextureCache::DownloadImageMemory(ImageId image_id, bool sync) {
     if (sync) {
         scheduler.Finish();
         download.Invalidate();
-        WriteBackSkippingStacks(image.info.guest_address, download.mapped, download_size);
+        // sotc: the synchronous download also skips pages the CPU wrote (SOTC_GC_SAFE_WRITE)
+        write_back(image.info.guest_address, download.mapped, download_size);
     } else {
         scheduler.DeferPriorityOperation(
             [this, write_back, device_addr = image.info.guest_address, download, download_size] {
@@ -1029,6 +1031,7 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_fmt) {
         }
         if (!image_id) {
             SotcStats::images_new.fetch_add(1, std::memory_order_relaxed);
+            SotcLoadCap::BeforeAllocate(); // sotc-android: SOTC_LOAD_CAP_MB (sotc_load_cap.h)
             image_id = slot_images.insert(instance, runtime, slot_image_views, info);
             RegisterImage(image_id);
         }
@@ -2885,6 +2888,20 @@ void TextureCache::RunGarbageCollector() {
 
     if (const u32 pending = pending_emergency.exchange(0, std::memory_order_relaxed)) {
         EmergencyCollect(pending - 1);
+    }
+    // sotc-android: SOTC_LOAD_CAP_MB: memory under the cap while allocating (sotc_load_cap.h)
+    if (SotcLoadCap::collect_now.exchange(false, std::memory_order_relaxed)) {
+        EmergencyCollect(2);
+        static u64 last_report = 0;
+        const u64 trig = SotcLoadCap::triggers.load(std::memory_order_relaxed);
+        if (trig - last_report >= 200 || last_report == 0) {
+            last_report = trig;
+            std::fprintf(stderr, "SOTC LOAD CAP: %llu triggers, %llu waits, %llu ms waited, avail %llu MiB\n",
+                         (unsigned long long)trig,
+                         (unsigned long long)SotcLoadCap::waits.load(std::memory_order_relaxed),
+                         (unsigned long long)SotcLoadCap::waited_ms.load(std::memory_order_relaxed),
+                         SotcLoadCap::AvailMb());
+        }
     }
     if (SotcStats::load_flush.exchange(false, std::memory_order_relaxed)) {
         EmergencyCollect(2); // sotc: a load began (sotc_stats.h)

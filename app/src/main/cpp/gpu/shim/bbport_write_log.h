@@ -16,4 +16,10 @@ void Note(std::uint64_t address, const void* data, std::uint64_t size, Source so
 void NoteIntent(std::uint64_t address, const void* data, std::uint64_t size, Source source);
 }  // namespace BbWriteLog
 
+namespace BbWriteLog {
+/// sotc-android: NoteHostWrite events (WriteData, constant dumps, buffers bound for GPU writes, CPU
+/// write faults), in a ring of their own: they are many and carry no data.
+void Mark(std::uint64_t address, std::uint64_t size, std::uint32_t source, std::uint64_t extra);
+}  // namespace BbWriteLog
+
 extern "C" void bbgpu_dump_guest_writes(void* ucontext);

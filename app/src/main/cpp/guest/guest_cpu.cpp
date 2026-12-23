@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include <dirent.h>
+#include <dlfcn.h>
+#include <sys/syscall.h>
+#include <ctime>
+#include <sys/prctl.h>
+#include <fcntl.h>
 #include "guest_cpu.h"
 
 #include <FEXCore/Config/Config.h>
@@ -170,6 +176,33 @@ static bool ReadSelf(uint64_t addr, void* out, size_t size) {
 }
 
 extern "C" __attribute__((weak)) void bbgpu_dump_guest_writes_regs(const uint64_t* regs);
+extern "C" __attribute__((weak)) void sotc_vm_log_dump(int fd, const uint64_t* addrs, int count);
+
+// sotc-android: the report also goes to files/crash_last.txt (the logcat rolls over in minutes:
+// a crash on 17 Dec was lost). The path is chosen at start-up, outside the signal handler.
+static char g_crash_file[512] = "/data/user/0/io.github.ajncsystem.sotc/files/crash_last.txt";
+static int g_crash_fd = -1;
+__attribute__((constructor)) static void InitCrashFile() {
+    if (const char* s = std::getenv("SOTC_LAUNCHER_SETTINGS")) {
+        if (const char* slash = std::strrchr(s, '/'); slash && slash - s < 400) {
+            std::snprintf(g_crash_file, sizeof(g_crash_file), "%.*s/crash_last.txt",
+                          static_cast<int>(slash - s), s);
+        }
+    }
+}
+#define CRASH_LOG(...)                                                                     \
+    do {                                                                                   \
+        LOGE(__VA_ARGS__);                                                                 \
+        if (g_crash_fd >= 0) {                                                             \
+            char crash_line[768];                                                          \
+            const int crash_n = std::snprintf(crash_line, sizeof(crash_line) - 1, __VA_ARGS__); \
+            if (crash_n > 0) {                                                             \
+                const int crash_len = std::min(crash_n, (int)sizeof(crash_line) - 2);     \
+                crash_line[crash_len] = '\n';                                              \
+                (void)!write(g_crash_fd, crash_line, crash_len + 1);                       \
+            }                                                                              \
+        }                                                                                  \
+    } while (0)
 
 static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
     static const bool enabled = [] {
@@ -180,14 +213,24 @@ static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
     if (!enabled || once.exchange(true)) {
         return;
     }
+    g_crash_fd = open(g_crash_file, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    {
+        struct timespec ts{};
+        clock_gettime(CLOCK_REALTIME, &ts);
+        CRASH_LOG("SOTC CRASH time %lld tid %d", (long long)ts.tv_sec, (int)gettid());
+        char name[32]{};
+        if (prctl(PR_GET_NAME, name) == 0) {
+            CRASH_LOG("SOTC CRASH thread %s", name);
+        }
+    }
     const auto* r = mc.regs;
-    LOGE("SOTC CRASH SIGSEGV addr %p host pc %llx lr %llx", info->si_addr,
+    CRASH_LOG("SOTC CRASH SIGSEGV addr %p host pc %llx lr %llx", info->si_addr,
          static_cast<unsigned long long>(mc.pc), static_cast<unsigned long long>(r[30]));
-    LOGE("SOTC CRASH guest rax %llx rbx %llx rcx %llx rdx %llx rsi %llx rdi %llx rbp %llx rsp %llx",
+    CRASH_LOG("SOTC CRASH guest rax %llx rbx %llx rcx %llx rdx %llx rsi %llx rdi %llx rbp %llx rsp %llx",
          (unsigned long long)r[4], (unsigned long long)r[6], (unsigned long long)r[7],
          (unsigned long long)r[5], (unsigned long long)r[10], (unsigned long long)r[11],
          (unsigned long long)r[9], (unsigned long long)r[8]);
-    LOGE("SOTC CRASH guest r8 %llx r9 %llx r10 %llx r11 %llx r12 %llx r13 %llx r14 %llx r15 %llx",
+    CRASH_LOG("SOTC CRASH guest r8 %llx r9 %llx r10 %llx r11 %llx r12 %llx r13 %llx r14 %llx r15 %llx",
          (unsigned long long)r[12], (unsigned long long)r[13], (unsigned long long)r[14],
          (unsigned long long)r[15], (unsigned long long)r[16], (unsigned long long)r[17],
          (unsigned long long)r[19], (unsigned long long)r[29]);
@@ -196,12 +239,99 @@ static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
     if (bbgpu_dump_guest_writes_regs) {
         const uint64_t regs[8] = {r[4], r[6], r[7], r[5], r[10], r[11], r[19], r[29]};
         bbgpu_dump_guest_writes_regs(regs);
+        if (g_crash_fd >= 0) {  // again, into the file (it prints to stderr)
+            const int saved = dup(2);
+            if (saved >= 0 && dup2(g_crash_fd, 2) >= 0) {
+                bbgpu_dump_guest_writes_regs(regs);
+                dup2(saved, 2);
+            }
+            if (saved >= 0) close(saved);
+        }
+    }
+    // sotc-android: where the host pc is: module + offset (dladdr), the /proc/self/maps lines of
+    // pc, lr and the fault address, and host stack words that point into a loaded module.
+    {
+        const auto where = [](const char* tag, uint64_t a) {
+            Dl_info di{};
+            if (a && dladdr(reinterpret_cast<void*>(a), &di) && di.dli_fname) {
+                CRASH_LOG("SOTC CRASH %s %llx = %s+%llx (%s+%llx)", tag, (unsigned long long)a,
+                          di.dli_fname, (unsigned long long)(a - (uint64_t)di.dli_fbase),
+                          di.dli_sname ? di.dli_sname : "?",
+                          (unsigned long long)(di.dli_saddr ? a - (uint64_t)di.dli_saddr : 0));
+                return true;
+            }
+            return false;
+        };
+        if (!where("pc", mc.pc)) CRASH_LOG("SOTC CRASH pc %llx not in a module (JIT?)", (unsigned long long)mc.pc);
+        where("lr", r[30]);
+        // FEX's frame (x28 = STATE): the guest rip it dispatches and the L1 lookup cache.
+        {
+            uint64_t rip = 0, l1[2]{};
+            const uint64_t frame = r[28];
+            if (ReadSelf(frame + offsetof(FEXCore::Core::CpuStateFrame, State.rip), &rip, 8)) {
+                CRASH_LOG("SOTC CRASH fex frame %llx guest rip %llx", (unsigned long long)frame, (unsigned long long)rip);
+            }
+            if (ReadSelf(frame + offsetof(FEXCore::Core::CpuStateFrame, State.L1Pointer), l1, 16)) {
+                CRASH_LOG("SOTC CRASH fex L1 pointer %llx mask %llx", (unsigned long long)l1[0], (unsigned long long)l1[1]);
+            }
+        }
+        CRASH_LOG("SOTC CRASH host sp %llx (fault - sp = %lld)", (unsigned long long)mc.sp,
+                  (long long)((uint64_t)info->si_addr - mc.sp));
+        const uint64_t targets[3] = {mc.pc, r[30], (uint64_t)info->si_addr};
+        if (int mfd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC); mfd >= 0) {
+            static char buf[4 * 1024 * 1024]; // ~45k arenas: maps is large
+            ssize_t len = 0, got;
+            while (len < (ssize_t)sizeof(buf) - 1 && (got = read(mfd, buf + len, sizeof(buf) - 1 - len)) > 0) len += got;
+            close(mfd);
+            buf[len] = 0;
+            const uint64_t fault = (uint64_t)info->si_addr;
+            const char* prev_line = nullptr;
+            unsigned long long prev_hi = 0;
+            for (char* line = buf; line && *line;) {
+                char* nl = std::strchr(line, '\n');
+                if (nl) *nl = 0;
+                unsigned long long lo = 0, hi = 0;
+                if (std::sscanf(line, "%llx-%llx", &lo, &hi) == 2) {
+                    // The mappings around an unmapped fault address (who left the hole).
+                    if (prev_line && prev_hi <= fault && fault < lo) {
+                        CRASH_LOG("SOTC CRASH hole before: %.200s", prev_line);
+                        CRASH_LOG("SOTC CRASH hole after:  %.200s", line);
+                    }
+                    prev_line = line;
+                    prev_hi = hi;
+                    for (uint64_t t : targets) {
+                        if (t >= lo && t < hi) { CRASH_LOG("SOTC CRASH map %llx in: %.200s", (unsigned long long)t, line); break; }
+                    }
+                }
+                line = nl ? nl + 1 : nullptr;
+            }
+        }
+        uint64_t hstack[128]{};
+        if (ReadSelf(mc.sp, hstack, sizeof(hstack))) {
+            int shown = 0;
+            for (int i = 0; i < 128 && shown < 24; ++i) {
+                char tag[24];
+                std::snprintf(tag, sizeof(tag), "hstack+%03x", i * 8);
+                Dl_info di{};
+                if (hstack[i] > 0x10000 && dladdr(reinterpret_cast<void*>(hstack[i]), &di) && di.dli_fname) {
+                    where(tag, hstack[i]);
+                    ++shown;
+                }
+            }
+        }
+    }
+    // sotc-android: munmap/madvise/mremap/mprotect calls that cover the fault address or the
+    // registers (sotc_vm_log.cpp, SOTC_VM_LOG=0 off).
+    if (sotc_vm_log_dump) {
+        const uint64_t addrs[] = {(uint64_t)info->si_addr, r[4], r[6], r[7], r[5], r[10], r[11], r[19], r[29], r[9]};
+        sotc_vm_log_dump(g_crash_fd, addrs, 10);
+        sotc_vm_log_dump(2, addrs, 10);
     }
     // The guest stack: 64 qwords from rsp (return addresses into the game's code show up here).
     uint64_t stack[64]{};
     if (ReadSelf(r[8], stack, sizeof(stack))) {
         for (int i = 0; i < 64; i += 8) {
-            LOGE("SOTC CRASH stack +%03x: %llx %llx %llx %llx %llx %llx %llx %llx", i * 8,
+            CRASH_LOG("SOTC CRASH stack +%03x: %llx %llx %llx %llx %llx %llx %llx %llx", i * 8,
                  (unsigned long long)stack[i], (unsigned long long)stack[i + 1],
                  (unsigned long long)stack[i + 2], (unsigned long long)stack[i + 3],
                  (unsigned long long)stack[i + 4], (unsigned long long)stack[i + 5],
@@ -212,7 +342,7 @@ static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
     for (int reg : {6, 29, 9}) {
         uint64_t mem[16]{};
         if (r[reg] > 0x10000 && ReadSelf(r[reg] - 64, mem, sizeof(mem))) {
-            LOGE("SOTC CRASH mem x%d-64: %llx %llx %llx %llx %llx %llx %llx %llx | %llx %llx %llx %llx "
+            CRASH_LOG("SOTC CRASH mem x%d-64: %llx %llx %llx %llx %llx %llx %llx %llx | %llx %llx %llx %llx "
                  "%llx %llx %llx %llx",
                  reg, (unsigned long long)mem[0], (unsigned long long)mem[1],
                  (unsigned long long)mem[2], (unsigned long long)mem[3], (unsigned long long)mem[4],
@@ -223,6 +353,94 @@ static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
                  (unsigned long long)mem[15]);
         }
     }
+    // sotc-android: the whole object behind each pointer register, not only the bytes around it: in
+    // the 0xc4 crash (23 Dec) the overwritten fields were 0x470-0x5b8 into the object at rdi.
+    // SOTC_CRASH_OBJECTS=0 turns this part off. Lines of zeros are skipped.
+    static const bool objects = [] {
+        const char* v = std::getenv("SOTC_CRASH_OBJECTS");
+        return !v || v[0] != '0';
+    }();
+    if (objects) {
+        constexpr struct { int reg; const char* name; } kRegs[] = {
+            {11, "rdi"}, {10, "rsi"}, {6, "rbx"}, {19, "r14"}, {29, "r15"}, {17, "r13"},
+            {16, "r12"}, {4, "rax"}, {7, "rcx"}, {5, "rdx"}};
+        uint64_t done[10]{};
+        int done_count = 0;
+        for (const auto& [reg, name] : kRegs) {
+            const uint64_t at = r[reg] & ~uint64_t{7};
+            if (at < 0x10000 || at >> 47) continue;
+            bool seen = false;
+            for (int i = 0; i < done_count; ++i) seen |= at >= done[i] && at < done[i] + 0x600;
+            if (seen) continue;
+            done[done_count++] = at;
+            for (uint64_t off = 0; off < 0x700; off += 32) {
+                uint64_t q[4]{};
+                if (!ReadSelf(at - 0x40 + off, q, sizeof(q)) || !(q[0] | q[1] | q[2] | q[3])) continue;
+                CRASH_LOG("SOTC CRASH obj %s%+lld: %016llx %016llx %016llx %016llx", name,
+                          (long long)off - 0x40, (unsigned long long)q[0], (unsigned long long)q[1],
+                          (unsigned long long)q[2], (unsigned long long)q[3]);
+            }
+        }
+    }
+    if (g_crash_fd >= 0) {
+        fsync(g_crash_fd);
+        close(g_crash_fd);
+        g_crash_fd = -1;
+    }
+}
+
+// sotc-android: FEX keeps a 4 MiB call/return prediction stack per thread, with a guard page on
+// each side. Guest calls and returns do not always pair up, so its pointer (x25) drifts until it
+// reaches a guard page. That is expected: FEX's own Linux frontend (HandleSegfault in
+// SyscallsSMCTracking.cpp) puts the pointer back and retries. Without it the game closed with a
+// SIGSEGV at guard page + 0xff0 (17 Dec 22:14 and 23:41, 22 Dec 23:10). The entries are only
+// predictions: a wrong one falls back to the block lookup. SOTC_CALLRET_RESET=0 turns this off.
+bool g_callret_reset = true;
+std::atomic<uint64_t> g_callret_resets{0};
+
+bool ResetCallRetStack(uintptr_t fault, mcontext_t& mc) {
+    constexpr size_t kSize = FEXCore::Core::InternalThreadState::CALLRET_STACK_SIZE;
+    auto* thread = tls_current;
+    if (!g_callret_reset || !thread || !thread->CallRetStackBase) return false;
+    const auto base = reinterpret_cast<uintptr_t>(thread->CallRetStackBase);
+    const bool below = fault >= base - kPage && fault < base;
+    const bool above = fault >= base + kSize && fault < base + kSize + kPage;
+    if (!below && !above) return false;
+    mc.regs[25] = base + kSize / 4;
+    const uint64_t n = g_callret_resets.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (n <= 20 || n % 1000 == 0) {
+        LOGI("SOTC CALLRET reset %llu (%s) tid %d", static_cast<unsigned long long>(n),
+             below ? "overflow" : "underflow", static_cast<int>(gettid()));
+    }
+    return true;
+}
+
+// sotc-android: SOTC_CRASH_TEST_S=<n>: n seconds after start, a SIGSEGV is sent to a job thread of
+// the game, to check the crash report without waiting for a real crash.
+void StartCrashTest() {
+    const char* v = std::getenv("SOTC_CRASH_TEST_S");
+    const int seconds = v ? std::atoi(v) : 0;
+    if (seconds <= 0) return;
+    std::thread([seconds] {
+        sleep(seconds);
+        DIR* dir = opendir("/proc/self/task");
+        if (!dir) return;
+        while (const dirent* e = readdir(dir)) {
+            const int tid = std::atoi(e->d_name);
+            char path[64], name[32]{};
+            std::snprintf(path, sizeof(path), "/proc/self/task/%d/comm", tid);
+            const int fd = tid > 0 ? open(path, O_RDONLY | O_CLOEXEC) : -1;
+            if (fd < 0) continue;
+            (void)!read(fd, name, sizeof(name) - 1);
+            close(fd);
+            if (std::strncmp(name, "BPE JobWorker", 13) == 0) {
+                LOGI("SOTC CRASH TEST: SIGSEGV to tid %d", tid);
+                syscall(SYS_tgkill, getpid(), tid, SIGSEGV);
+                break;
+            }
+        }
+        closedir(dir);
+    }).detach();
 }
 
 void SigsegvHandler(int sig, siginfo_t* info, void* raw) {
@@ -241,6 +459,7 @@ void SigsegvHandler(int sig, siginfo_t* info, void* raw) {
             mc.pc += 4;
             return;
         }
+        if (info && ResetCallRetStack(reinterpret_cast<uintptr_t>(info->si_addr), mc)) return;
         ReportGuestCrash(info, mc);
     }
     ChainSignal(g_previous_sigsegv, sig, info, raw);
@@ -477,6 +696,29 @@ bool GuestCpu::Init(const std::string& home, std::string* error) {
     const char* tso = getenv("SOTC_FEX_TSO");
     info_.tso = !(tso && tso[0] == '0');
     FEXCore::Config::Set(FEXCore::Config::CONFIG_TSOENABLED, info_.tso ? "1" : "0");
+    // sotc-android: FEX leaves these out of the TSO emulation by default, so SSE/AVX copies and
+    // REP MOVS/STOS are not ordered between threads as on the PS4. Suspected (not proven) cause
+    // of the null/corrupted pointers in BPE JobWorkerTh. On by default since v0.80 (4 x 45 min with no
+    // SIGSEGV, same FPS); SOTC_FEX_VECTOR_TSO=0 and SOTC_FEX_MEMCPY_TSO=0 turn them off.
+    const char* vector_tso = getenv("SOTC_FEX_VECTOR_TSO");
+    const char* memcpy_tso = getenv("SOTC_FEX_MEMCPY_TSO");
+    const bool vector_on = !(vector_tso && vector_tso[0] == '0');
+    const bool memcpy_on = !(memcpy_tso && memcpy_tso[0] == '0');
+    FEXCore::Config::Set(FEXCore::Config::CONFIG_VECTORTSOENABLED, vector_on ? "1" : "0");
+    FEXCore::Config::Set(FEXCore::Config::CONFIG_MEMCPYSETTSOENABLED, memcpy_on ? "1" : "0");
+    StartCrashTest();
+    LOGI("SOTC FEX TSO %d vector %d memcpy %d", info_.tso, vector_on, memcpy_on);
+    // sotc-android: the SIGSEGV in BPE JobWorkerTh (17 Dec) faults in FEX while the guest returns
+    // from a leaf (block lookup): SOTC_FEX_SMC=none|mtrack|full (FEX SMCChecks, default mtrack:
+    // page-tracking invalidation of translated code) and SOTC_FEX_MULTIBLOCK=0 test whether code
+    // invalidation racing that thread is the cause. Unset: FEX's defaults.
+    if (const char* smc = getenv("SOTC_FEX_SMC")) {
+        const char* v = std::strcmp(smc, "none") == 0 ? "0" : std::strcmp(smc, "full") == 0 ? "2" : "1";
+        FEXCore::Config::Set(FEXCore::Config::CONFIG_SMCCHECKS, v);
+    }
+    if (const char* mb = getenv("SOTC_FEX_MULTIBLOCK")) {
+        FEXCore::Config::Set(FEXCore::Config::CONFIG_MULTIBLOCK, mb[0] == '0' ? "0" : "1");
+    }
     LogMan::Msg::InstallHandler(FexLog);
     LogMan::Throw::InstallHandler(FexThrow);
 
@@ -560,6 +802,7 @@ bool GuestCpu::Init(const std::string& home, std::string* error) {
     sigemptyset(&sa.sa_mask);
     sigaction(SIGBUS, &sa, &g_previous_sigbus);
     struct sigaction segv{};
+    if (const char* reset = getenv("SOTC_CALLRET_RESET")) g_callret_reset = reset[0] != '0';
     segv.sa_sigaction = SigsegvHandler;
     segv.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESTART;
     sigemptyset(&segv.sa_mask);
@@ -624,6 +867,10 @@ std::unique_ptr<GuestThread> GuestCpu::CreateThread(uint64_t rip, uint64_t rsp, 
     t->native_->CallRetStackBase = base;
     auto& s = t->native_->CurrentFrame->State;
     s.callret_sp = reinterpret_cast<uint64_t>(base) + FEXCore::Core::InternalThreadState::CALLRET_STACK_SIZE / 4;
+    // SOTC_CALLRET_TEST=1 starts 4 entries from the guard page, to force the overflow at once.
+    if (const char* test = getenv("SOTC_CALLRET_TEST"); test && test[0] == '1') {
+        s.callret_sp = reinterpret_cast<uint64_t>(base) + 0x40;
+    }
 
     // Flat 64-bit code segment.
     t->gdt_ = std::make_unique<GuestThread::Gdt>();

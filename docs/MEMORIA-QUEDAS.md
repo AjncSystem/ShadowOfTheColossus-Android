@@ -465,3 +465,321 @@ Rodada SOTC_LOD_LEVEL=1 (Alta sem o perfil light, sem SOTC_RB_SAFE), 30 min, 17/
 0,44 GB, RSS máx. 6,9 GB (com 2: 0,33 GB e 6,8 GB), FPS 28,8 (com 2: 29,5). Sem diferença de memória
 medível numa rodada. Mas teve **2 SIGSEGV em BPE JobWorkerTh** (16:46 e 16:50, o script reabriu o
 jogo), contra nenhum nas 3 rodadas com SOTC_RB_SAFE=1: mais um sinal a favor do SOTC_RB_SAFE.
+
+### 6v. SIGSEGV voltou com SOTC_RB_SAFE ligado (v0.79.1, 17/12 18:32), 17/12
+
+Jogando (usuário), ~15 min, APP CRASH(NATIVE) status 11, 0,56 GB livres (não foi memória). O
+logcat rolou e o relatório se perdeu.
+- Commit 0f2333a: o relatório de crash (SOTC_CRASH_REPORT) agora grava também em
+  files/crash_last.txt: hora, thread, registradores, pilha do guest, memória perto dos registradores
+  e, com BB_WRITE_LOG=1, as escritas da GPU perto deles. Ler com `adb exec-out run-as
+  io.github.ajncsystem.sotc cat files/crash_last.txt`.
+- Revisão dos caminhos que escrevem na memória do jogo (TryWriteBacking):
+  - leitura de volta de buffers, com o guarda do heap incluído: passa pelo SOTC_RB_SAFE;
+  - download de imagens da GC (assíncrono, e o tiled): passa pelo SOTC_GC_SAFE_WRITE;
+  - download síncrono de imagens (ProcessDownloadImages; só com leitura de volta de imagens
+    lineares, normalmente desligada): não passava; agora passa também (SOTC_GC_SAFE_WRITE=0 volta);
+  - pacotes da GPU (WriteData, EOP, ReleaseMem, CopyData, fonte 2): escrevem no endereço que o
+    jogo pediu, é a semântica do PS4;
+  - escrita da CPU repassada (fonte 10): é a escrita do próprio jogo.
+  - Arenas importadas (a GPU escrevendo direto na memória do jogo): desligadas (SOTC_ARENA_IMPORT).
+  O SOTC_RB_SAFE só protege páginas que o jogo escreveu depois do pedido; uma leitura de volta que
+  chega antes de o jogo reusar a página ainda é escrita (e o jogo a sobrescreve depois, o que é
+  certo). Sobra: escrita atrasada em memória que o jogo já liberou e ainda não reescreveu, mas que
+  o alocador lê (cabeçalho de bloco livre). Próximo crash com BB_WRITE_LOG dirá se ainda é isso.
+
+### 6w. Perfil "Estável" (modo agressivo), 17/12
+
+Variáveis: SOTC_RB_SAFE=1 SOTC_GC_SAFE_WRITE=1 SOTC_RB_AHEAD=0 SOTC_RB_ASYNC=0 SOTC_RB_DIRECT=0
+SOTC_RB_EARLY=0 SOTC_RB_PART=0 SOTC_RB_NARROW=0 SOTC_RB_STREAM=0 SOTC_RB_REQUEUE=0 SOTC_RB_PUSH=0
+SOTC_RB_GROUP=0 SOTC_DMA_INCR=0 SOTC_DMA_MERGE=0 SOTC_DMA_OVERLAP=0 SOTC_DMA_SYNC_SKIP=0
+SOTC_INDIRECT_DIRECT=0 SOTC_TEX_DIRECT=0 SOTC_VIS_DIRECT=0 SOTC_RENDER=960x540
+SOTC_STAGING_LARGE_CAP_MB=128 SOTC_ARENA_EVICT_MB=256 SOTC_ARENA_EVICT_IDLE_S=5
+SOTC_ARENA_COMPACT_PCT=50 SOTC_VRAM_GC_PERCENT=25 SOTC_TEX_FREE_MB=1536 SOTC_LOAD_RSS_MB=300.
+
+| Rodada (45 min) | Resultado | Livre mín. | FPS médio após 10 min |
+|---|---|---|---|
+| 1 | morto pelo lmkd (LOW_MEMORY) aos ~34 min | 0,26 GB | 23,1 |
+| 2 | 45 min sem queda | 0,14 GB | 22,7 |
+
+Nenhum SIGSEGV; a memória continua derrubando. Custo: ~7 FPS (30 → 23).
+Correção: SOTC_LOD_LEVEL=3 vale no Odin (a principal testou 17/12, grama certa; o comentário era do
+PC de outubro). Versão 2 do perfil: LOD 3, staging 64 MB, SOTC_TEX_FREE_MB=2048 com 120 ticks,
+SOTC_ARENA_EVICT_MB=128, SOTC_ARENA_COMPACT_PCT=70.
+
+Estável v2 (LOD 3, staging 64 MB, TEX_FREE 2048/120, ARENA_EVICT 128, COMPACT 70), 2 x 45 min:
+rodada 1 morta pelo lmkd aos ~40 min (RSS do jogo 7,1 GB na morte, swap livre 0,33 GB; livre mín.
+0,34 GB, FPS 23,7); rodada 2 45 min sem queda (livre mín. 0,41 GB, FPS 23,6). Nenhum SIGSEGV
+nas 4 rodadas do Estável. As variáveis sobem o mínimo, mas não seguram o pico da troca de área;
+próximo passo em código: teto rígido no crescimento durante a carga.
+Fora do jogo (pico): o launcher 45 MB (não vale encerrar); WhatsApp 223 MB, YouTube 179 MB
+evitáveis (o lmkd os mata antes, mas ocupam swap).
+
+**Correção 6w (pelo exit-info, 17/12):** a rodada 1 do Estável v2 NÃO foi memória: SIGSEGV às 22:14
+(~37 min, BPE JobWorkerTh, addr 0x6edac4aff0 = memória do host, fora do guest; host pc 73da4fb1a8,
+lr 73da4f9ea8). O LOW_MEMORY das 22:17 é do processo reaberto. Estável: 1 SIGSEGV + 1 queda de
+memória em 4 rodadas; não resolve. Lição: contar mortes pelo exit-info do :game, não pelo grep
+"Fatal signal" (este crash não deixou a linha). O relatório caiu no meio ao ler a memória em
+rax inválido; corrigido em 9f0fc4f, que também inclui dladdr do pc/lr, /proc/self/maps e pilha do host.
+**Corrigido em 22/12 (7k):** 0x6edac4aff0 é a página de guarda da pilha call/return do FEX.
+
+### 6x. SIGSEGV pego com o relatório completo (17/12 ~23:41, padrão v0.79.1 + BB_WRITE_LOG)
+
+Relatório em docs/crash_2026-12-17_2341.txt. Mesmo crash das 22:14 (Estável v2), registradores
+iguais (rbx 0x80d30000, rcx 1, rdx 0x20, rsi 0xe, rdi 1, r9 0x200000, r10 0x400): caminho fixo.
+pc no JIT (código do jogo), endereço inválido fora da memória do jogo (0x6f3360cff0 / 0x6edac4aff0).
+rax muda a cada execução e se repete na pilha (canário ou semente). Retornos no eboot:
+0x60885722, 0x608888bf, 0x6087ee67, 0x600938a9, 0x600128ff, 0x600939a4, 0x600c29a7 (outra cadeia,
+não a do free do heap 0x6004968e). O registro de escritas não mostra escrita da GPU perto:
+a hipótese da leitura de volta não vale para este. Próximo: desmontar o eboot nesses endereços.
+Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
+**Corrigido em 22/12 (7k):** o endereço é a página de guarda da pilha call/return do FEX, não um ponteiro do jogo.
+
+### 6y. Teto rígido 450 MB + pilha do host 16 MB, 2 x 45 min (18/12)
+
+- Rodada 1: 45 min sem queda; livre mín. 0,10 GB; FPS 27,7.
+- Rodada 2: SIGSEGV aos ~41 min (01:34), outro tipo: endereço 0xfffffffffffff8 (nulo - 8), retornos
+  no eboot 0x60048d70 / 0x60047eed (perto do free do heap, como o 6s), rbx = rax = 0
+  (docs/crash_2026-12-18_0134.txt). O processo reaberto morreu por LOW_MEMORY 4 min depois.
+- Pilha de 16 MB não resolveu, e este crash nem é do tipo ...ff0. O teto (SOTC_LOAD_CAP_MB=450)
+  quase não agiu: 984 acionamentos e só 2 esperas (800 ms). Com 800 MB ele trava o jogo (17 FPS);
+  sozinho não segura a memória.
+- Existem pelo menos dois SIGSEGV: (1) ...ff0 no FEX (~~tabela L2 desmapeada~~: errado,
+  é a guarda da pilha call/return, corrigido em 22/12, ver 7k); (2) cabeçalho de bloco do heap
+  do jogo zerado. Relatório 7a491a1: mapeamentos em volta do buraco, rip e L1 do FEX. Caçada em curso.
+
+### 6z. Anel de mapas + A/B compactação/memória fria (18/12/2026, commit a66448e)
+- Novo: `SOTC_VM_LOG` (padrão ligado, `=0` desliga) — anel de 65 mil chamadas munmap/madvise/mremap/mprotect do libmain (nosso código + FEX, via `--wrap`; driver Vulkan fora). No crash, `crash_last.txt` lista as que cobrem o endereço da falha e os registradores, com o chamador resolvido. FPS sem diferença visível (29–30).
+- A/B 45 min cada, demo do cavalo, `BB_WRITE_LOG=1`:
+  - c1 `SOTC_ARENA_COMPACT_PCT=0`: sem SIGSEGV; :game morto por LOW_MEMORY aos ~44 min.
+  - f1 `SOTC_GUEST_COLD_MB=0`: sem SIGSEGV; swap fica em 21 MB e o :game cai por LOW_MEMORY aos ~26 min (e de novo nas reaberturas). **Memória fria é necessária — não desligar.**
+  - c2 `SOTC_ARENA_COMPACT_PCT=0`: sem SIGSEGV; LOW_MEMORY ~33 min.
+  - f2: perdida (adb travou ~5 h); interrompida.
+- Nenhum SIGSEGV em 3 rodadas → o anel ainda não pegou um crash. Compactação 0 não ajuda a memória (morre igual por LMK).
+
+### 7a. Caçada longa com o anel VM_LOG (18/12/2026, APK a66448e, perfil padrão)
+- 6 × 45 min (4,5 h), demo do cavalo, `BB_WRITE_LOG=1`, captura a cada 30 s: **nenhum SIGSEGV**. Mortes do :game por LOW_MEMORY em 4 das 6 rodadas (h_3–h_6). FPS 25,7–30.
+- O anel não teve crash para mostrar. SIGSEGV ficou raro com o padrão atual (antes: 1 a cada ~2–3 rodadas); a queda dominante agora é memória.
+
+### 7b. GC de textura mais cedo + Textura Média (18/12/2026, sem build)
+- `SOTC_VRAM_GC_PERCENT=40 SOTC_LOD_LEVEL=3`, 3 × 45 min: mortes por memória 2/3 (base 7a: 4/6), memória livre mínima 223–310 MB (base 169–395), FPS médio 29,1–29,5.
+- **Sem efeito**: as texturas não são o que cresce. Na morte, o buffer cache (arenas) tem ~1,9 GB e há ~380 MB de folga em blocos VMA; o RSS do processo passa de 5,5 GB.
+
+### 7c. Compactação de arenas com pouca memória (18/12/2026, commit f36ea83)
+- `SOTC_LOWFREE_COMPACT_PCT=60` (padrão 0): abaixo da folga (`SOTC_EVICT_FREE_MB`, 1536), esvazia arenas até 60% de ocupação.
+- 3 × 45 min: mortes por memória 1/3 (base 7a 4/6; 7b 2/3), memória livre mínima 202–291 MB, FPS médio 29,2–29,4 (sem custo visível).
+- Inconclusivo: 1/3 contra 4/6 pode ser sorte com 3 rodadas; o livre mínimo não subiu. Precisa de mais rodadas antes de virar padrão.
+
+### 7d. Noite com compactação 60 + teto de arenas 1100 (19/12/2026)
+- Noite (`SOTC_LOWFREE_COMPACT_PCT=60`, adb caiu às 19:51 e o app foi reaberto sozinho): várias mortes LOW_MEMORY do :game (06:06, 06:10, 06:15, 06:50, 06:54, 07:38, 07:43…), ~30–45 min cada. Não resolve.
+- `SOTC_ARENA_MAX_MB=1100 SOTC_LOWFREE_COMPACT_PCT=60`, 1 × 45 min: **reprovado** — livre mínimo 28 MB, 1 morte LOW_MEMORY, FPS médio 28,5. Não segui para mais 2.
+- Distância de visão / resolução de sombras: são do próprio jogo; não há variável nossa para isso.
+
+### 7e. Onde está a RAM do :game (smaps a cada 30 s) e memória fria em pageout (19/12/2026)
+- Rodada padrão (1 morte LOW_MEMORY), RSS+swap por grupo, início → ~27 min: memória do jogo (memfd bb-guest-memory) 3,0 → **6,8 GB** (3,3 RAM + 3,5 swap); heap nativo (scudo) 1,06 → 1,18; driver GPU (kgsl) 0,30 → 0,61; FEX/libmain + resto ~0,17. Livre 2,1 → 0,25 GB no mínimo.
+- O maior item é a RAM do PS4 emulada: o jogo reserva o bloco e vai tocando mais páginas; quem segura é a memória fria (swap).
+- `SOTC_GUEST_COLD_MODE=pageout`, 1 × 45 min: 0 mortes, livre mínimo 378 MB (base 339), FPS 29,2 (base 29,3). Diferença pequena; não chega a 1 GB livre.
+
+### 7f. Heap BPE: tamanho e espaço livre (19/12/2026, commit da medição SOTC HEAP FREE)
+- Liberação de memória direta/flexível do jogo já devolve as páginas (fallocate PUNCH_HOLE) — não há vazamento nosso aí.
+- O heap BPE tem **600 MiB** no total: mesmo todo livre, não explica a subida de 3,0 → 6,8 GB da RAM emulada. Descartar blocos livres dele não foi implementado (risco de cabeçalho zerado e ganho máximo pequeno).
+- **Achado:** a guarda do heap (`SOTC_HEAP_GUARD`) percorre 0 nós no Android ("0 free blocks from 0 visits" em todas as rodadas): a árvore de livres não é lida (raiz em heap+0x80 não bate ou a leitura de fora da memória do jogo falha). Ou seja, a guarda está ligada mas não protege nada.
+
+### 7g. RAM do jogo por mapeamento + teste com TUDO ligado (19/12/2026, commit 4d63272)
+- **Correção da medição 7e:** os 6,8 GB eram contados em dobro. O memfd do jogo aparece nos mapeamentos do PS4 e na nossa visão única (backing view); página tocada pelos dois conta duas vezes no smaps. Páginas reais: ~3,2–3,5 GB, estáveis a partir de ~6 min.
+- **Tudo ligado** (`SOTC_LOD_LEVEL=3 SOTC_VRAM_GC_PERCENT=40 SOTC_LOWFREE_COMPACT_PCT=60 SOTC_ARENA_COMPACT_PCT=60 SOTC_STAGING_LARGE_CAP_MB=128 SOTC_GUEST_COLD_MODE=pageout SOTC_GUEST_COLD_MB=2048 SOTC_GUEST_COLD_EVERY_S=3 SOTC_RENDER_RES=960x540 SOTC_RB_SAFE=1`, apps de terceiros fechados), 2 × 45 min:
+  | rodada | mortes por memória | SIGSEGV | livre mín. | FPS médio |
+  |---|---|---|---|---|
+  | 1 | 0 | 1 (aos ~32 min) | 339 MB | 29,2 |
+  | 2 | 0 | 0 | 345 MB | 28,9 |
+- O lmkd matou **211 outros processos** (launcher3 113×, fota 26×, teclado 16×…) para manter o jogo; o jogo nunca foi morto por memória. Jogo: PSS médio 6,3 GB (máx 8,1); outros processos ~1,3 GB.
+- **SIGSEGV 13:14 (novo tipo):** BPE JobWorkerTh, endereço lixo 0xe4bb15bb8de767 (rax c0e4bb15bb8de75f, ponteiro corrompido). O anel VM_LOG pegou, 0,089 s antes, `runtime_memory_gpu_protect` de **duas threads** (20356 e 20252) mudando a proteção das páginas 0x10d4977000–0x10d4979000 (NONE → READ → RW), exatamente onde apontam rdi/r12/r13/r14 (0x10d49778a0, 0x10d4977860, 0x10d4977d90). **Corrigido em 7h:** não é corrida de proteção; 20356 é thread do jogo (Shadow Game Upd) e 20252 é a nossa de desenho.
+- Guarda do heap: a raiz lida em heap+0x80 é 0x611c0000 (endereço do eboot, fora da faixa de ponteiros do heap) → 0 nós; o layout do heap no Android não é o que a guarda supõe.
+- Gráficos: `docs/graficos/tudo_rodada1.png`, `tudo_rodada2.png`, `tudo_processos_eventos.png`.
+
+### 7h. A "corrida de proteção" não se sustenta; defeito real na leitura direta após fusão de arenas (21/12/2026)
+- **Estado + mprotect já estão na mesma seção crítica:** `ChangeRegionState`/`ForEachModifiedRange` mudam os bits e chamam `UpdatePageWatchersForRegion` com a trava da região presa. Nada a corrigir ali; a proximidade de 0,09 s não prova corrida.
+- **O que a queda mostra:** o jogo percorria uma lista (rip em 0x605fc040) e o primeiro ponteiro, lido em 0x10d4977d98, era lixo. As linhas perto de rbx, antes chamadas de lixo, são um vetor legítimo (ponteiro + posição). A origem do valor ruim não está provada.
+- **Defeito encontrado por leitura do código:** `MigrateBackedArenas` só grava a cópia para a arena nova; `write_ticks` continua com a escrita antiga. O caminho rápido (`SOTC_RB_DIRECT` e segunda fila) concluía que a GPU já tinha terminado e levava para a memória do jogo os bytes da arena nova antes da cópia. `SOTC_RB_DIRECT_VERIFY` não vê isso: compara duas leituras da mesma arena. Fusões na rodada de 19/12: ~5 por minuto.
+- **Não explica com certeza a queda das 13:14:** a arena daquela página é de 13:10:29 e não há fusão dela registrada depois.
+- **Correção:** `SOTC_RB_MERGE_SAFE` (ligada; `0` desliga): leitura que toca fusão ainda não executada vai pela fila gráfica, atrás da cópia. Log `SOTC RB MERGE`. Teste forçado: `SOTC_RB_MERGE_TEST=<n>`.
+- **Teste forçado (`SOTC_RB_MERGE_TEST=20`, 5 min cada):** com `SAFE=0`, 1.100 leituras antes da cópia, 8,0 MB aplicados, dos quais 4,7 MB ainda diferentes da arena de origem; FPS final 28,9. Com `SAFE=1`, 1.200 leituras desviadas para a fila gráfica, nenhuma aplicada antes da cópia; FPS final 30,0. Nenhum sinal de queda nas duas. O teste não provoca o SIGSEGV; prova só que bytes errados chegavam à memória do jogo.
+- **Tudo ligado + correção, 2 × 45 min (21/12, commit fc5500a), modo demo:**
+  | rodada | mortes por memória | SIGSEGV | livre mín. | FPS médio | leituras antes da cópia (sem forçar) |
+  |---|---|---|---|---|---|
+  | 1 | 0 | 0 | 340 MB | 29,0 | 0 |
+  | 2 | 0 | 0 | 355 MB | 29,1 | 4 (0,69 MB, 0,32 MB ainda sem a cópia) |
+- Igual à 7g em FPS e memória livre. O lmkd matou o processo do launcher do app (não o `:game`) uma vez em cada rodada. Imagem: 8 capturas por rodada, sem defeito visível.
+- **O defeito existe sem forçar, mas é raro.** A 7g teve 1 SIGSEGV em 2 rodadas; 0 em 2 agora não prova que ele acabou.
+
+### 7i. Conjunto mínimo: uma opção desligada por rodada de 45 min (começou 21/12/2026, em andamento)
+- Eliminação acumulada a partir do "tudo ligado" (7g), com `SOTC_RB_SAFE=1 SOTC_RB_MERGE_SAFE=1` fixas. Passa com 0 mortes por memória do `:game` e livre mín. >= 300 MB; queda de outro tipo repete a rodada.
+  | opção desligada | mortes por memória | SIGSEGV | livre mín. | FPS médio | resultado |
+  |---|---|---|---|---|---|
+  | `SOTC_RENDER_RES=960x540` | 0 | 1 (aos ~14 min) | 362 MB | 29,1 | repetir |
+  | `SOTC_RENDER_RES=960x540` (2ª) | 0 | 0 | 448 MB | 29,1 | passa: fica desligada |
+  | `SOTC_LOD_LEVEL=3` (960x540 já fora) | 1 (`:game` às 00:32:05, ~25 min) | 0 | 356 MB | 29,3 | falha: volta a ficar ligada |
+  | `SOTC_VRAM_GC_PERCENT=40` (volta ao padrão do app; 960x540 já fora) | 0 | 0 | 376 MB | 29,3 | passa: fica desligada |
+  | `SOTC_LOWFREE_COMPACT_PCT=60` (960x540 e GC 40 já fora) | 0 | 0 | 464 MB | 29,3 | passa: fica desligada |
+  | `SOTC_ARENA_COMPACT_PCT=60` (volta ao padrão 30; as três acima já fora) | 0 | 0 | 501 MB | 29,2 | passa: fica desligada |
+  | `SOTC_STAGING_LARGE_CAP_MB=128` (volta ao padrão 256; as quatro acima já fora) | 0 | 1 (03:55:04, ~44 min) | 272 MB (abaixo do limite) | 29,2 | repetir |
+  | `SOTC_STAGING_LARGE_CAP_MB=128` (2ª) | 0 | 0 | 380 MB | 29,3 | passa por pouco: fica desligada, a confirmar |
+  | `SOTC_GUEST_COLD_EVERY_S=3` (volta ao padrão 10; as cinco acima já fora) | 0 | 1 (05:16:30, ~33 min) | 382 MB | 29,2 | repetir |
+  | `SOTC_GUEST_COLD_EVERY_S=3` (2ª) | 0 | 0 | 242 MB (abaixo do limite) | 28,8 | falha pela folga, sem morte: volta a ficar ligada |
+  | `SOTC_GUEST_COLD_MODE=pageout` (volta ao padrão MADV_COLD; `EVERY_S=3` ligada, as cinco primeiras fora, menos LOD) | 4 (`:game` às 06:28:12, 06:32:52, 06:37:32 e 06:42:12) | 1 (06:23:30, ~8 min) | 243 MB nas amostras | 29,5 (com reaberturas) | falha: volta a ficar ligada |
+  | `SOTC_GUEST_COLD_MB=2048` (volta ao padrão do app; `EVERY_S=3` e `pageout` ligadas) | 0 | 0 | 222 MB (abaixo do limite) | 28,4 | falha pela folga, sem morte: volta a ficar ligada |
+  | confirmação 1: só `SOTC_LOD_LEVEL=3 SOTC_GUEST_COLD_EVERY_S=3 SOTC_GUEST_COLD_MODE=pageout SOTC_GUEST_COLD_MB=2048` | 0 | 0 | 450 MB | 29,1 | passa |
+  | confirmação 2: o mesmo conjunto | 1 (`:game` às 09:09:45, ~35 min) | 0 | 401 MB nas amostras | 29,3 | **falha: o conjunto de quatro não basta** |
+  | as quatro + `SOTC_STAGING_LARGE_CAP_MB=128` (1ª) | 0 | 0 | 330 MB | 28,7 | passa; a 2ª rodada ficou para depois (nova meta de 6 GB, 7j) |
+
+- **Morte da confirmação 2:** pico rápido, não crescimento lento. Livre 0,49 -> 0,41 GB com a GPU em 4,24 -> 4,46 GB em 5 s, e o lmkd matou ~4 s depois; rss 4,3 GB e swap 0,97 GB, sem o sintoma da rodada sem `pageout`. As amostras de 30 s não pegam esse pico.
+- **Próximo teste (22/12, em andamento):** religar uma opção por vez, começando por `SOTC_STAGING_LARGE_CAP_MB=128` (a duvidosa), até um conjunto passar 2 × 45 min.
+- Imagem: capturas de todas as rodadas olhadas em tamanho reduzido (4 por rodada na eliminação, 8 nas confirmações), sem defeito visível.
+- **O SIGSEGV voltou com `SOTC_RB_MERGE_SAFE=1` (21/12 22:48:31):** a correção da 7h não acaba com ele. BPE JobWorkerTh, ponteiro lixo 0x420c97ddbe03486d (rbx); o jogo estava destruindo um vetor de objetos de 0x48 bytes (laço em 0x60a70110, elemento em 0x12d3488398). Mesmo tipo da queda de 19/12 13:14, em outro ponto do código do jogo.
+- Diferença: desta vez o anel VM_LOG (65.536 chamadas, uns 6 s na média da sessão) não listou nenhuma mudança de proteção nos endereços dos registradores. A última leitura desviada pela 7h foi 64 s antes, em outra faixa (0x12ee900000). A origem do lixo continua desconhecida.
+- **Pista forte (SIGSEGV de 22/12 03:55:04, igual ao de 19/12 13:14):** as duas quedas passam pela mesma função do jogo (0x60564ce0, chamada em 0x60566791 quando `[obj] == -1`), que percorre uma lista de entidades e busca o objeto de cada uma. Em 19/12 o ponteiro lido era lixo; em 22/12 a busca devolveu 0 e o jogo leu 0x1f0. Nas duas, a entidade (r13 = 0x10d4977860 e 0x125ff5ed80) está em páginas que passaram por NONE -> READ (leitura de volta da GPU) **0,089 s e 0,095 s antes**, e a página vizinha recebeu escrita do jogo logo depois.
+- **Em 22/12 o cabeçalho da entidade estava zerado:** a busca (0x60660fc0) lê o tipo em [entidade+0xc] e só devolve 0 por tipo inválido; rcx = 0xf7 na queda corresponde a byte de tipo 0 (0 + 0xf7). O estrago está na própria entidade, no bloco de páginas que tinha acabado de ser lido de volta. Em 19/12 o tipo estava certo (objeto = entidade + 0x40) e o lixo estava mais adiante.
+- **Hipótese (não provada):** a leitura de volta cobre a página inteira e devolve à entidade bytes velhos da arena, porque dados do jogo e dados escritos pela GPU dividem o mesmo bloco de páginas. A queda de 21/12 22:48 não mostrou esse sinal e pode ser outro tipo.
+- Dados guardados: `col/queda_224831` e `col/queda_035504` (pasta de trabalho da sessão).
+- **Terceira queda na mesma função (22/12 05:16:30, BPE JobWorkerTh):** pilha com 0x60564d41 e 0x60566796; entidade r13 = 0x10c3900670, objeto = entidade + 0x40 e ponteiro lixo 0x411cc08341e45da8 (dois floats, ~9,8 e ~28,5). A página 0x10c3900000 ficou sem acesso (extra 0) 0,119 s antes e voltou a leitura (extra 0x1) **0,038 s antes** da queda. Em volta da entidade há dados com cara de floats. Já são 3 das 4 quedas analisadas com esse sinal; a causa continua hipótese. Dados: `col/queda_051630`.
+- **Sem `pageout` o jogo morre em ~4,5 min depois de cada reabertura (22/12):** as 4 mortes vieram em sequência, sempre com a memória do jogo quase toda na RAM (rss 6,5 GB, swap 0,02 GB). O MADV_COLD roda e devolve 0, mas quase nada vai para o swap até a falta de memória chegar; o lmkd cita "min watermark is breached and swap is low". As opções eram as mesmas nas 6 aberturas (conferido no log). A 1ª abertura, com 0,6 GB em swap aos 3 min, não morreu por memória até o SIGSEGV.
+- **SIGSEGV de 22/12 06:23:30:** BPE JobWorkerTh, leitura de 0x30 com ponteiro nulo (rdi 0), pilha com 0x60a67715 e 0x60495d4c: outra função. A página do objeto (0x12c2f41000) foi liberada para escrita pela própria thread 0,044 s antes, sem leitura de volta recente (a última mudança para leitura foi 4,3 s antes). Dados: `col/queda_062330`. Placar: 3 das 5 quedas analisadas na função 0x60564ce0 com leitura de volta recente.
+
+### 7j. Meta nova: no máximo 6 GB de RAM física, picos incluídos (22/12/2026, em andamento)
+- **Medida (`SOTC_RAM_LOG=1`, 1 vez por segundo):** páginas do memfd na RAM (mincore) + GPU (kgsl `kernel`) + RssAnon + RssFile. O RSS não serve: conta duas vezes a memória do jogo, mapeada em dois endereços. Aos ~28 min o total real era ~5,1 GB (soma bruta 6,3); no começo da demonstração chega a **8,7 GB** (jogo 3,5 + GPU 3,1 + heap 1,3).
+- **A memória fria nunca alcançou as páginas do jogo mapeadas duas vezes:** MADV_COLD/PAGEOUT pulam página sem entrada na vista usada ou com mais de um mapeamento. Prova no Odin (kernel 6.6, 16 MB): 0 de 4096 páginas saíram; soltando antes a outra vista, 4096 de 4096, e voltaram certas.
+- **Swap do Odin:** zram de 6,0 GB (lzo-rle, ~1,65:1: 5,0 GB ocupam 3,1 GB de RAM) + `/data/swap.img` de 4 GB (prioridade 0, sem uso). Não são ~8 GB de zram. Cada GB tirado da RAM devolve só ~0,4 GB ao aparelho.
+- **Tamanho da página de arena** (8 min por tamanho, 1 rodada cada, LOD 3 + staging 128 + memória fria; médias após ~100 s):
+  | página | em uso / reservado | GPU média (máx.) MB | RAM média (máx.) MB | FPS | >50 ms / 5 s | pior ms | vivas | fusões | mortes |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 1024 KiB | 868 / 1736 (50%) | 3459 (4120) | 7239 (8283) | 28,3 | 6,1 | 470 | 724 | 40 | 0 |
+  | 512 KiB | 988 / 1547 (64%) | 3059 (3743) | 7794 (8606) | 28,7 | 4,6 | 565 | 718 | 75 | 1 por memória (10:23:42) |
+  | 256 KiB | 944 / 1407 (67%) | 2946 (3609) | 7789 (8381) | 28,7 | 5,0 | 525 | 751 | 1270 | 0 |
+  | 128 KiB | 919 / 1283 (72%) | 2865 (3696) | 7852 (8393) | 28,6 | 5,2 | 376 | 833 | 2249 | 0 |
+  | 64 KiB | 859 / 1177 (73%) | 2783 (3528) | 7790 (8511) | 29,0 | 4,5 | 227 | 800 | 1924 | 0 |
+- **`SOTC_RAM_BUDGET_MB=6144` + arena 256 KiB (1ª versão), 8 min:** RAM média 5395 MB, 3 s acima de 6 GB (pico 7036 na carga aos 81 s), 0 quedas, mas FPS 25,7 e pior quadro 1,7 s: tirava páginas em uso (16 GB para o swap em 4 min).
+- **Heap nativo (heapprofd na abertura, 1151 MB vivos aos 71 s):** cache de shaders: 252 MB dos arquivos lidos na abertura e guardados de propósito, ~190 MB em módulos do driver, ~130 MB em `LoadPipelineStage`; ~100 MB em mutex por página (`PageManager`); 58 MB em buffers de leitura de 2 threads.
+- **Orçamento de 6144 MB, arena de 64 KiB, heap nativo menor** (8 min, 1 rodada cada; "varredura" = soltar as entradas de página para ver o que é usado):
+  | rodada | RAM média (máx.) MB | s acima de 6 GB | FPS | >50 ms / 5 s | pior ms | quedas |
+  |---|---|---|---|---|---|---|
+  | sem orçamento (h64) | 7620 (8259) | todos após 60 s | 28,9 | 4,7 | 557 | 0 |
+  | tira cedo, 1536 MB antes, idade 8 (p64) | 4710 (6180) | 1 | 25,7 | 9,4 | 1228 | 1 SIGSEGV (11:09:04, ponteiro nulo + 0x10, retorno 0x6004968e; ponto novo) |
+  | 900 MB antes, idade 15 (e9) | 5096 (6514) | 3 | 27,3 | 8,9 | 472 | 0 |
+  | varredura a cada 10 s, margem 250 (c8) | 5251 (6415) | 8 | 27,1 | 8,5 | 786 | 0 |
+  | orçamento de 12 GB: só a varredura, nada tirado (v99) | 7611 (8431) | todos após 60 s | 27,8 | 9,3 | 207 | 0 |
+- **Quem custa FPS é a varredura, não o swap:** sem tirar nada ela já dobra os quadros acima de 50 ms (1 rodada). Em teste: recuo por bloco de 64 KiB (`SOTC_RAM_BACKOFF`, padrão 16) e reação em 250 ms nas cargas.
+- **Só soltar os arquivos de shader e os buffers de leitura não basta:** heap nativo ainda ~1,07 GB na RAM sem orçamento. Desligam com `SOTC_SHADER_PREFETCH_KEEP=1` e `SOTC_BOUNCE_KEEP=1`.
+- **Temperatura (22/12 12:10):** depois de horas de rodadas seguidas o Odin estava a 52-55 °C por fora (sensor `skin`), estado térmico 3 ("severo", a partir de 50 °C), sem a frequência da CPU cair (2,2 GHz). Daqui em diante cada rodada começa com 42 °C ou menos (~6 min parado), com a temperatura registrada a cada 20 s, e o jogo é fechado se o estado passar de 3. As comparações de FPS das duas tabelas acima (arenas e orçamento) foram feitas sem esse controle: valem para RAM, ficam em aberto para FPS.
+- **Controles a frio** (início 41,9-42,0 °C, fim 54-56 °C, 8 min, arena 64 KiB):
+  | rodada | FPS | >50 ms / 5 s | 1% low | RAM média (máx.) MB |
+  |---|---|---|---|---|
+  | sem orçamento, 1ª (k0) | 28,9 | 4,6 | 14,1 | 7439 (8142) |
+  | orçamento de 12 GB sem varredura (kns) | 29,1 | 3,7 | 15,9 | 7723 (8423) |
+  | orçamento de 12 GB com varredura e recuo (k99) | 27,6 | 8,4 | 11,0 | 7906 (8401) |
+  | sem orçamento, 2ª (k1) | 28,9 | 4,7 | 14,3 | 7401 (8037) |
+  | sem orçamento, a quente, 52-56 °C (kq) | 28,4 | 5,4 | 13,7 | 7733 (8525) |
+- **Confirmado: a varredura custa ~1,4 FPS e dobra os quadros lentos; o calor pesa ~0,5 FPS.** O recuo por bloco não resolveu (5 vezes menos páginas soltas, mesmo FPS). O tempo a mais nos quadros lentos é a GPU parada esperando o jogo (80 contra 39-48 ms por 5 s).
+- **Recuo + reação em 250 ms** (sem controle de temperatura): 6144 MB: média 5096, pico 6681, 1 s acima, 26,8 FPS; tirando 1300 MB antes: 4763, 6653, 1 s, 26,6 FPS. O pico que sobra é a 1ª carga do cenário (~70 s).
+- **Em teste:** varredura por amostra (1 página por bloco de 64 KiB em uso; o bloco inteiro só depois de 2 ciclos parado). `SOTC_RAM_SCAN_DROP=0` só lê as tabelas, para medir.
+- **Varredura por amostra, a frio (8 min; início 42 °C, fim 55-57 °C):**
+  | rodada | RAM média (máx.) MB | FPS | >50 ms / 5 s | quedas |
+  |---|---|---|---|---|
+  | 12 GB, por amostra (s99) | 7954 (8487) | 27,8 | 8,4 | 0 |
+  | 12 GB, só lê as tabelas (r0) | 7902 (8633) | 28,8 | 4,9 | 1 SIGSEGV (13:49:12, sem soltar nem tirar página alguma; retorno 0x60048f74, mesma região do de 11:09) |
+  | 6144 MB, por amostra (s6) | 5193 (6612), 4 s acima | 26,7 | 8,3 | 0 |
+- **Contadores por thread (2 min, orçamento de 12 GB, nada tirado por nós):** soltando páginas, 295 faltas *maiores* por segundo (volta do swap); só lendo, 1 por segundo. FPS 27,2 contra 28,8. ~~O swap seria a causa~~: refutado pelas duas rodadas seguintes.
+- **Mais folga não devolve FPS** (a frio, varredura por amostra): 7168 MB (x7): média 5775, pico 7473, 27,3 FPS, 7,5 quadros > 50 ms / 5 s, fechada aos 5 min 49 s por chegar a 60,17 °C; 6144 MB tirando 300 MB antes, margem 250 (x6): média 5447, pico 6380, 6 s acima, 27,4 FPS, 7,7. 0 quedas nas duas.
+- **CAUSA DO CUSTO: a contagem do medidor (`mincore` da memória do jogo inteira, 60-105 ms por segundo), não a varredura.** Modos alternados a cada 40 s e 37 s dentro da mesma rodada (2 × 8 min a frio, 12 GB, nada tirado; as duas rodadas concordam):
+  | modo | FPS | >50 ms / 5 s |
+  |---|---|---|
+  | nada | 29,9 | 0,2 |
+  | só conta | 28,4 | 5,6 |
+  | conta + lê as tabelas | 28,2 | 6,6 |
+  | conta + solta as vistas do jogo | 29,0 | 4,6 |
+  | conta + solta a vista do host | 28,4 | 6,1 |
+  | **lê e solta as duas, sem contar** | **29,8** | **0,3** |
+
+  Consequência: toda rodada desta seção com `SOTC_RAM_LOG=1`, controles incluídos, pagou essa contagem; os FPS das tabelas acima servem só para comparar entre si, e as conclusões "a varredura custa FPS" ficam anuladas. Correção: a memória do jogo passa a sair do `Shmem` de `/proc/meminfo` menos o que não é nosso, conferido por contagem espaçada a cada 2 min; `SOTC_RAM_COUNT=1` volta à contagem por segundo.
+- **Medidor barato:** o `Shmem` inclui a memória da GPU (kgsl), que precisa ser descontada; depois disso a estimativa bate com a contagem completa (diferença de 0-8 MB em 6 conferências). Uma rodada sem o desconto foi anulada.
+- **6 GB valendo, a frio, medidor barato, `SOTC_STAGING_RING_PACK=1`, arena 64 KiB (8 min cada, 0 mortes, 0 SIGSEGV):**
+  | rodada | RAM média (máx.) MB | s acima de 6 GB | FPS | >50 ms / 5 s | 1% low | pior ms |
+  |---|---|---|---|---|---|---|
+  | 6144 MB, 900 antes, idade 15 (n6) | 5097 (6667) | 3 | 28,6 | 1,9 | 19,3 | 1665 (na 1ª carga) |
+  | sem orçamento (n0) | 7343 (8393) | todos após 60 s | 29,7 | 0,4 | 23,2 | 561 |
+- **Laço encontrado em n6:** ~50 MB que o kernel não deixa sair (provavelmente presos pela importação da GPU) eram pedidos 4 vezes por segundo, ~190 ms cada. Agora o bloco que fica volta a contar como em uso.
+- **Folga de 1400 MB antes da carga** (6144 MB, a frio, 8 min cada, 0 mortes, 0 SIGSEGV):
+  | rodada | RAM média (máx.) MB | s acima de 6 GB | FPS | >50 ms / 5 s | pior ms |
+  |---|---|---|---|---|---|
+  | parado há 8 ciclos (~32 s) (g8) | 4647 (6039) | 0 | 28,9 | 1,1 | 1382 |
+  | parado há 15 ciclos (~60 s) (g15) | 4961 (6777; GPU sozinha 3713) | 3 | 27,6 | 3,4 | 1147 |
+  | 8 ciclos + emergência só pelo uso real (j1) | 4667 (6069) | 0 | 28,6 | 1,6 | 1110 |
+  | idem (j2) | 4692 (6021) | 0 | 28,4 | 1,8 | 1239 |
+- 1400 MB e 8 ciclos viraram o padrão (`SOTC_RAM_EARLY_MB`, `SOTC_RAM_EARLY_AGE`). A emergência só pelo uso real não tirou as travadas.
+- **Travadas de 0,5-1,4 s:** coincidem com saídas de 200-600 MB. Suspeita: cada MADV_PAGEOUT de até 16 MB segura a trava de memória do processo. Em teste: fatias de 256 KB com pausa (`SOTC_RAM_SLICE_KB`; 16384 = como antes).
+- **Fatias de 256 KB confirmadas contra as travadas longas** (8 min cada, a frio, 0 mortes, 0 SIGSEGV). Mediana do pior quadro nos intervalos de 5 s em que saíram 300 MB ou mais: 807 e 609 ms antes (j1, j2), 122 e 90 ms depois (f1, f2).
+  | rodada | RAM média (máx.) MB | s acima de 6 GB | FPS | >50 ms / 5 s | pior ms |
+  |---|---|---|---|---|---|
+  | f1 | 4730 (6073) | 0 | 28,8 | 3,8 | 726 |
+  | f2 | 4875 (6264) | 4 | 27,7 | 5,6 | 1117 |
+- **Preço das fatias:** mais quadros entre 50 e 150 ms. Suspeita: cada passada reconferia (mincore) quase toda a memória já retirada, 100-230 ms por passada, várias vezes por segundo. Em teste: marcar o bloco que já saiu até o próximo uso e espaçar o pedido do que não sai (2 a 128 ciclos).
+- **Sem reconferir o que já saiu** (325cf78; 8 min cada, a frio, 0 mortes, 0 SIGSEGV). As passadas caíram de 92-130 para ~50 ms por segundo.
+  | rodada | RAM média (máx.) MB | s acima de 6 GB | FPS | >50 ms / 5 s | 1% low | pior ms (fora do 2º minuto) |
+  |---|---|---|---|---|---|---|
+  | h1 | 4817 (6136) | 0 | 28,9 | 2,8 | 20,1 | 816 (357) |
+  | h2 | 4695 (6028) | 0 | 29,3 | 1,8 | 22,2 | 777 (303) |
+  | sem orçamento (n0, para comparar) | 7089 (8393) | todos após 60 s | 29,7 | 0,4 | 23,2 | 561 (283) |
+- **Validação longa, 1ª tentativa** (3725097, folga de 1500 MB, trava de calor): **não passou.**
+  | rodada | duração | RAM média (máx.) MB | s acima de 6 GB | FPS | >50 ms / 5 s | máx. °C | fim |
+  |---|---|---|---|---|---|---|---|
+  | v1 | 1851 s | 4912 (6654) | 28, em 5 momentos | 29,1 | 2,5 | 55,3 | SIGSEGV ...ff0 (23:10:41), 1,1 GB livres: ver 7k |
+  | v2 | 322 s (parada para testar a correção) | 4835 (6322) | 5 | 28,9 | 3,3 | 53,8 | sem queda |
+- **Por que passou de 6 GB:** numa troca de área a memória do jogo sobe ~1,3 GB em 12 s, cada página usada uma vez; com 1 olhada a cada 4 s nenhuma chegava a contar como parada antes de a GPU subir +0,5 GB em 1-2 s ("out 0" por até 11 s). Em teste: 600 MB acima da marca antecipada (`SOTC_RAM_FAST_MB`, `0` desliga), olha a cada 1 s e tira o que ficou 4 olhadas parado.
+- **Validação longa, 2ª tentativa** (bd20371, com `SOTC_RAM_FAST_MB=600` e a correção do ...ff0; folga de 1500 MB; início ~41 °C): **não passou.** Capturas conferidas (w1 aos 25 e 35 min, w2 aos 25 min): imagem normal.
+  | rodada | duração | RAM média (máx.) MB | s acima de 6 GB | FPS | >50 ms / 5 s | pior ms | máx. °C | fim |
+  |---|---|---|---|---|---|---|---|---|
+  | w1 | 2632 s medidos (45 min) | 4868 (6727) | 13, em 7 momentos | 29,0 | 2,6 | 1025 | 54,3 | até o fim, sem queda do jogo |
+  | w2 | 1661 s medidos | 4895 (6473) | 6, em 4 momentos | 29,1 | 2,4 | 960 | 52,5 | SIGSEGV 0xc4 (00:41:25), 1,1 GB livres |
+- **O que melhorou e o que falta:** o tempo acima de 6 GB caiu de 28 s em 31 min (v1) para 19 s em 72 min (w1 + w2), mas o pico não caiu (6654 antes, 6727 e 6473 agora). Nos picos a GPU sozinha tem 3,5-4,0 GB e o jogo 1,7-2,3 GB. A média da GPU sobe com o tempo (2,8 GB no começo, ~3,4 GB depois de 15 min): reduzi-la é o próximo caminho.
+- **O Android fechou o launcher por falta de memória** na w1 (23:36:07, LOW_MEMORY, processo `io.github.ajncsystem.sotc`, em segundo plano), no mesmo segundo em que o jogo passou de 6 GB. O jogo (`:game`) não foi fechado.
+- **SIGSEGV da w2:** BPE JobWorkerTh, leitura em 0xc4, rsi 0 e r10 0, retorno 0x600fb34e. Mesmo endereço e mesmos registradores zerados da queda aos ~30,5 min de 16/12 (6o, rodada 2), de antes do orçamento existir; por isso o orçamento não é necessário para ela acontecer. Causa desconhecida. A página do objeto (0x1144fdb000) teve a proteção trocada por duas threads 0,039 s antes, como na queda de 13:14 (novo tipo).
+- **Análise do 0xc4 da w2 (23/12): memória do objeto sobrescrita, não um ponteiro nulo simples.** O jogo percorre um mapa de bits de objetos ativos (0x600fb2d0, até 65536; índice 0x77c) e chama 0x600f9c40 com o objeto 0x1144fdb180. A função lê do objeto a lista (+0x578), o destino (+0x478, +0x470, +0x580) e o total (+0x5b4) e copia 32 bytes de cada item + 0xc4. No lugar da lista havia 0x3d4ccccd (0,05 em float) e o destino calculado, 0x443a5a5f4261dcf1, também parece dois floats (745,4 e 56,5). O item lido nesse endereço falso deu 0; daí 0 + 0xc4.
+- Esses campos ficam na página 0x1144fdb000, a mesma que a proteção da GPU trocou (leitura e sem acesso, por duas threads) 0,039 s antes. É a família da 6j (dados de vértice no lugar do objeto). Duas hipóteses, nenhuma provada: (a) dados da GPU escritos em memória já reaproveitada; (b) objeto liberado e ainda marcado como ativo, por ordem de memória entre threads (`SOTC_FEX_VECTOR_TSO`, `SOTC_FEX_MEMCPY_TSO`, em teste).
+- **Próximo diagnóstico:** gravar no relatório de queda a memória em volta de rdi e r14 (hoje só rbx/r15/rbp) e as últimas escritas da GPU nessa página. Não entra durante as rodadas do TSO.
+- **TSO nas cópias vetoriais e no memcpy (23/12, 45fa4e8; `SOTC_FEX_VECTOR_TSO=1`, `SOTC_FEX_MEMCPY_TSO=1`, desligadas por padrão): sem custo medível.** 1 rodada de 8 min, mesma configuração de w1/w2, início a 35,9 °C (w1/w2: ~41 °C), máx. 52,3 °C. Nos primeiros 8 min: 28,8 FPS e 258 quadros > 50 ms, contra 28,9 e 257 (w1), 28,9 e 238 (w2). RAM máx. 6527 MB, 4 s acima de 6 GB. 0 quedas, 0 estouros ...ff0, imagem normal em 2 capturas.
+- **Rodadas longas com o TSO (23/12, 00:57-10:14): 4 × 45 min completas sem SIGSEGV; a 5ª perdeu o monitoramento.** Início a 39,6-41,5 °C.
+  | rodada | medido | RAM média (máx.) MB | s acima de 6 GB | FPS | >50 ms / 5 s | pior ms | máx. °C |
+  |---|---|---|---|---|---|---|---|
+  | tl1 | 2614 s | 4929 (6644) | 23 | 28,9 | 2,7 | 1068 | 55,1 |
+  | tl2 | 2613 s | 4998 (6677) | 23 | 28,9 | 2,7 | 1299 | 52,3 |
+  | tl3 | 2625 s | 4936 (6967) | 20 | 29,0 | 2,5 | 1184 | 50,3 |
+  | tl4 | 2596 s | 4976 (6813) | 28 | 28,9 | 2,8 | 1195 | 52,5 |
+  | tl5 (parcial) | 877 s | 4621 (6305) | 2 | 29,3 | 1,9 | 615 | 53,0 (com lacuna) |
+- **tl5:** o PC suspendeu por inatividade das 04:21 às 09:44; log, temperatura e trava de calor pararam. O mesmo processo do jogo seguiu vivo por 6 h 05 min, sem queda, até o force-stop das 10:14; nas capturas de 09:44 a 10:12 estava na tela de título. Não se sabe quanto da demonstração rodou no intervalo: não conta como rodada longa. Próxima vez: manter o PC acordado.
+- **Conclusão: a hipótese do TSO segue de pé, sem prova.** 4 rodadas limpas são menos que as 6 × 45 min limpas de 18/12 sem o TSO. 0 linhas "SOTC CALLRET reset" nas 5. O jogo não morreu por memória; o Android fechou o launcher em segundo plano em 3 das 5 (02:01, 03:31, 04:29). Imagem normal em tl2 (35 min) e tl4 (40 min; 22 FPS nesse instante, no deserto).
+- **Diagnóstico ampliado (23/12):** o relatório de queda (`crash_last.txt` e log) grava ~1,7 KB a partir de cada registrador que aponta para memória (`SOTC_CRASH_OBJECTS=0` desliga). Com `BB_WRITE_LOG=1`, também as últimas escritas da GPU sobre esses objetos, os WriteData, os pedidos de leitura de volta e os buffers entregues à GPU para escrita (com o hash do programa), e quantos segundos cada anel alcança. Anéis: 2 × 12 MB (antes 1 × 48 MB).
+- **Teste com queda provocada** (`SOTC_CRASH_TEST_S=85`): relatório completo; escritas até 31,9 s antes, buffers até pelo menos 6,4 s. A 1ª tentativa (aos 120 s) foi cortada pelo force-stop do script 22 ms depois.
+- **Ressalva sobre 18/12:** as 6 × 45 min limpas rodaram com `BB_WRITE_LOG=1`, que muda o ritmo das escritas da GPU; as rodadas w1/w2 e tl1-tl5 (22-23/12) não. A comparação entre elas é menos direta. Custo do registro (1 × 8 min, com TSO, início 41,8 °C): 28,5 FPS e 313 quadros > 50 ms, contra 28,6-29,0 e 218-279 nos primeiros 8 min das 5 rodadas só com TSO; máx. 57,8 °C, RAM máx. 6088 MB, imagem normal em 1 captura. As rodadas de 45 min com os dois ligados foram canceladas antes de o jogo abrir (preparo da v0.80); voltam depois da publicação.
+- **Padrões da v0.80 (23/12, pedido da sessão principal):** ligados no código, para valer sem variável nenhuma.
+  | padrão novo | antes | desliga / volta |
+  |---|---|---|
+  | `SOTC_FEX_VECTOR_TSO=1` | 0 | `=0` |
+  | `SOTC_FEX_MEMCPY_TSO=1` | 0 | `=0` |
+  | `SOTC_RAM_BUDGET_MB=6144` (tira a memória fria, `SOTC_GUEST_COLD_MB`) | 0 | `=0` |
+  | `SOTC_RAM_EARLY_MB=1500` | 1400 | `=1400` |
+  | `SOTC_RAM_FAST_MB=600` | 600 | `=0` |
+  | `BB_NONSPARSE_ARENA_KB=64` (só Adreno) | páginas de 1 MiB | `=0` |
+  | `SOTC_STAGING_RING_PACK=1` | 0 | `=0` |
+  | `SOTC_STAGING_LARGE_CAP_MB=128` | 256 | `=256` |
+- **Conferido no Odin sem variável extra (11:28, 75 s de jogo, 1 captura):** o log mostra os valores acima (TSO 1/1/1, arenas de 64 KiB, orçamento 6144/1500/600, pack 1, teto 128); sem sinal fatal.
+- **Diferença para tl1-tl4 que continua:** `SOTC_LOD_LEVEL`. Os testes forçaram 3; o launcher passa 2 no perfil leve com textura Alta (1 com Máxima). Com LOD 2 o orçamento de 6 GB **não foi validado em rodada longa**. Os testes também usaram a resolução salva no Odin, 960x540 com saída 1280x720; o padrão do app é 1280x720 com saída 1920x1080, que gasta mais memória de vídeo.
+- **Limite conhecido:** 6 GB é alvo, não teto rígido: em tl1-tl4 o pico foi de 6644 a 6967 MB, com 20-28 s acima em 45 min. O valor é fixo para qualquer aparelho; só foi testado no Odin 3 (12 GB).
+
+### 7k. SIGSEGV ...ff0: estouro da pilha call/return do FEX (22/12/2026)
+
+- **Causa (achada pela sessão principal):** o FEX guarda, por thread, uma pilha de 4 MiB com a previsão dos retornos (registrador x25) e uma página de guarda de cada lado. Chamadas e retornos do jogo nem sempre se casam; o ponteiro anda até bater na guarda. No Linux o próprio FEX trata esse sinal (`HandleSegfault`) e segue; o port não tratava e o jogo fechava. A explicação antiga (tabela L2 de blocos desmapeada; 6w, 6x, 6y) estava errada.
+- **Correção (efc5d85):** `ResetCallRetStack` em `guest_cpu.cpp` devolve o ponteiro a base + 1/4 e repete a instrução. `SOTC_CALLRET_RESET=0` desliga. Cada recuperação aparece no log (tag SotC): "SOTC CALLRET reset n (overflow|underflow)".
+- **Teste forçado** (`SOTC_CALLRET_TEST=1`, ~1 min cada, 1 rodada): sem a correção fechou na abertura, SEGV_ACCERR em 0x75cc5e9ff0; com ela, 14 estouros recuperados em ~3,5 s, em threads diferentes, e nenhum sinal fatal.
+- **Em rodada longa (w1 e w2, 72 min medidos, sem forçar):** nenhuma linha "SOTC CALLRET reset" e nenhum ...ff0. O estouro não aconteceu nessas rodadas; a correção segue provada só pelo teste forçado.
+- **Casos atribuídos:** 17/12 22:14, 17/12 23:41 e 22/12 23:10. **Não explica** os SIGSEGV em 0xfffffffffffff8, nulo + 0x10 e ponteiros corrompidos: continuam abertos.
+- **À parte (para a área fps):** as JobWorker gastam ~122% de CPU dentro do kernel mesmo sem a varredura (110% em código do jogo).
+- **Staging:** os blocos do anel eram usados em rodízio, então nenhum ficava 300 quadros parado para ser liberado. Em teste: `SOTC_STAGING_RING_PACK=1`, `SOTC_STAGING_RING_CAP_MB` e a linha "SOTC STAGING" no log. Além disso, 128 MB fixos no `stream_buffer`.

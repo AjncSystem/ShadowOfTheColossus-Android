@@ -54,6 +54,7 @@ target_link_libraries(sotc_runtime PRIVATE SDL3::SDL3 atrac9 log)
 
 add_library(main SHARED
     main.cpp
+    sotc_vm_log.cpp
     gpu_driver.cpp
     gpu_driver.h
     vk_smoke.cpp
@@ -114,6 +115,8 @@ foreach(target main bbgpu sotc_runtime)
     endif()
 endforeach()
 target_link_options(main PRIVATE -Wl,-Bsymbolic-functions -O2)
+# sotc-android: munmap/madvise/mremap/mprotect from libmain.so go through sotc_vm_log.cpp
+target_link_options(main PRIVATE -Wl,--wrap=munmap -Wl,--wrap=madvise -Wl,--wrap=mremap -Wl,--wrap=mprotect)
 if(SOTC_LTO)
     target_link_options(main PRIVATE -flto=thin -Wl,--thinlto-jobs=all)
 endif()

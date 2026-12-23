@@ -195,13 +195,14 @@ size_t BpeHeapGuard::CollectFreeTree() {
     u64 repeats = 0;
     const VAddr sentinel = heap + 0x80;
     VAddr root = 0;
-    Read(sentinel, &root, sizeof(root));
+    const bool root_ok = Read(sentinel, &root, sizeof(root));
     VAddr pending = 0;
     if (Read(heap + 0xc0, &pending, sizeof(pending)) && IsHeapPointer(pending)) {
         AddFreeBlock(pending);
     }
     std::vector<VAddr> stack{root};
     size_t visited = 0;
+    u64 free_bytes = 0, big_bytes = 0; // sotc-android: SOTC_HEAP_FREE_LOG (MEMORIA-QUEDAS 7f)
     while (!stack.empty() && visited < MaxTreeNodes) {
         const VAddr node = stack.back();
         stack.pop_back();
@@ -224,6 +225,7 @@ size_t BpeHeapGuard::CollectFreeTree() {
             continue;
         }
         AddFreeBlock(node - HeaderSize);
+        u64 ring = 1;
         // sotc: the walk is a chain of cache misses across the heap (~150 ns a node): the
         // children's headers start loading now, while this node's ring is followed.
         static const bool prefetch = [] {
@@ -244,14 +246,26 @@ size_t BpeHeapGuard::CollectFreeTree() {
                 break;
             }
             AddFreeBlock(member - HeaderSize);
+            ++ring;
             VAddr next = 0;
             if (!Read(member + 0x10, &next, sizeof(next))) {
                 break;
             }
             member = next;
         }
+        free_bytes += key * ring;
+        if (key >= (64u << 10)) big_bytes += key * ring;
         stack.push_back(words[2]);
         stack.push_back(words[3]);
+    }
+    {
+        static auto last_log = std::chrono::steady_clock::time_point{};
+        const auto now = std::chrono::steady_clock::now();
+        if (now - last_log > std::chrono::seconds(10)) {
+            last_log = now;
+            std::fprintf(stderr, "SOTC HEAP FREE: %llu MiB free in the BPE heap (%llu MiB in blocks of 64 KiB or more), %zu nodes; heap %#llx root %#llx read %d\n",
+                         (unsigned long long)(free_bytes >> 20), (unsigned long long)(big_bytes >> 20), visited, (unsigned long long)heap, (unsigned long long)root, (int)root_ok);
+        }
     }
     const size_t adds = free_blocks.size();
     last_seen = seen_keys;

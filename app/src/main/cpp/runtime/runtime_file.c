@@ -447,6 +447,15 @@ static unsigned char *bounce_buffer(uint64_t size) {
     }
     return bounce;
 }
+/* sotc-android: one read of ~30 MB per loading thread left its buffer behind (58 MB in two threads):
+ * the big ones go back after the copy. SOTC_BOUNCE_KEEP=1 keeps them. */
+static void bounce_done(void) {
+#ifdef SOTC_ANDROID
+    static int keep=-1;
+    if (keep<0) { const char *v=getenv("SOTC_BOUNCE_KEEP"); keep=v && v[0]=='1'; }
+    if (!keep && bounce_size>(UINT64_C(4)<<20)) { free(bounce); bounce=NULL; bounce_size=0; }
+#endif
+}
 static int64_t do_read(int fd,void *buffer,uint64_t size) {
     int h=host_fd(fd);
     if (h<0) return -EBADF;
@@ -454,7 +463,7 @@ static int64_t do_read(int fd,void *buffer,uint64_t size) {
     if (staging) {
         ssize_t n=TIMED_READ(host_read(h,staging,size));
         if (n<0) return -errno;
-        memcpy(buffer,staging,(size_t)n);
+        memcpy(buffer,staging,(size_t)n); bounce_done();
         __atomic_add_fetch(&reads,1,__ATOMIC_RELAXED); __atomic_add_fetch(&bytes_read,(uint64_t)n,__ATOMIC_RELAXED);
         return n;
     }
@@ -471,7 +480,7 @@ static int64_t do_pread(int fd,void *buffer,uint64_t size,int64_t offset) {
     if (staging) {
         ssize_t n=TIMED_READ(pread(h,staging,size,offset));
         if (n<0) return -errno;
-        memcpy(buffer,staging,(size_t)n);
+        memcpy(buffer,staging,(size_t)n); bounce_done();
         __atomic_add_fetch(&reads,1,__ATOMIC_RELAXED); __atomic_add_fetch(&bytes_read,(uint64_t)n,__ATOMIC_RELAXED);
         return n;
     }

@@ -82,7 +82,7 @@ u64 StagingLargeCapBytes() {
     static const u64 bytes = [] {
         const char* v = std::getenv("SOTC_STAGING_LARGE_CAP_MB");
 #ifdef __ANDROID__
-        const u64 fallback = 256;
+        const u64 fallback = 128; // 256 before v0.80; 128 is what the 6 GB runs used
 #else
         const u64 fallback = 0;
 #endif
@@ -92,6 +92,31 @@ u64 StagingLargeCapBytes() {
         return mb << 20;
     }();
     return bytes;
+}
+
+// sotc-android: SOTC_STAGING_RING_PACK (on by default since v0.80, 0 = off): a request takes the first ring block with room instead of
+// going round all of them. Going round, every block of a burst was used again within
+// RING_IDLE_FRAMES, so none was ever idle and TrimRing never freed one.
+bool StagingRingPack() {
+    static const bool on = [] {
+        const char* v = std::getenv("SOTC_STAGING_RING_PACK");
+        const bool pack = !(v && v[0] == '0');
+        std::fprintf(stderr, "SOTC staging ring pack: %d\n", pack);
+        return pack;
+    }();
+    return on;
+}
+
+// sotc-android: SOTC_STAGING_RING_CAP_MB (default 0 = off): the most memory the ring of one memory
+// type may hold; at the cap a request waits for the GPU to finish with the oldest block instead
+// of allocating another (the idea of shadPS4 PR 5692).
+size_t StagingRingCapBlocks() {
+    static const size_t blocks = [] {
+        const char* v = std::getenv("SOTC_STAGING_RING_CAP_MB");
+        const u64 mb = v ? std::strtoull(v, nullptr, 10) : 0;
+        return static_cast<size_t>(mb == 0 ? 0 : std::max<u64>(mb / (BlockSize() >> 20), 1));
+    }();
+    return blocks;
 }
 
 } // Anonymous namespace
@@ -115,7 +140,7 @@ StagingBufferRef StagingBufferPool::RequestFromRing(Ring& ring, u64 size, u64 al
     Block* best{};
     u64 best_offset{};
     for (size_t i = 0; i < ring.blocks.size(); ++i) {
-        const size_t index = (ring.current + i) % ring.blocks.size();
+        const size_t index = StagingRingPack() ? i : (ring.current + i) % ring.blocks.size();
         Block* block = &ring.blocks[index];
         if (const auto offset = block->buffer->Reserve(size, alignment, false)) {
             ring.current = index;
@@ -129,6 +154,15 @@ StagingBufferRef StagingBufferPool::RequestFromRing(Ring& ring, u64 size, u64 al
         if (!ring.blocks.empty() && unsynchronized) {
             best = &ring.blocks[(ring.current + 1) % ring.blocks.size()];
             best_offset = 0;
+        } else if (const size_t cap = StagingRingCapBlocks();
+                   cap != 0 && ring.blocks.size() >= cap) {
+            ++ring_cap_waits;
+            best = &*std::ranges::min_element(ring.blocks, {}, [](const Block& block) {
+                return block.buffer->LastTick();
+            });
+            const u64 last = best->buffer->LastTick();
+            scheduler.Wait(last); // all of the block: its watches are free after this
+            best_offset = *best->buffer->Reserve(size, alignment, true);
         } else {
             const SotcStats::FrameTimer frame_timer{SotcStats::FrameAlloc};
             const SotcStats::AllocTrace alloc_trace{type == MemoryType::DeviceLocal
@@ -325,6 +359,23 @@ void StagingBufferPool::TickFrame() {
     }
     for (auto& cache : large_caches) {
         TrimLarge(cache);
+    }
+    if (frame % 300 == 0) {
+        std::array<u64, NUM_TYPES> ring_mb{}, large_mb{}, held_mb{};
+        for (size_t i = 0; i < NUM_TYPES; ++i) {
+            ring_mb[i] = rings[i].blocks.size() * (BlockSize() >> 20);
+            for (const LargeBuffer& entry : large_caches[i]) {
+                (entry.held ? held_mb : large_mb)[i] += entry.buffer->SizeBytes();
+            }
+        }
+        std::fprintf(stderr,
+                     "SOTC STAGING rings %llu/%llu/%llu MiB, large %llu/%llu/%llu, held %llu/%llu/%llu "
+                     "(device/uncached/cached); ring cap waits %llu\n",
+                     (unsigned long long)ring_mb[0], (unsigned long long)ring_mb[1],
+                     (unsigned long long)ring_mb[2], (unsigned long long)(large_mb[0] >> 20),
+                     (unsigned long long)(large_mb[1] >> 20), (unsigned long long)(large_mb[2] >> 20),
+                     (unsigned long long)(held_mb[0] >> 20), (unsigned long long)(held_mb[1] >> 20),
+                     (unsigned long long)(held_mb[2] >> 20), (unsigned long long)ring_cap_waits);
     }
     PublishStats();
 }

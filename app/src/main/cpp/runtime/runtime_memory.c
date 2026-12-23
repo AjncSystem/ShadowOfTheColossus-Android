@@ -716,12 +716,21 @@ static int pool(void) {
  * the swap could not keep up: free memory hit 0 and the low memory killer closed the game (01/12).
  * Nothing is lost: a page the game touches again comes back. SOTC_GUEST_COLD_MODE=pageout swaps
  * them out at once (MADV_PAGEOUT) instead. Checked every 500 ms, acted on at most every 10 s, in 64 MiB pieces. */
+/* sotc-android: the game's RAM budget in MiB (runtime_ram_budget.inc): 6144 since v0.80, 0 = off. */
+static uint64_t ram_budget_mb(void) {
+    const char *b=getenv("SOTC_RAM_BUDGET_MB");
+    return b && *b ? strtoull(b,NULL,10) : 6144ull;
+}
 static void *guest_cold_thread(void *arg) {
     (void)arg;
+    if (ram_budget_mb()) return NULL; /* the budget replaces it */
     const char *v=getenv("SOTC_GUEST_COLD_MB"), *m=getenv("SOTC_GUEST_COLD_MODE");
     const uint64_t threshold=(v ? strtoull(v,NULL,10) : 640ull)<<20;
     const int advice=(m && !strcmp(m,"pageout")) ? 21 /* MADV_PAGEOUT */ : 20 /* MADV_COLD */;
     if (!threshold) return NULL;
+    /* sotc-android: SOTC_GUEST_COLD_EVERY_S (default 10): seconds between passes. */
+    const char *e=getenv("SOTC_GUEST_COLD_EVERY_S");
+    const uint64_t every_ns=(e ? strtoull(e,NULL,10) : 10ull)*1000000000ull;
     uint64_t last_ns=0; unsigned long count=0;
     for (;;) {
         struct timespec t={0,500000000}; nanosleep(&t,NULL);
@@ -731,7 +740,7 @@ static void *guest_cold_thread(void *arg) {
         if (!avail_kb || (uint64_t)avail_kb*1024>=threshold) continue;
         struct timespec now; clock_gettime(CLOCK_MONOTONIC,&now);
         const uint64_t ns=(uint64_t)now.tv_sec*1000000000ull+(uint64_t)now.tv_nsec;
-        if (last_ns && ns-last_ns<10000000000ull) continue;
+        if (last_ns && ns-last_ns<every_ns) continue;
         last_ns=ns;
         /* In 64 MiB pieces with a pause between them: one call over the whole 4+ GiB took
          * 80-120 ms and the game stuttered every 2 s while it ran (user, 01/12). */
@@ -751,6 +760,9 @@ static void *guest_cold_thread(void *arg) {
     return NULL;
 }
 #endif
+#if defined(__linux__) && !defined(_WIN32)
+static void *ram_budget_thread(void *arg);
+#endif
 /* Direct memory occupies [0,POOL_SIZE) of the memfd, flexible memory [POOL_SIZE,+FLEX_SPAN). */
 static int pool(void) {
     if (pool_fd>=0) return 0;
@@ -762,6 +774,7 @@ static int pool(void) {
     backing_base=view;
 #if defined(__linux__) && !defined(_WIN32)
     { pthread_t cold; if (!pthread_create(&cold,NULL,guest_cold_thread,NULL)) pthread_detach(cold); }
+    { pthread_t ram; if (!pthread_create(&ram,NULL,ram_budget_thread,NULL)) pthread_detach(ram); }
 #endif
     return 0;
 }
@@ -2228,4 +2241,4 @@ void runtime_memory_report(void) {
     printf("Runtime: flexible maps=%zu, in use=%" PRIu64 ", protects=%zu, queries=%zu, regions=%zu\n",
            flexible_maps, flexible_bytes, protects, queries, vma_count);
 }
-
+#include "runtime_ram_budget.inc"

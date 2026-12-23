@@ -1,6 +1,7 @@
 // bbport: the MemoryManager surface used by the video core and GnmDriver.
 // Guest memory lives at identical host addresses; the C runtime owns the VMAs.
 #pragma once
+#include "bbport_write_log.h"
 #include "common/singleton.h"
 #include "common/types.h"
 #include "core/address_space.h"
@@ -33,7 +34,10 @@ public:
     bool TryReadBacking(VAddr address, void* out, u64 size) {
         return TryCopySparseMemory(address, static_cast<u8*>(out), size);
     }
-    static void NoteHostWrite(VAddr, u64, u32, u64 = ~0ULL) {
+    static void NoteHostWrite(VAddr address, u64 size, u32 source, u64 extra = ~0ULL) {
+        if (BbWriteLog::Enabled()) {  // sotc-android: BB_WRITE_LOG=1, the crash report lists them
+            BbWriteLog::Mark(address, size, source, extra);
+        }
         SotcStats::mem_epoch.fetch_add(1, std::memory_order_relaxed);  // reused binds (sotc_stats.h)
     }
     /// CPU wrote guest memory outside page tracking (e.g. decoded video frames).

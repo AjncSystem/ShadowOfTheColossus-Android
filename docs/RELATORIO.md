@@ -4,6 +4,24 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 22/12/2026 — área memória: meta de 6 GB e SIGSEGV ...ff0 (em validação, não publicado)
+
+- `SOTC_RAM_BUDGET_MB=6144` (desligado por padrão): em 2 × 8 min a frio, máximo 6136/6028 MB e 28,9/29,3 FPS
+  (sem orçamento 8393 MB e 29,7), sem quedas (325cf78). O que custava FPS era a contagem de RAM por segundo.
+- Rodada longa: 31 min, máximo 6654 MB, 28 s acima do limite, fechou por SIGSEGV ...ff0. **Meta ainda não cumprida.**
+- SIGSEGV ...ff0: estouro da pilha call/return do FEX, tratado em efc5d85 (`SOTC_CALLRET_RESET=0` desliga).
+  Teste forçado: fecha sem a correção, segue com ela. Outros SIGSEGV continuam abertos.
+- 2 × 45 min com as duas correções (bd20371): 1ª até o fim, 29,0 FPS, máximo 6727 MB, 13 s acima; 2ª fechou aos ~28 min
+  por SIGSEGV 0xc4 (o mesmo tipo de 16/12), 29,1 FPS, máximo 6473 MB, 6 s acima. Nenhum estouro ...ff0 em 72 min.
+  O jogo não morreu por memória; o Android fechou o launcher uma vez (23:36:07). **A meta de 6 GB continua não cumprida.**
+- Falta: baixar o pico da GPU (3,5-4,0 GB) e achar a causa do SIGSEGV 0xc4. Detalhes em `MEMORIA-QUEDAS.md`, 7j e 7k.
+- 23/12: o SIGSEGV 0xc4 é um objeto do jogo sobrescrito por floats. Em teste: TSO vetorial e memcpy do FEX (45fa4e8),
+  sem custo medível em 8 min (28,8 FPS contra 28,9). 4 × 45 min sem SIGSEGV, 28,9-29,0 FPS, RAM máx. 6967 MB; não prova
+  (18/12: 6 × 45 min limpas sem ele). A 5ª perdeu o monitoramento: o PC suspendeu das 04:21 às 09:44.
+- 23/12: padrões da v0.80 ligados no código (TSO vetorial/memcpy, orçamento de 6 GB, arenas de 64 KiB, staging compacto e teto 128 MB);
+  conferidos no Odin sem variável. LOD 2 do launcher e resolução padrão do app não passaram por rodada longa. Lista em `MEMORIA-QUEDAS.md`, 7j.
+- 23/12: relatório de queda grava o objeto inteiro e, com `BB_WRITE_LOG=1`, as escritas da GPU sobre ele.
+
 ## 17/12/2026 — textura Média (nível 3) e SIGSEGV às 18:32
 
 - Nível 3 (8 min, `SOTC_LOD_LEVEL=3`): grama e pedras certas; o aviso de "grama com lixo" era do PC de outubro (antes do PR #288). Comentário corrigido em `sotc_lod_stats.h`.

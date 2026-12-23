@@ -25,6 +25,7 @@
 #include "video_core/buffer_cache/buffer_cache.h"
 #include "video_core/buffer_cache/memory_tracker.h"
 #include "video_core/sotc_stats.h"
+#include "video_core/sotc_load_cap.h"
 #include "video_core/buffer_cache/bpe_heap_guard.h"
 #include <optional>
 
@@ -141,9 +142,14 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
                                                       u64{1} << (MAX_ARENA_PAGE_BITS - 20)));
             ARENA_PAGE_BITS = std::bit_width(page_mib << 20) - 1;
             // sotc-android: BB_NONSPARSE_ARENA_KB: pages under 1 MiB (512 or 256 KiB; 09/12: one-page
-            // arenas held ~2.3x the data they had resident at 1-2 MiB pages).
-            if (const char* kb = std::getenv("BB_NONSPARSE_ARENA_KB"); kb && *kb) {
-                const u64 bytes = std::bit_floor(std::clamp<u64>(std::strtoull(kb, nullptr, 10) << 10,
+            // arenas held ~2.3x the data they had resident at 1-2 MiB pages). 64 on the Adreno since
+            // v0.80 (part of the 6 GB RAM budget); 0, or BB_NONSPARSE_ARENA_MB alone, = MiB pages.
+            const char* kb = std::getenv("BB_NONSPARSE_ARENA_KB");
+            const char* mb_set = std::getenv("BB_NONSPARSE_ARENA_MB");
+            const u64 page_kib = kb && *kb ? std::strtoull(kb, nullptr, 10)
+                                           : (adreno && !(mb_set && *mb_set) ? 64 : 0);
+            if (page_kib) {
+                const u64 bytes = std::bit_floor(std::clamp<u64>(page_kib << 10,
                                                                  u64{1} << MIN_BACKED_PAGE_BITS, u64{1} << MAX_ARENA_PAGE_BITS));
                 ARENA_PAGE_BITS = std::bit_width(bytes) - 1;
             }
@@ -155,14 +161,14 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
             NUM_ARENA_PAGES = u64{1} << (ADDRESS_SPACE_BITS - ARENA_PAGE_BITS);
             std::fprintf(stderr,
                          "Buffer cache: no sparse binding (%s): arenas own their memory, pages of "
-                         "%llu MiB (allocation limit %llu MiB)\n",
+                         "%llu KiB (allocation limit %llu MiB)\n",
                          !has_sparse ? "the driver has none"
                          : env && *env ? "BB_NONSPARSE_ARENAS=1"
                                        : "Adreno default",
                          static_cast<unsigned long long>(ARENA_PAGE_SIZE >> 10),
                          static_cast<unsigned long long>(instance.MaxMemoryAllocationSize() >> 20));
         }
-        address_space.assign(NUM_ARENA_PAGES, nullptr);
+        address_space.Reset(NUM_ARENA_PAGES);
     }
     const vk::BufferCreateInfo probe_ci = {
         .flags = non_sparse_arenas ? vk::BufferCreateFlags{}
@@ -554,6 +560,66 @@ void BufferCache::MarkWrittenByGuest(VAddr addr, u64 size) {
     memory_tracker->MarkRegionAsCpuModified(addr, size);
 }
 
+// sotc-android: does this readback take bytes of a merged arena whose copy (MigrateBackedArenas) the
+// GPU has not finished? Then only the graphics queue, behind that copy, has the right bytes.
+// SOTC_RB_MERGE_SAFE=0: only counts them (the old behavior). The log line compares the merged
+// arena's bytes now with the replaced arena's (alive until two submissions later).
+template <typename Items>
+bool BufferCache::ReadsPendingMerge(const Items& items) {
+    static const bool safe = [] {
+        const char* v = std::getenv("SOTC_RB_MERGE_SAFE");
+        return !v || v[0] != '0';
+    }();
+    std::erase_if(pending_merges, [&](const PendingMerge& m) {
+        return m.tick < scheduler.CurrentTick() && scheduler.IsFree(m.tick);
+    });
+    if (pending_merges.empty()) {
+        return false;
+    }
+    bool hit = false;
+    u64 bytes = 0, differ = 0;
+    for (const auto& item : items) {
+        const u8* now = item.arena->mapped_data.data();
+        for (const auto& copy : item.copies) {
+            const VAddr start = item.arena->cpu_addr + copy.srcOffset;
+            for (const PendingMerge& m : pending_merges) {
+                const VAddr lo = std::max<VAddr>(start, m.start);
+                const VAddr hi = std::min<VAddr>(start + copy.size, m.end);
+                if (lo >= hi) {
+                    continue;
+                }
+                hit = true;
+                bytes += hi - lo;
+                const u8* old = m.source->mapped_data.data();
+                if (!now || !old) {
+                    continue;
+                }
+                now = item.arena->mapped_data.data() + (lo - item.arena->cpu_addr);
+                old += m.source_offset + (lo - m.start);
+                for (u64 i = 0; i < hi - lo; ++i) {
+                    differ += now[i] != old[i];
+                }
+            }
+        }
+    }
+    if (hit) {
+        static u64 hits = 0, total = 0, wrong = 0;
+        ++hits;
+        total += bytes;
+        wrong += differ;
+        if (hits <= 20 || hits % 100 == 0) {
+            std::fprintf(stderr,
+                         "SOTC RB MERGE: %llu readbacks before the merge copy (%s), %llu bytes, "
+                         "%llu not there yet; last %#llx\n",
+                         static_cast<unsigned long long>(hits), safe ? "waited" : "applied",
+                         static_cast<unsigned long long>(total),
+                         static_cast<unsigned long long>(wrong),
+                         static_cast<unsigned long long>(items.begin()->addr));
+        }
+    }
+    return hit && safe;
+}
+
 void BufferCache::BeginAsyncReadback(AsyncReadback& readback) {
     Vulkan::SotcGpuTimes::Note(Vulkan::SotcGpuTimes::CReadback); // sotc: SOTC_GPU_TIMES
     const SotcStats::SplitTimer begin_split{SotcStats::SplitRbBegin};
@@ -607,6 +673,17 @@ void BufferCache::BeginAsyncReadback(AsyncReadback& readback) {
     const u32 first_block = readback.device_addr >> block_shift;
     const u32 last_block = (readback.device_addr + readback.size - 1) >> block_shift;
     const auto* arena = GetArena(first_block, last_block);
+    // sotc-android: SOTC_RB_MERGE_TEST=<n> (test only): every n-th readback first merges its arena
+    // with the next page, so the readback meets a merge copy that has not run.
+    static const u64 merge_test = [] {
+        const char* v = std::getenv("SOTC_RB_MERGE_TEST");
+        return v ? std::strtoull(v, nullptr, 10) : 0ULL;
+    }();
+    if (static u64 count = 0; merge_test != 0 && non_sparse_arenas &&
+                              arena->mem_type == MemoryType::Backed &&
+                              arena->size_bytes <= 4_MB && ++count % merge_test == 0) {
+        arena = GetArena(first_block, (arena->cpu_addr + arena->size_bytes) >> block_shift);
+    }
     auto [window_start, window_end] =
         ReadbackWindow(arena, readback.device_addr, readback.size, readback.stream);
     // sotc: SOTC_CULL_QUEUE: bytes only cull dispatches wrote are copied on the cull queue, the
@@ -677,7 +754,7 @@ void BufferCache::BeginAsyncReadback(AsyncReadback& readback) {
             }
         }
         if (known && last_write != 0 && last_write < scheduler.CurrentTick() &&
-            scheduler.IsFree(last_write)) {
+            scheduler.IsFree(last_write) && !ReadsPendingMerge(readback.pending)) {
             // sotc-android: SOTC_RB_DIRECT (on): the GPU finished these bytes and the arenas are
             // mapped (unified memory): copy them straight into guest memory, no GPU copy, no wait.
             // SOTC_RB_DIRECT_VERIFY=1 also makes the GPU copy below and compares the two.
@@ -3107,8 +3184,14 @@ const Buffer* BufferCache::GetBackedArena(u64 first_block, u64 last_block) {
             }
         }
     }
+    SotcLoadCap::BeforeAllocate(); // sotc-android: SOTC_LOAD_CAP_MB (sotc_load_cap.h)
     const auto* new_arena = &arenas.emplace_back(instance, base_addr, size, MemoryType::Backed);
     backed_arena_bytes += size;
+    ++live_arenas;
+    if (merged) {
+        ++arena_merges;
+        arena_merge_bytes += size;
+    }
     std::fprintf(stderr,
                  "Buffer cache: arena guest 0x%llx-0x%llx with its own memory (%llu MiB%s); "
                  "%llu MiB in %zu arenas\n",
@@ -3246,6 +3329,12 @@ void BufferCache::MigrateBackedArenas(const Buffer* merged, u64 base_block, u64 
             runtime.CopyBuffer(source, merged, copies);
         }
     }
+    for (const auto& range : moved) {
+        if (!range.in_place) {
+            pending_merges.push_back({scheduler.CurrentTick(), range.start << block_shift,
+                                      range.end << block_shift, range.source, range.source_offset});
+        }
+    }
     // The moved blocks now live in the merged arena's memory (offsets in blocks).
     for (const auto& range : moved) {
         resident_ranges.Subtract(range.start, range.end);
@@ -3309,10 +3398,9 @@ void BufferCache::ReleaseRetiredArenas() {
     while (!retired_arenas.empty() && scheduler.IsFree(retired_arenas.front().tick)) {
         const Buffer* old = retired_arenas.front().arena;
         retired_arenas.pop_front();
-        for (auto& arena : arenas) {
-            if (&arena != old || !arena.Handle()) {
-                continue;
-            }
+        // sotc-android: directly: a search over every arena ever made (20,000 after 30 min) was slower
+        // with each release, and small pages make many more.
+        if (auto& arena = *const_cast<Buffer*>(old); arena.Handle()) {
             if (arena.mem_type == MemoryType::Imported) {
                 --imported_arena_count; // the chunk stays with SotcGuestMemory
                 std::scoped_lock lock{imported_ranges_mutex};
@@ -3320,6 +3408,7 @@ void BufferCache::ReleaseRetiredArenas() {
                     arena.cpu_addr, arena.cpu_addr + arena.size_bytes);
             } else {
                 backed_arena_bytes -= arena.size_bytes;
+                --live_arenas;
                 released += arena.size_bytes;
             }
             // The VkBuffer always; its memory only when the arena owns it (MemoryType::Backed) —
@@ -3335,7 +3424,6 @@ void BufferCache::ReleaseRetiredArenas() {
                 Vulkan::SotcGuestMemory::FreeExact(arena.owned_import, arena.size_bytes);
                 arena.owned_import = nullptr;
             }
-            break;
         }
     }
     if (released) {
@@ -4115,6 +4203,11 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
         AdvanceUseEpoch(now);
         return FinishEviction(now, pending_idle_epochs ? pending_idle_epochs : idle_epochs, false);
     }
+    // sotc-android: SOTC_LOAD_CAP_MB asked for eviction now (memory under the cap at a load)
+    const bool cap_forced = SotcLoadCap::evict_now.exchange(false, std::memory_order_relaxed);
+    if (cap_forced) {
+        next_evict_check = now;
+    }
     if (now < next_evict_check) {
         return false;
     }
@@ -4191,7 +4284,7 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
             load_until = now + std::chrono::seconds(15);
         }
     }
-    load_burst_now = now < load_until;
+    load_burst_now = now < load_until || cap_forced;
     const bool free_low = DeviceFreeLow() || arenas_over || load_burst_now;
     const bool pressure = gpu_over || free_low;
     // Every 2 s and only data idle for 5 s even under pressure: every 0.5 s with 2 s idle evicted
@@ -4217,9 +4310,12 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
             for (const Backing& range : resident_ranges) {
                 blocks += range.end - range.start;
             }
-            std::fprintf(stderr, "SOTC ARENA FILL: %llu MiB resident in %llu MiB of %zu arenas\n",
+            std::fprintf(stderr, "SOTC ARENA FILL: %llu MiB resident in %llu MiB of %llu live arenas (%zu made, %llu merges into %llu MiB)\n",
                          static_cast<unsigned long long>((blocks << block_shift) >> 20),
-                         static_cast<unsigned long long>(backed_arena_bytes >> 20), arenas.size());
+                         static_cast<unsigned long long>(backed_arena_bytes >> 20),
+                         static_cast<unsigned long long>(live_arenas), arenas.size(),
+                         static_cast<unsigned long long>(arena_merges),
+                         static_cast<unsigned long long>(arena_merge_bytes >> 20));
         }
     }
     const u64 resident = non_sparse_arenas ? backed_arena_bytes : ArenaUsedBytes();
@@ -4270,8 +4366,16 @@ bool BufferCache::MaybeEvictCold(std::chrono::steady_clock::time_point now) {
             const char* v = std::getenv("SOTC_LOAD_COMPACT_PCT");
             return v ? std::strtoull(v, nullptr, 10) : 50ull;
         }();
+        // sotc-android: SOTC_LOWFREE_COMPACT_PCT (default 0 = off while tested): under the
+        // free-memory headroom (SOTC_EVICT_FREE_MB) compact arenas up to this fill. At the
+        // low-memory deaths of 18/12 the arenas held 1874 MiB with 756 MiB resident.
+        static const u64 lowfree_pct = [] {
+            const char* v = std::getenv("SOTC_LOWFREE_COMPACT_PCT");
+            return v ? std::strtoull(v, nullptr, 10) : 0ull;
+        }();
         const u64 pct = arena_over_now   ? std::max<u64>(compact_pct, 60)
                         : load_burst_now ? std::max<u64>(compact_pct, load_pct)
+                        : (lowfree_pct && DeviceFreeLow()) ? std::max<u64>(compact_pct, lowfree_pct)
                                          : compact_pct;
         return it != arena_fill.end() && it->second * 100 < arena->size_bytes * pct;
     };
