@@ -26,7 +26,8 @@
 #define RB_IDLE (RB_WHOLE+2u)       /* ... and after which nothing can have an entry: may be paged out */
 static unsigned char *rb_age;      /* cycles since the last touch */
 static unsigned char *rb_hit;      /* seen in this cycle */
-static unsigned char *rb_stay;     /* times in a row it was asked out and stayed */
+static unsigned char *rb_gone;     /* nothing of it in RAM; until its next touch */
+static unsigned char *rb_stay, *rb_block; /* times in a row it was asked out and stayed; cycles until asked again */
 static unsigned char *rb_probe;    /* the page sampled */
 static unsigned char *rb_wait, *rb_interval; /* cycles until the next look; doubled each time it was in use (SOTC_RAM_BACKOFF) */
 static uint64_t rb_dropped;        /* bytes of mappings whose entries were dropped in this cycle */
@@ -126,35 +127,39 @@ static void rb_out_slices(unsigned char *at, uint64_t n, int shared) {
         nanosleep(&gap,NULL);
     }
 }
-/* Pages out idle pages at least [age] cycles old, at most [want] bytes; returns the bytes asked. */
+/* Pages out idle pages at least [age] cycles old, at most [want] bytes; returns the bytes that went. Only
+ * chunks not looked at since they went idle: asking about all of them again on each pass walked most
+ * of the pool, 100-230 ms several times a second (22/12). */
+#define RB_LOOK 256u               /* pages looked at per call (1 MiB) */
+static int rb_can_go(uint64_t k, unsigned age) { return rb_age[k]>=age && !rb_gone[k] && !rb_block[k]; }
 static uint64_t rb_page_out(unsigned char *view, uint64_t total, unsigned age, uint64_t want, uint64_t *cursor) {
     uint64_t done=0;
+    const uint64_t look=RB_LOOK*RB_PAGE;
     if (age<RB_IDLE) age=RB_IDLE;
-    for (uint64_t seen=0; seen<total && done<want; seen+=RB_PIECE) {
-        const uint64_t off=*cursor, len=total-off<RB_PIECE ? total-off : RB_PIECE;
-        *cursor=off+RB_PIECE>=total ? 0 : off+RB_PIECE;
-        unsigned char *a=rb_age+off/RB_PAGE/RB_CHUNK_PAGES;
-        int idle=0; for (size_t k=0;k<(len/RB_PAGE+RB_CHUNK_PAGES-1)/RB_CHUNK_PAGES && !idle;++k) idle=a[k]>=age;
-        if (!idle) continue; /* the walk is what costs: only where something can go */
-        if (mincore(backing_base+off,len,rb_core)) continue;
+    for (uint64_t seen=0; seen<total && done<want; seen+=look) {
+        const uint64_t off=*cursor, len=total-off<look ? total-off : look, first=off/RB_PAGE/RB_CHUNK_PAGES;
+        const uint64_t chunks=(len/RB_PAGE+RB_CHUNK_PAGES-1)/RB_CHUNK_PAGES;
+        *cursor=off+look>=total ? 0 : off+look;
+        int any=0; for (uint64_t k=0;k<chunks && !any;++k) any=rb_can_go(first+k,age);
+        if (!any || mincore(backing_base+off,len,rb_core)) continue;
         for (size_t p=0;p<len/RB_PAGE;) {
-            if (!(rb_core[p]&1) || a[p/RB_CHUNK_PAGES]<age) { ++p; continue; }
-            size_t e=p; while (e<len/RB_PAGE && (rb_core[e]&1) && a[e/RB_CHUNK_PAGES]>=age) ++e;
-            const uint64_t at=off+p*RB_PAGE, n=(e-p)*RB_PAGE;
-            {
-                rb_out_slices(view+at,n,1);
-                /* pages that cannot go (pinned by the GPU import) wait like pages in use: the same 50 MB
-                 * were asked for 4 times a second, 190 ms each (22/12) */
-                static unsigned char left[RB_PIECE_PAGES];
-                uint64_t kept=0;
-                if (!mincore(backing_base+at,n,left)) for (size_t q=p;q<e;++q) {
-                    const uint64_t k=(off/RB_PAGE+q)/RB_CHUNK_PAGES;
-                    if (!(left[q-p]&1)) rb_stay[k]=0;
-                    else { ++kept; if (q==p || !(q%RB_CHUNK_PAGES)) { if (++rb_stay[k]>=2) { rb_stay[k]=0; a[q/RB_CHUNK_PAGES]=0; } } }
-                }
-                done+=n-kept*RB_PAGE; rb_stuck+=kept*RB_PAGE;
-            }
+            if (!(rb_core[p]&1) || !rb_can_go(first+p/RB_CHUNK_PAGES,age)) { ++p; continue; }
+            size_t e=p; while (e<len/RB_PAGE && (rb_core[e]&1) && rb_can_go(first+e/RB_CHUNK_PAGES,age)) ++e;
+            rb_out_slices(view+off+p*RB_PAGE,(e-p)*RB_PAGE,1);
+            done+=(e-p)*RB_PAGE;
             p=e;
+        }
+        static unsigned char left[RB_LOOK];
+        if (mincore(backing_base+off,len,left)) continue;
+        for (uint64_t k=0;k<chunks;++k) {
+            if (!rb_can_go(first+k,age)) continue;
+            uint64_t kept=0;
+            for (size_t q=k*RB_CHUNK_PAGES;q<(k+1)*RB_CHUNK_PAGES && q<len/RB_PAGE;++q) kept+=left[q]&1;
+            if (!kept) { rb_gone[k+first]=1; rb_stay[k+first]=0; continue; }
+            /* cannot go now (pinned by the GPU import, busy): asked again after 2, 4, ... 128 cycles */
+            if (rb_stay[k+first]<7) ++rb_stay[k+first];
+            rb_block[k+first]=(unsigned char)(1u<<rb_stay[k+first]);
+            rb_stuck+=kept*RB_PAGE; done-=done<kept*RB_PAGE ? done : kept*RB_PAGE;
         }
     }
     return done;
@@ -190,10 +195,10 @@ static void *ram_budget_thread(void *arg) {
     if (budget) {
         rb_pagemap=open("/proc/self/pagemap",O_RDONLY|O_CLOEXEC);
         const size_t chunks=total/RB_PAGE/RB_CHUNK_PAGES+1;
-        rb_age=calloc(chunks,1); rb_hit=calloc(chunks,1); rb_probe=calloc(chunks,1); rb_stay=calloc(chunks,1); rb_wait=calloc(chunks,1); rb_interval=calloc(chunks,1);
+        rb_age=calloc(chunks,1); rb_hit=calloc(chunks,1); rb_probe=calloc(chunks,1); rb_stay=calloc(chunks,1); rb_gone=calloc(chunks,1); rb_block=calloc(chunks,1); rb_wait=calloc(chunks,1); rb_interval=calloc(chunks,1);
         const char *dr=getenv("SOTC_RAM_SCAN_DROP"); rb_drop=!dr || dr[0]!='0';
         void *v=mmap(NULL,total,PROT_READ,MAP_SHARED|MAP_NORESERVE,pool_fd,0);
-        if (rb_pagemap<0 || !rb_age || !rb_hit || !rb_probe || !rb_stay || !rb_wait || !rb_interval || v==MAP_FAILED) { fprintf(stderr,"SOTC RAM: budget off, setup failed (pagemap %d, errno %d)\n",rb_pagemap,errno); return NULL; }
+        if (rb_pagemap<0 || !rb_age || !rb_hit || !rb_probe || !rb_stay || !rb_gone || !rb_block || !rb_wait || !rb_interval || v==MAP_FAILED) { fprintf(stderr,"SOTC RAM: budget off, setup failed (pagemap %d, errno %d)\n",rb_pagemap,errno); return NULL; }
         view=v;
     }
     char gpu_path[96]; snprintf(gpu_path,sizeof gpu_path,"/sys/class/kgsl/kgsl/proc/%d/kernel",(int)getpid());
@@ -235,8 +240,9 @@ static void *ram_budget_thread(void *arg) {
             }
             for (uint64_t off=0;off<total;off+=RB_PIECE) if (rb_scan((uintptr_t)backing_base+off,total-off<RB_PIECE ? total-off : RB_PIECE,off)>0) nanosleep(&gap,NULL);
             for (uint64_t k=0;k<total/RB_PAGE/RB_CHUNK_PAGES;++k) {
+                if (rb_block[k]) --rb_block[k];
                 if (rb_wait[k]) { --rb_wait[k]; continue; }
-                const int hot=rb_hit[k]; rb_hit[k]=0;
+                const int hot=rb_hit[k]; rb_hit[k]=0; if (hot) rb_gone[k]=0;
                 if (rb_age[k]<RB_WHOLE) rb_probe[k]=(unsigned char)((rb_probe[k]+5)%RB_CHUNK_PAGES);
                 if (hot) rb_age[k]=0; else if (rb_age[k]<255) ++rb_age[k];
                 unsigned n=hot ? (rb_interval[k] ? rb_interval[k]*2u : 1u) : 0u;
