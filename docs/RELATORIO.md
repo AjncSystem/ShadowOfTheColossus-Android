@@ -4,6 +4,18 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 23/12/2026 — integração dos troféus e "Sair do jogo"; PC de compilação instável
+
+- Branch `claude/area-outros-trofeus-sair` (3e4e99d) junto na principal. Não publicado.
+- Odin (APK debug, 1 abertura de 90 s cada, Santuário, 45-90 s): 29,4 FPS com troféus, 29,3 com `SOTC_TROPHIES=0`.
+  Cartão, aba e "Sair do jogo" conferidos por captura; saída = EXIT_SELF e volta ao launcher. Odin devolvido à v0.80.
+- Falha achada: o menu do jogo mostra "Texturas: Alta" quando o launcher está em Média (não conhece o nível). Com a área outros.
+- **PC (i9-13900K):** 8 compilações seguidas falharam com erros aleatórios do clang. Windows: WHEA 19 "Internal parity error"
+  nos APIC 41 e 33 (núcleos P 5 e 4), telas azuis em 13-14/12. Sem os processadores lógicos 8-11 passou de primeira.
+  **Regra:** `gradlew --stop` e, no PowerShell, `ProcessorAffinity=[IntPtr]([int64]4294963455)` antes de compilar.
+- v0.80 recompilada nos núcleos bons: `libmain.so` idêntica byte a byte à publicada. Só `libsotc_prepare.so` difere: a opção
+  `SOTC_LTO` era declarada depois do uso, e a primeira configuração saía sem LTO. Ordem corrigida no CMakeLists.
+
 ## 23/12/2026 — área outros: troféus e "Sair do jogo" (branch, não publicado)
 
 - Pedido do usuário: conquistas como no SotC-PC e "Sair do jogo" no menu. Feito no branch `claude/area-outros-trofeus-sair`.
