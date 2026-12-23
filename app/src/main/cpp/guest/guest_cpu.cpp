@@ -637,6 +637,16 @@ bool GuestCpu::Init(const std::string& home, std::string* error) {
     const char* tso = getenv("SOTC_FEX_TSO");
     info_.tso = !(tso && tso[0] == '0');
     FEXCore::Config::Set(FEXCore::Config::CONFIG_TSOENABLED, info_.tso ? "1" : "0");
+    // sotc-android: FEX leaves these out of the TSO emulation by default, so SSE/AVX copies and
+    // REP MOVS/STOS are not ordered between threads as on the PS4. Under test as a cause of the
+    // null/corrupted pointers in BPE JobWorkerTh: SOTC_FEX_VECTOR_TSO=1, SOTC_FEX_MEMCPY_TSO=1.
+    const char* vector_tso = getenv("SOTC_FEX_VECTOR_TSO");
+    const char* memcpy_tso = getenv("SOTC_FEX_MEMCPY_TSO");
+    const bool vector_on = vector_tso && vector_tso[0] == '1';
+    const bool memcpy_on = memcpy_tso && memcpy_tso[0] == '1';
+    FEXCore::Config::Set(FEXCore::Config::CONFIG_VECTORTSOENABLED, vector_on ? "1" : "0");
+    FEXCore::Config::Set(FEXCore::Config::CONFIG_MEMCPYSETTSOENABLED, memcpy_on ? "1" : "0");
+    LOGI("SOTC FEX TSO %d vector %d memcpy %d", info_.tso, vector_on, memcpy_on);
     // sotc-android: the SIGSEGV in BPE JobWorkerTh (17 Dec) faults in FEX while the guest returns
     // from a leaf (block lookup): SOTC_FEX_SMC=none|mtrack|full (FEX SMCChecks, default mtrack:
     // page-tracking invalidation of translated code) and SOTC_FEX_MULTIBLOCK=0 test whether code
