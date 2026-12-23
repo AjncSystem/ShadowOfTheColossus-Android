@@ -82,7 +82,7 @@ u64 StagingLargeCapBytes() {
     static const u64 bytes = [] {
         const char* v = std::getenv("SOTC_STAGING_LARGE_CAP_MB");
 #ifdef __ANDROID__
-        const u64 fallback = 256;
+        const u64 fallback = 128; // 256 before v0.80; 128 is what the 6 GB runs used
 #else
         const u64 fallback = 0;
 #endif
@@ -94,13 +94,15 @@ u64 StagingLargeCapBytes() {
     return bytes;
 }
 
-// sotc-android: SOTC_STAGING_RING_PACK=1: a request takes the first ring block with room instead of
+// sotc-android: SOTC_STAGING_RING_PACK (on by default since v0.80, 0 = off): a request takes the first ring block with room instead of
 // going round all of them. Going round, every block of a burst was used again within
 // RING_IDLE_FRAMES, so none was ever idle and TrimRing never freed one.
 bool StagingRingPack() {
     static const bool on = [] {
         const char* v = std::getenv("SOTC_STAGING_RING_PACK");
-        return v && v[0] == '1';
+        const bool pack = !(v && v[0] == '0');
+        std::fprintf(stderr, "SOTC staging ring pack: %d\n", pack);
+        return pack;
     }();
     return on;
 }

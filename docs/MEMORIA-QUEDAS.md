@@ -758,7 +758,21 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
 - **Conclusão: a hipótese do TSO segue de pé, sem prova.** 4 rodadas limpas são menos que as 6 × 45 min limpas de 18/12 sem o TSO. 0 linhas "SOTC CALLRET reset" nas 5. O jogo não morreu por memória; o Android fechou o launcher em segundo plano em 3 das 5 (02:01, 03:31, 04:29). Imagem normal em tl2 (35 min) e tl4 (40 min; 22 FPS nesse instante, no deserto).
 - **Diagnóstico ampliado (23/12):** o relatório de queda (`crash_last.txt` e log) grava ~1,7 KB a partir de cada registrador que aponta para memória (`SOTC_CRASH_OBJECTS=0` desliga). Com `BB_WRITE_LOG=1`, também as últimas escritas da GPU sobre esses objetos, os WriteData, os pedidos de leitura de volta e os buffers entregues à GPU para escrita (com o hash do programa), e quantos segundos cada anel alcança. Anéis: 2 × 12 MB (antes 1 × 48 MB).
 - **Teste com queda provocada** (`SOTC_CRASH_TEST_S=85`): relatório completo; escritas até 31,9 s antes, buffers até pelo menos 6,4 s. A 1ª tentativa (aos 120 s) foi cortada pelo force-stop do script 22 ms depois.
-- **Ressalva sobre 18/12:** as 6 × 45 min limpas rodaram com `BB_WRITE_LOG=1`, que muda o ritmo das escritas da GPU; as rodadas w1/w2 e tl1-tl5 (22-23/12) não. A comparação entre elas é menos direta. Custo do registro (1 × 8 min, com TSO, início 41,8 °C): 28,5 FPS e 313 quadros > 50 ms, contra 28,6-29,0 e 218-279 nos primeiros 8 min das 5 rodadas só com TSO; máx. 57,8 °C, RAM máx. 6088 MB, imagem normal em 1 captura. Rodadas de 45 min com os dois ligados em andamento desde 11:25 (até as 15h, parando na 1ª queda).
+- **Ressalva sobre 18/12:** as 6 × 45 min limpas rodaram com `BB_WRITE_LOG=1`, que muda o ritmo das escritas da GPU; as rodadas w1/w2 e tl1-tl5 (22-23/12) não. A comparação entre elas é menos direta. Custo do registro (1 × 8 min, com TSO, início 41,8 °C): 28,5 FPS e 313 quadros > 50 ms, contra 28,6-29,0 e 218-279 nos primeiros 8 min das 5 rodadas só com TSO; máx. 57,8 °C, RAM máx. 6088 MB, imagem normal em 1 captura. As rodadas de 45 min com os dois ligados foram canceladas antes de o jogo abrir (preparo da v0.80); voltam depois da publicação.
+- **Padrões da v0.80 (23/12, pedido da sessão principal):** ligados no código, para valer sem variável nenhuma.
+  | padrão novo | antes | desliga / volta |
+  |---|---|---|
+  | `SOTC_FEX_VECTOR_TSO=1` | 0 | `=0` |
+  | `SOTC_FEX_MEMCPY_TSO=1` | 0 | `=0` |
+  | `SOTC_RAM_BUDGET_MB=6144` (tira a memória fria, `SOTC_GUEST_COLD_MB`) | 0 | `=0` |
+  | `SOTC_RAM_EARLY_MB=1500` | 1400 | `=1400` |
+  | `SOTC_RAM_FAST_MB=600` | 600 | `=0` |
+  | `BB_NONSPARSE_ARENA_KB=64` (só Adreno) | páginas de 1 MiB | `=0` |
+  | `SOTC_STAGING_RING_PACK=1` | 0 | `=0` |
+  | `SOTC_STAGING_LARGE_CAP_MB=128` | 256 | `=256` |
+- **Conferido no Odin sem variável extra (11:28, 75 s de jogo, 1 captura):** o log mostra os valores acima (TSO 1/1/1, arenas de 64 KiB, orçamento 6144/1500/600, pack 1, teto 128); sem sinal fatal.
+- **Diferença para tl1-tl4 que continua:** `SOTC_LOD_LEVEL`. Os testes forçaram 3; o launcher passa 2 no perfil leve com textura Alta (1 com Máxima). Com LOD 2 o orçamento de 6 GB **não foi validado em rodada longa**. Os testes também usaram a resolução salva no Odin, 960x540 com saída 1280x720; o padrão do app é 1280x720 com saída 1920x1080, que gasta mais memória de vídeo.
+- **Limite conhecido:** 6 GB é alvo, não teto rígido: em tl1-tl4 o pico foi de 6644 a 6967 MB, com 20-28 s acima em 45 min. O valor é fixo para qualquer aparelho; só foi testado no Odin 3 (12 GB).
 
 ### 7k. SIGSEGV ...ff0: estouro da pilha call/return do FEX (22/12/2026)
 

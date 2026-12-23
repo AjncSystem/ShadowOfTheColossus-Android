@@ -18,6 +18,9 @@ feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterio
 - 23/12: o SIGSEGV 0xc4 é um objeto do jogo sobrescrito por floats. Em teste: TSO vetorial e memcpy do FEX (45fa4e8),
   sem custo medível em 8 min (28,8 FPS contra 28,9). 4 × 45 min sem SIGSEGV, 28,9-29,0 FPS, RAM máx. 6967 MB; não prova
   (18/12: 6 × 45 min limpas sem ele). A 5ª perdeu o monitoramento: o PC suspendeu das 04:21 às 09:44.
+- 23/12: padrões da v0.80 ligados no código (TSO vetorial/memcpy, orçamento de 6 GB, arenas de 64 KiB, staging compacto e teto 128 MB);
+  conferidos no Odin sem variável. LOD 2 do launcher e resolução padrão do app não passaram por rodada longa. Lista em `MEMORIA-QUEDAS.md`, 7j.
+- 23/12: relatório de queda grava o objeto inteiro e, com `BB_WRITE_LOG=1`, as escritas da GPU sobre ele.
 
 ## 17/12/2026 — v0.79.1 (correção do SIGSEGV)
 

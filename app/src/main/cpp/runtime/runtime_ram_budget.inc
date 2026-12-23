@@ -1,4 +1,4 @@
-/* sotc-android: SOTC_RAM_BUDGET_MB (default 0 = off): keeps the physical memory of the game process
+/* sotc-android: SOTC_RAM_BUDGET_MB (default 6144 since v0.80; 0 = off): keeps the physical memory of the game process
  * (guest memory resident + native anonymous memory + GPU memory) under a budget by sending the
  * guest pages nobody touched lately to swap. Included at the end of runtime_memory.c.
  *
@@ -183,8 +183,8 @@ static uint64_t rb_heap_out(void) {
 }
 static void *ram_budget_thread(void *arg) {
     (void)arg;
-    const char *b=getenv("SOTC_RAM_BUDGET_MB"), *l=getenv("SOTC_RAM_LOG"), *c=getenv("SOTC_RAM_CYCLE_S"), *m=getenv("SOTC_RAM_MARGIN_MB");
-    const uint64_t budget=(b ? strtoull(b,NULL,10) : 0ull)<<20, margin=(m ? strtoull(m,NULL,10) : 400ull)<<20;
+    const char *l=getenv("SOTC_RAM_LOG"), *c=getenv("SOTC_RAM_CYCLE_S"), *m=getenv("SOTC_RAM_MARGIN_MB");
+    const uint64_t budget=ram_budget_mb()<<20, margin=(m ? strtoull(m,NULL,10) : 400ull)<<20;
     const uint64_t target=budget>margin ? budget-margin : budget/2, cycle_ms=(c ? strtoull(c,NULL,10) : 4ull)*1000;
     const int log=l && l[0]!='0';
     const char *sl=getenv("SOTC_RAM_SLICE_KB"); if (sl && strtoull(sl,NULL,10)>=4) rb_slice=(strtoull(sl,NULL,10)&~3ull)<<10;
@@ -204,9 +204,10 @@ static void *ram_budget_thread(void *arg) {
     char gpu_path[96]; snprintf(gpu_path,sizeof gpu_path,"/sys/class/kgsl/kgsl/proc/%d/kernel",(int)getpid());
     /* Pages idle for SOTC_RAM_EARLY_AGE cycles go SOTC_RAM_EARLY_MB before the budget, so that an area
      * load finds room (1.2 GB of guest memory and 0.8 GB of GPU memory came within 3 s). 1400 MB and
-     * 8 cycles: 28.9 FPS, peak 6039 MB; 900 MB and 15 cycles: 28.6 FPS, peak 6667 MB (22/12). */
+     * 8 cycles: 28.9 FPS, peak 6039 MB; 900 MB and 15 cycles: 28.6 FPS, peak 6667 MB (22/12).
+     * 1500 MB is what the 45-minute runs of 22-23/12 used. */
     const char *eh=getenv("SOTC_RAM_EARLY_MB"), *ea=getenv("SOTC_RAM_EARLY_AGE");
-    const uint64_t head=(eh ? strtoull(eh,NULL,10) : 1400ull)<<20;
+    const uint64_t head=(eh ? strtoull(eh,NULL,10) : 1500ull)<<20;
     unsigned early_age=ea ? (unsigned)strtoul(ea,NULL,10) : 8u;
     if (early_age<1) early_age=1; else if (early_age>255) early_age=255;
     const uint64_t early=budget>head ? budget-head : target;
@@ -216,6 +217,7 @@ static void *ram_budget_thread(void *arg) {
      * second and takes what was idle for 4 looks. */
     const char *fm=getenv("SOTC_RAM_FAST_MB");
     const uint64_t fast_mb=fm ? strtoull(fm,NULL,10) : 600ull, fast=fast_mb ? early+(fast_mb<<20) : UINT64_MAX;
+    fprintf(stderr,"SOTC RAM: budget %llu MiB, early %llu MiB, age %u, fast %llu MiB, margin %llu MiB, slice %llu KiB\n",(unsigned long long)(budget>>20),(unsigned long long)(head>>20),early_age,(unsigned long long)fast_mb,(unsigned long long)(margin>>20),(unsigned long long)(rb_slice>>10));
     const char *bo=getenv("SOTC_RAM_BACKOFF");
     unsigned backoff=bo ? (unsigned)strtoul(bo,NULL,10) : 16u;
     if (backoff<1) backoff=1; else if (backoff>64) backoff=64;

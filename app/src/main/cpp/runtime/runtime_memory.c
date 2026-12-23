@@ -716,9 +716,14 @@ static int pool(void) {
  * the swap could not keep up: free memory hit 0 and the low memory killer closed the game (01/12).
  * Nothing is lost: a page the game touches again comes back. SOTC_GUEST_COLD_MODE=pageout swaps
  * them out at once (MADV_PAGEOUT) instead. Checked every 500 ms, acted on at most every 10 s, in 64 MiB pieces. */
+/* sotc-android: the game's RAM budget in MiB (runtime_ram_budget.inc): 6144 since v0.80, 0 = off. */
+static uint64_t ram_budget_mb(void) {
+    const char *b=getenv("SOTC_RAM_BUDGET_MB");
+    return b && *b ? strtoull(b,NULL,10) : 6144ull;
+}
 static void *guest_cold_thread(void *arg) {
     (void)arg;
-    { const char *b=getenv("SOTC_RAM_BUDGET_MB"); if (b && strtoull(b,NULL,10)) return NULL; } /* the budget replaces it */
+    if (ram_budget_mb()) return NULL; /* the budget replaces it */
     const char *v=getenv("SOTC_GUEST_COLD_MB"), *m=getenv("SOTC_GUEST_COLD_MODE");
     const uint64_t threshold=(v ? strtoull(v,NULL,10) : 640ull)<<20;
     const int advice=(m && !strcmp(m,"pageout")) ? 21 /* MADV_PAGEOUT */ : 20 /* MADV_COLD */;

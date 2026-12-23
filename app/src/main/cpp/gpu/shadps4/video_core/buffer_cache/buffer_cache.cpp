@@ -142,9 +142,14 @@ BufferCache::BufferCache(const Vulkan::Instance& instance_, Vulkan::Scheduler& s
                                                       u64{1} << (MAX_ARENA_PAGE_BITS - 20)));
             ARENA_PAGE_BITS = std::bit_width(page_mib << 20) - 1;
             // sotc-android: BB_NONSPARSE_ARENA_KB: pages under 1 MiB (512 or 256 KiB; 09/12: one-page
-            // arenas held ~2.3x the data they had resident at 1-2 MiB pages).
-            if (const char* kb = std::getenv("BB_NONSPARSE_ARENA_KB"); kb && *kb) {
-                const u64 bytes = std::bit_floor(std::clamp<u64>(std::strtoull(kb, nullptr, 10) << 10,
+            // arenas held ~2.3x the data they had resident at 1-2 MiB pages). 64 on the Adreno since
+            // v0.80 (part of the 6 GB RAM budget); 0, or BB_NONSPARSE_ARENA_MB alone, = MiB pages.
+            const char* kb = std::getenv("BB_NONSPARSE_ARENA_KB");
+            const char* mb_set = std::getenv("BB_NONSPARSE_ARENA_MB");
+            const u64 page_kib = kb && *kb ? std::strtoull(kb, nullptr, 10)
+                                           : (adreno && !(mb_set && *mb_set) ? 64 : 0);
+            if (page_kib) {
+                const u64 bytes = std::bit_floor(std::clamp<u64>(page_kib << 10,
                                                                  u64{1} << MIN_BACKED_PAGE_BITS, u64{1} << MAX_ARENA_PAGE_BITS));
                 ARENA_PAGE_BITS = std::bit_width(bytes) - 1;
             }
