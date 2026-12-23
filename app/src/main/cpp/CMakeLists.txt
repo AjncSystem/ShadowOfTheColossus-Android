@@ -43,6 +43,7 @@ set(SOTC_RUNTIME_SOURCES
     runtime/runtime_memory.c runtime/runtime_mutex.c runtime/runtime_ngs2.c runtime/runtime_pad.c
     runtime/runtime_rtc.c runtime/runtime_rwlock.c runtime/runtime_savedata.c runtime/runtime_sema.c
     runtime/runtime_services.c runtime/runtime_sotc.c runtime/runtime_thread.c runtime/runtime_time.c
+    runtime/runtime_trophy.c
     runtime/android_stubs.c)
 add_library(sotc_runtime STATIC ${SOTC_RUNTIME_SOURCES})
 set_target_properties(sotc_runtime PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)

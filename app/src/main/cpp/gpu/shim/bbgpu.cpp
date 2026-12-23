@@ -704,6 +704,40 @@ extern "C" void bbgpu_save_list_close(void) {
     BbOverlay::CloseSaveList();
 }
 
+// sotc: trophies (runtime_trophy.c): the unlock message and the list for the menu.
+// The unlock time as local wall-clock seconds for the menu's date.
+static long long TrophyLocalSeconds(long long t) {
+    if (t <= 0) {
+        return t;
+    }
+    const time_t tt = static_cast<time_t>(t);
+    struct tm tm {};
+    return localtime_r(&tt, &tm) ? t + tm.tm_gmtoff : t;
+}
+extern "C" void bbgpu_trophy_toast(const BbTrophyToast* toast, int duration_ms) {
+    if (!toast) {
+        return;
+    }
+    BbOverlay::TrophyToastInfo info;
+    info.id = toast->id;
+    info.grade = toast->grade;
+    info.name = toast->name ? toast->name : "";
+    info.detail = toast->detail ? toast->detail : "";
+    info.icon = toast->icon ? toast->icon : "";
+    info.unlocked = toast->unlocked;
+    info.total = toast->total;
+    BbOverlay::ShowTrophy(info, duration_ms);
+}
+extern "C" void bbgpu_trophy_list(const BbTrophyRow* rows, int count, const char* title) {
+    std::vector<BbOverlay::TrophyInfo> list;
+    for (int i = 0; rows && i < count; ++i) {
+        const BbTrophyRow& r = rows[i];
+        list.push_back({r.id, r.grade, r.hidden != 0, TrophyLocalSeconds(static_cast<long long>(r.unlocked_time)),
+                        r.name ? r.name : "", r.detail ? r.detail : "", r.icon ? r.icon : ""});
+    }
+    BbOverlay::SetTrophies(std::move(list), title ? title : "");
+}
+
 extern "C" int bbgpu_text_input_begin(const char* initial, const char* prompt) {
     if (!g_window) return 0;
     g_window->BeginTextInput(initial ? initial : "", prompt ? prompt : "Text");

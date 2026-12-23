@@ -1,15 +1,17 @@
 """Builds small TrueType (glyf) fonts with only the Chinese / Korean characters the in-game menu
 uses, from Android's Noto Sans CJK (a CFF2 variable font that stb_truetype cannot read)."""
-import re, sys
+import csv, re, sys
 from fontTools.ttLib import TTCollection
-from fontTools.varLib import instancer
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.fontBuilder import FontBuilder
 
 SP = sys.argv[1]
-INC = 'E:/SotC-Android/app/src/main/cpp/gpu/shim/bbport_menu_text.inc'
-OUT = 'E:/SotC-Android/app/src/main/assets/fonts/'
+import os
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/'
+GUIDE = ROOT + 'app/src/main/assets/trophy_guide.csv'  # the trophies' names and descriptions
+INC = ROOT + 'app/src/main/cpp/gpu/shim/bbport_menu_text.inc'
+OUT = ROOT + 'app/src/main/assets/fonts/'
 LIT = r'"((?:[^"\\]|\\.)*)"'
 rows = [re.findall(LIT, line) for line in open(INC, encoding='utf-8') if line.strip().startswith('{"')]
 cols = {'zh': 2, 'ko': 3}
@@ -22,10 +24,13 @@ for lang, col in cols.items():
     for r in rows:
         if len(r) > col:
             chars |= {c for c in r[col] if ord(c) > 0x2000}
+    guide = csv.DictReader(l for l in open(GUIDE, encoding='utf-8') if not l.startswith('#'))
+    for r in guide:
+        chars |= {c for k in ('Nome_', 'Descricao_') for c in r[k + lang.upper()] if ord(c) > 0x2000}
     src = coll.fonts[faces[lang]]
-    inst = instancer.instantiateVariableFont(src, {'wght': 400})
+    inst = src  # the glyphs are drawn at weight 400 (instancing this CFF2 font fails in new fontTools)
     cmap = inst.getBestCmap()
-    gs = inst.getGlyphSet()
+    gs = inst.getGlyphSet(location={'wght': 400})
     upm = inst['head'].unitsPerEm
     order = ['.notdef']
     glyphs = {'.notdef': TTGlyphPen(None).glyph()}

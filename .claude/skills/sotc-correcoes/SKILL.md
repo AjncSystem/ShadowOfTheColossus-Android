@@ -32,6 +32,9 @@ Detalhes completos: `docs/MEMORIA-QUEDAS.md`, `docs/RELATORIO.md`, `docs/REGISTR
 | v0.79 | Relatório de crash (logcat + `crash_last.txt`) | `SOTC_CRASH_REPORT=0` | grava thread, registradores, pilha, maps |
 | v0.79.1 | Leitura de volta que pula páginas escritas pelo jogo | `SOTC_RB_SAFE=0` | reduziu o SIGSEGV, mas **não acabou** (voltou em 18:32 de 17/12) |
 | — | Memória fria do guest | `SOTC_GUEST_COLD_MB=0` | **precisa ficar ligada**: sem ela morre por memória aos ~26 min |
+| branch `claude/area-outros-trofeus-sair` (23/12, não publicado) | Troféus (cartão no canto superior direito, aba, som) | `SOTC_TROPHIES=0` | conferido no Odin com troféus de teste (`SOTC_TROPHY_TEST=5,20@30`); FPS sem A/B |
+| idem | "Sair do jogo" na gaveta, espera o save e volta ao launcher | — | EXIT_SELF, launcher vivo ou morto |
+| idem | Fontes zh/ko ao trocar o idioma dentro do jogo | — | antes apareciam '�' |
 | launcher | Textura "Média (mais leve)" = LOD 3 no perfil leve | escolher Alta | 30 min sem queda, imagem certa; não muda a memória de forma medível |
 
 ## Desligadas (experimentais, por variável)

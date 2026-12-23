@@ -819,5 +819,22 @@ int runtime_savedata_mounted(void) {
     pthread_mutex_unlock(&lock);
     return n;
 }
+/* sotc-android: "Exit game" (main.cpp). The game writes its profile and its progress one after the
+ * other, so a second without a save mounted for writing is asked for. On success the lock stays
+ * taken: no save can start before the process ends. */
+int runtime_savedata_quiesce(int timeout_ms) {
+    int quiet=0;
+    for (int waited=0;waited<=timeout_ms;waited+=50) {
+        if (!pthread_mutex_trylock(&lock)) {
+            int writing=0;
+            for (int i=0;i<SLOTS;++i) writing+=slots[i].used && slots[i].writable;
+            quiet=writing ? 0 : quiet+50;
+            if (quiet>1000) return 1;
+            pthread_mutex_unlock(&lock);
+        } else quiet=0;
+        usleep(50000);
+    }
+    return 0;
+}
 void runtime_savedata_report(void) { printf("Runtime: save data mounts=%zu, memory writes=%zu\n",mounts_done,memory_writes); }
 

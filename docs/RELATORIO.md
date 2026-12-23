@@ -4,6 +4,14 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 23/12/2026 — área outros: troféus e "Sair do jogo" (branch, não publicado)
+
+- Pedido do usuário: conquistas como no SotC-PC e "Sair do jogo" no menu. Feito no branch `claude/area-outros-trofeus-sair`.
+- `SOTC_TROPHIES=0` desliga os troféus. Cartão no canto superior direito, a pedido do usuário (no centro, ele não gostou).
+- Odin: cartão, aba, troféus mantidos após reabrir, pt/zh/ko/ru, saída por toque e controle com launcher vivo e morto: certos; saves idênticos.
+- Corrigido: '�' ao trocar para chinês/coreano dentro do jogo.
+- Falta: troféu ganho jogando, som de ouvido, saída durante save real, A/B de FPS e `tools/checagem.sh`. Detalhes em `areas/outros.md`.
+
 ## 23/12/2026 — v0.80: integração, checagem e publicação
 
 - Branch da área de memória junto (b403c83), versão 0.80 (versionCode 92), APK debug instalado no Odin.

@@ -105,12 +105,13 @@ target_include_directories(bbgpu PRIVATE
 target_compile_definitions(bbgpu PRIVATE
     SOTC_ANDROID=1 BOOST_ASIO_STANDALONE NDEBUG IMGUI_IMPL_VULKAN_NO_PROTOTYPES
     VK_USE_PLATFORM_ANDROID_KHR
-    BB_FONT_PATH="${GPU_DIR}/third_party/fonts/DejaVuSans.ttf")
+    BB_FONT_PATH="${GPU_DIR}/third_party/fonts/DejaVuSans.ttf"
+    BB_FONT_BOLD_PATH="${GPU_DIR}/third_party/fonts/DejaVuSans-Bold.ttf")
 # -fexperimental-library: std::jthread/stop_token are still "experimental" in the NDK r28 libc++.
 target_compile_options(bbgpu PRIVATE -O2 -fno-omit-frame-pointer -fexperimental-library
     -include ${GPU_DIR}/sotc_android_compat.h
     -Wno-deprecated-declarations -Wno-missing-field-initializers -Wno-unused-parameter
     -Wno-nullability-completeness -Wno-format-security)
 set_source_files_properties(${GPU_DIR}/shim/bbport_overlay.cpp PROPERTIES
-    OBJECT_DEPENDS ${GPU_DIR}/third_party/fonts/DejaVuSans.ttf)
+    OBJECT_DEPENDS "${GPU_DIR}/third_party/fonts/DejaVuSans.ttf;${GPU_DIR}/third_party/fonts/DejaVuSans-Bold.ttf")
 target_link_libraries(bbgpu PRIVATE SDL3::SDL3 sirit miniz Zydis fexcore)

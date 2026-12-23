@@ -19,11 +19,13 @@
 #include <android/log.h>
 #endif
 #include <fstream>
+#include <deque>
 #include <functional>
 #include <mutex>
 #include <regex>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include <SDL3/SDL.h>
@@ -76,10 +78,30 @@ asm(".section .rodata\n"
     "bb_font_ttf_end:\n"
     ".previous\n");
 #endif
+// sotc: DejaVu Sans Bold (same license), for the trophy card.
+#ifndef _WIN32
+asm(".section .rodata\n"
+    ".balign 16\n"
+    ".hidden bb_font_bold_ttf\n"
+    ".global bb_font_bold_ttf\n"
+    "bb_font_bold_ttf:\n"
+    ".incbin \"" BB_FONT_BOLD_PATH
+    "\"\n"
+    ".hidden bb_font_bold_ttf_end\n"
+    ".global bb_font_bold_ttf_end\n"
+    "bb_font_bold_ttf_end:\n"
+    ".previous\n");
+#endif
+extern "C" const unsigned char bb_font_bold_ttf[];
+extern "C" const unsigned char bb_font_bold_ttf_end[];
 extern "C" const unsigned char bb_font_ttf[];
 extern "C" const unsigned char bb_font_ttf_end[];
 
 extern "C" void runtime_restart(void);  // bb-probe (probe.c)
+// sotc-android: the trophies' texts in the menu's language (runtime_trophy.c), and "Exit game"
+// (main.cpp): 1 when it is ending the process, 0 when a save is still being written. Weak, as above.
+extern "C" __attribute__((weak)) void runtime_trophy_set_language(const char* code);
+extern "C" __attribute__((weak)) int sotc_exit_to_launcher(void);
 
 namespace BbOverlay {
 
@@ -104,6 +126,40 @@ std::vector<std::string> list_items;
 // PS4 and shadPS4 lists. Loaded once per file, kept for the session.
 std::vector<std::string> list_icons, pending_icons;
 std::unordered_map<std::string, ImTextureData*> icon_textures;
+
+// sotc: an RGBA picture shrunk to fit max_side by averaging every source pixel each output pixel
+// covers (alpha-weighted). The overlay's sampler has no mipmaps: a 240 px trophy icon drawn at
+// 40 px would show only a few of its pixels and fine detail turns into noise.
+std::vector<unsigned char> ShrinkRgba(const unsigned char* src, int w, int h, int& out_w, int& out_h,
+                                      int max_side) {
+    const float scale = float(max_side) / float(std::max(w, h));
+    out_w = std::max(1, int(float(w) * scale + 0.5f));
+    out_h = std::max(1, int(float(h) * scale + 0.5f));
+    std::vector<unsigned char> out(size_t(out_w) * out_h * 4);
+    for (int oy = 0; oy < out_h; ++oy) {
+        const int y0 = oy * h / out_h, y1 = std::max(y0 + 1, (oy + 1) * h / out_h);
+        for (int ox = 0; ox < out_w; ++ox) {
+            const int x0 = ox * w / out_w, x1 = std::max(x0 + 1, (ox + 1) * w / out_w);
+            double r = 0, g = 0, b = 0, a = 0;
+            for (int y = y0; y < y1; ++y) {
+                const unsigned char* p = src + (size_t(y) * w + x0) * 4;
+                for (int x = x0; x < x1; ++x, p += 4) {
+                    r += double(p[0]) * p[3];
+                    g += double(p[1]) * p[3];
+                    b += double(p[2]) * p[3];
+                    a += p[3];
+                }
+            }
+            unsigned char* o = &out[(size_t(oy) * out_w + ox) * 4];
+            const double count = double(x1 - x0) * double(y1 - y0);
+            o[0] = a > 0 ? (unsigned char)std::lround(r / a) : 0;
+            o[1] = a > 0 ? (unsigned char)std::lround(g / a) : 0;
+            o[2] = a > 0 ? (unsigned char)std::lround(b / a) : 0;
+            o[3] = (unsigned char)std::lround(a / count);
+        }
+    }
+    return out;
+}
 
 ImTextureData* IconTexture(const std::string& path) {
     if (path.empty()) {
@@ -175,6 +231,135 @@ long long NowMs() {
 
 bool ToastShown() {
     return NowMs() < toast_until_ms.load(std::memory_order_relaxed);
+}
+
+// sotc: trophies (runtime_trophy.c through bbgpu_trophy_*): the list for the Trophies tab and the
+// toasts that wait for the one on screen. Their own mutex: the game thread never takes
+// imgui_mutex for them (lock order: imgui_mutex, then trophy_mutex).
+struct TrophyEntry {
+    int id = 0;
+    char grade = 0; // 'P', 'G', 'S', 'B', 0: unknown (no trophy key)
+    bool hidden = false;
+    long long time = 0; // local wall-clock seconds (bbgpu.cpp), 0: locked
+    std::string name, detail;
+    std::string icon; // PNG path (user/trophies/icons), empty: none
+};
+std::mutex trophy_mutex;
+std::vector<TrophyEntry> trophy_rows;
+std::string trophy_title;
+std::atomic<int> trophy_version{0}; // bumped by SetTrophies: the menu builds its rows again
+// The trophy card (top right): the ones waiting (under trophy_mutex) and the one on screen (under
+// imgui_mutex), shown from card_start_ms to card_until_ms.
+struct TrophyCard {
+    int id = 0;
+    char grade = 0;
+    std::string name, detail, icon;
+    int unlocked = 0, total = 0, ms = 0;
+};
+std::deque<TrophyCard> card_queue;
+std::atomic<int> card_queued{0};
+TrophyCard card;
+std::atomic<long long> card_start_ms{0}, card_until_ms{0};
+
+bool CardShown() {
+    return NowMs() < card_until_ms.load(std::memory_order_relaxed);
+}
+
+// sotc: the trophy icons, all in one texture per drawn size (the menu's rows, the toast): one
+// upload and one descriptor instead of one small texture per icon, which came out as garbage
+// when there were dozens of them (2 Dec). Each icon is shrunk to its cell (ShrinkRgba) and kept
+// 1 px apart so bilinear filtering does not bleed. Render thread, under imgui_mutex.
+struct IconAtlas {
+    int side = 0, cell = 0, cols = 0, rows = 0;
+    ImTextureData* tex = nullptr;
+    std::unordered_map<std::string, int> slot; // path -> cell index, -1: could not be read
+};
+std::vector<IconAtlas> icon_atlases;
+
+void BuildIconAtlas(IconAtlas& at, int side, const std::string& extra) {
+    std::vector<std::string> paths;
+    {
+        std::scoped_lock lock{trophy_mutex};
+        for (const TrophyEntry& t : trophy_rows) {
+            if (!t.icon.empty()) {
+                paths.push_back(t.icon);
+            }
+        }
+    }
+    paths.push_back(extra);
+    std::sort(paths.begin(), paths.end());
+    paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+    if (at.tex) {
+        at.tex->WantDestroyNextFrame = true; // the backend frees it once no frame uses it
+    }
+    at = IconAtlas{};
+    at.side = side;
+    at.cell = side + 2;
+    const int n = int(paths.size());
+    at.cols = std::max(1, int(std::ceil(std::sqrt(double(n)))));
+    at.rows = std::max(1, (n + at.cols - 1) / at.cols);
+    ImTextureData* tex = IM_NEW(ImTextureData)();
+    tex->Create(ImTextureFormat_RGBA32, at.cols * at.cell, at.rows * at.cell);
+    std::memset(tex->GetPixels(), 0, size_t(tex->Width) * tex->Height * 4);
+    int next = 0;
+    for (const std::string& path : paths) {
+        int w = 0, h = 0, comp = 0;
+        unsigned char* pixels = stbi_load(path.c_str(), &w, &h, &comp, 4);
+        if (!pixels) {
+            at.slot[path] = -1;
+            continue;
+        }
+        int sw = w, sh = h;
+        std::vector<unsigned char> small;
+        const unsigned char* src = pixels;
+        if (std::max(w, h) > side) {
+            small = ShrinkRgba(pixels, w, h, sw, sh, side);
+            src = small.data();
+        }
+        sw = std::min(sw, side);
+        sh = std::min(sh, side);
+        const int cx = (next % at.cols) * at.cell + 1 + (side - sw) / 2;
+        const int cy = (next / at.cols) * at.cell + 1 + (side - sh) / 2;
+        const int src_w = small.empty() ? w : sw;
+        for (int y = 0; y < sh; ++y) {
+            std::memcpy(static_cast<unsigned char*>(tex->GetPixelsAt(cx, cy + y)), src + size_t(y) * src_w * 4,
+                        size_t(sw) * 4);
+        }
+        stbi_image_free(pixels);
+        at.slot[path] = next++;
+    }
+    ImGui::RegisterUserTexture(tex);
+    at.tex = tex;
+}
+
+// A trophy icon at `side` pixels: the atlas texture and the icon's UV rectangle.
+bool TrophyIcon(const std::string& path, int side, ImTextureRef& ref, ImVec2& uv0, ImVec2& uv1) {
+    if (path.empty() || side <= 0) {
+        return false;
+    }
+    IconAtlas* at = nullptr;
+    for (IconAtlas& a : icon_atlases) {
+        if (a.side == side) {
+            at = &a;
+        }
+    }
+    if (!at) {
+        icon_atlases.emplace_back();
+        at = &icon_atlases.back();
+    }
+    if (!at->tex || !at->slot.count(path)) {
+        BuildIconAtlas(*at, side, path); // a new list (or size): built again with every icon
+    }
+    const auto it = at->slot.find(path);
+    if (it == at->slot.end() || it->second < 0) {
+        return false;
+    }
+    const float tw = float(at->tex->Width), th = float(at->tex->Height);
+    const int x = (it->second % at->cols) * at->cell + 1, y = (it->second / at->cols) * at->cell + 1;
+    ref = at->tex->GetTexRef();
+    uv0 = ImVec2(float(x) / tw, float(y) / th);
+    uv1 = ImVec2(float(x + side) / tw, float(y + side) / th);
+    return true;
 }
 
 // sotc: the performance overlay (show_fps=1 in sotc.ini, or SOTC_FPS / SOTC_OVERLAY=1; F10
@@ -561,7 +746,8 @@ const char* L(const char* pt, const char* en) {
 
 // Chinese and Korean need glyphs DejaVu Sans does not have: Windows' own fonts are merged into the
 // menu font when one of these languages is chosen (ImGui 1.92 loads glyphs as they are drawn).
-bool cjk_font_loaded = false;
+[[maybe_unused]] bool cjk_font_loaded = false;
+ImFont* font_bold = nullptr;  // sotc: the bold face (the trophy card)
 void EnsureCjkFont() {
     const int lang = MenuLanguage();
 #ifdef __ANDROID__
@@ -571,10 +757,20 @@ void EnsureCjkFont() {
         __android_log_print(ANDROID_LOG_INFO, "SotC-RT", "SOTC menu language %d", lang);
     }
 #endif
-    if (cjk_font_loaded || (lang != kLangZh && lang != kLangKo)) {
+    if (lang != kLangZh && lang != kLangKo) {
         return;
     }
-    cjk_font_loaded = true;
+#ifdef __ANDROID__
+    // One font for each language: the menu can change from one to the other during the game.
+    static bool loaded[2] = {};
+    bool& done = loaded[lang == kLangKo];
+#else
+    bool& done = cjk_font_loaded;
+#endif
+    if (done) {
+        return;
+    }
+    done = true;
 #ifdef _WIN32
     const char* windir = std::getenv("WINDIR");
     const std::string fonts = std::string(windir ? windir : "C:\\Windows") + "\\Fonts\\";
@@ -589,12 +785,17 @@ void EnsureCjkFont() {
 #elif defined(__ANDROID__)
     // sotc-android: the launcher copies a TrueType font with the menu's Chinese or Korean
     // characters (made from Noto Sans CJK, whose CFF2 outlines stb_truetype cannot read).
-    const char* env_font = std::getenv("SOTC_CJK_FONT");
+    const char* env_font = std::getenv(lang == kLangKo ? "SOTC_CJK_FONT_KO" : "SOTC_CJK_FONT_ZH");
     const char* file = env_font ? env_font : "";
     std::error_code ec;
     if (*file && std::filesystem::exists(file, ec)) {
         ImFontConfig config;
         config.MergeMode = true;
+        config.DstFont = font_bold;  // the card's face too
+        if (font_bold) {
+            ImGui::GetIO().Fonts->AddFontFromFileTTF(file, 18.0f, &config);
+        }
+        config.DstFont = ImGui::GetIO().Fonts->Fonts[0];
         ImFont* font = ImGui::GetIO().Fonts->AddFontFromFileTTF(file, 18.0f, &config);
         __android_log_print(ANDROID_LOG_INFO, "SotC-RT", "SOTC menu CJK font: %s face %d -> %s", file,
                             config.FontNo, font ? "ok" : "failed");
@@ -604,7 +805,7 @@ void EnsureCjkFont() {
 #endif
 }
 
-enum MenuTab { kTabDisplay, kTabPerf, kTabGrass, kTabSound, kTabControls, kTabGame, kTabDebug, kTabHelp, kTabCount };
+enum MenuTab { kTabDisplay, kTabPerf, kTabGrass, kTabSound, kTabControls, kTabGame, kTabTrophies, kTabDebug, kTabHelp, kTabCount };
 
 struct MenuChoice {
     std::string label;
@@ -623,7 +824,24 @@ struct MenuItem {
     std::function<bool()> enabled;
     bool restart = false;  // ◆: read when the game starts
     bool action = false;   // a button (one choice that runs something)
+    bool info = false;     // sotc: a read-only line (the Trophies tab)
+    std::string icon;      // sotc: a PNG path (a trophy's picture)
+    bool trophy_row = false;  // sotc: a trophy (DrawTrophyRow): name, detail, grade, date
+    bool trophy_earned = false;
+    char trophy_grade = 0;
+    std::string trophy_detail;  // how to earn it
 };
+
+// sotc: the Trophies tab's header and its filter (0 all, 1 earned, 2 missing).
+struct TrophyStats {
+    std::string title;
+    bool named = false;
+    int earned = 0, total = 0;
+    int grade_earned[4]{}, grade_total[4]{}; // platinum, gold, silver, bronze
+};
+TrophyStats trophy_stats;
+int trophy_filter = 0;
+int items_trophies = -1;  // sotc: the trophy_version the rows were built from
 
 std::vector<MenuItem> items;
 int items_lang = -1;
@@ -725,9 +943,219 @@ bool UpscalerIsTemporal() {
     return v.empty() ? UpscalerAtStartIsTemporal() : v == "dlss" || v == "fsr4";
 }
 
+// sotc: the trophy sound. user/trophy_sound.wav when the player puts one there, else a chime made
+// here (two soft bell notes a fifth apart: nothing taken from a console or a store). Played on
+// its own SDL stream (SDL mixes it with the game's), at the volume of the Trophies tab
+// (launcher setting trophy_sound: off, low, medium, high).
+float TrophySoundGain() {
+    const std::string v = LoadLauncherSetting("trophy_sound");
+    return v == "off" ? 0.0f : v == "low" ? 0.3f : v == "high" ? 1.0f : 0.6f;
+}
+
+std::vector<float> TrophyChime(int rate) {
+    struct Note {
+        float start, freq, amp;
+    };
+    static const Note notes[] = {{0.00f, 1046.50f, 0.55f}, {0.12f, 1567.98f, 0.50f}, {0.12f, 523.25f, 0.12f}};
+    static const float partials[][2] = {{1.0f, 1.0f}, {2.0f, 0.28f}, {3.0f, 0.10f}, {4.16f, 0.05f}};
+    const int n = int(1.5f * float(rate));
+    std::vector<float> out(size_t(n), 0.0f);
+    constexpr float two_pi = 6.28318530718f;
+    for (const Note& note : notes) {
+        for (int i = int(note.start * float(rate)); i < n; ++i) {
+            const float t = float(i) / float(rate) - note.start;
+            const float attack = 1.0f - std::exp(-t / 0.004f);
+            float v = 0.0f;
+            for (const auto& p : partials) {
+                const float tau = 0.50f / std::pow(p[0], 0.8f); // higher partials fade sooner
+                v += p[1] * std::exp(-t / tau) * std::sin(two_pi * note.freq * p[0] * t);
+            }
+            out[size_t(i)] += note.amp * attack * v;
+        }
+    }
+    float peak = 0.0f;
+    for (const float v : out) {
+        peak = std::max(peak, std::abs(v));
+    }
+    for (float& v : out) {
+        v *= peak > 0.0f ? 0.85f / peak : 0.0f;
+    }
+    return out;
+}
+
+void PlayTrophySoundNow() {
+    const float gain = TrophySoundGain();
+    if (gain <= 0.0f) {
+        return;
+    }
+    static std::mutex sound_mutex;
+    static bool tried = false;
+    static SDL_AudioStream* stream = nullptr;
+    static std::vector<unsigned char> sound;
+    std::scoped_lock lock{sound_mutex};
+    if (!tried) {
+        tried = true;
+        const char* mode = std::getenv("BB_AUDIO");
+        if ((mode && std::strcmp(mode, "none") == 0) || !SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+            return;
+        }
+        SDL_AudioSpec spec{SDL_AUDIO_F32, 1, 48000};
+        const char* user = std::getenv("BB_GPU_USER_DIR");
+        const std::string wav = std::string(user && *user ? user : "user") + "/../trophy_sound.wav";  // BB_GPU_USER_DIR is user/gpu here
+        Uint8* buffer = nullptr;
+        Uint32 length = 0;
+        if (SDL_LoadWAV(wav.c_str(), &spec, &buffer, &length)) {
+            sound.assign(buffer, buffer + length);
+            SDL_free(buffer);
+            SotcEvent::Log("TROPHY", "%s %s", SotcUi::T("Som de troféu:", "Trophy sound:"), wav.c_str());
+        } else {
+            spec = SDL_AudioSpec{SDL_AUDIO_F32, 1, 48000};
+            const std::vector<float> chime = TrophyChime(spec.freq);
+            sound.assign(reinterpret_cast<const unsigned char*>(chime.data()),
+                         reinterpret_cast<const unsigned char*>(chime.data() + chime.size()));
+        }
+        stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+        if (stream) {
+            SDL_ResumeAudioStreamDevice(stream);
+        } else {
+            std::fprintf(stderr, "Overlay: trophy sound unavailable (%s)\n", SDL_GetError());
+        }
+    }
+    if (!stream || sound.empty()) {
+        return;
+    }
+    SDL_ClearAudioStream(stream);
+    SDL_SetAudioStreamGain(stream, gain);
+    SDL_PutAudioStreamData(stream, sound.data(), int(sound.size()));
+}
+
+// sotc-android: off the render thread: the first one opens an audio device.
+void PlayTrophySound() {
+    std::thread(PlayTrophySoundNow).detach();
+}
+
+// sotc: the Trophies tab: one read-only row per trophy, built from runtime_trophy.c's list.
+std::string TrophyDate(long long when) {
+    // `when` is already local wall-clock time (bbgpu.cpp): read its fields as UTC.
+    const std::time_t t = static_cast<std::time_t>(when);
+    const std::tm* tm = std::gmtime(&t); // the render thread only (under imgui_mutex)
+    char text[32] = "";
+    if (tm) {
+        std::strftime(text, sizeof(text), MenuLanguage() == kLangPt ? "%d/%m/%Y %H:%M" : "%Y-%m-%d %H:%M", tm);
+    }
+    return text;
+}
+
+const char* TrophyGrade(char grade) {
+    switch (grade) {
+    case 'P':
+        return L("Platina", "Platinum");
+    case 'G':
+        return L("Ouro", "Gold");
+    case 'S':
+        return L("Prata", "Silver");
+    case 'B':
+        return L("Bronze", "Bronze");
+    default:
+        return "";
+    }
+}
+
+void BuildTrophyItems() {
+    std::vector<TrophyEntry> rows;
+    std::string title;
+    {
+        std::scoped_lock lock{trophy_mutex};
+        rows = trophy_rows;
+        title = trophy_title;
+    }
+    const char* key_help =
+        L("Sem a lista dos troféus. Os troféus já ganhos continuam guardados na pasta user/trophies do app.",
+          "No trophy list. Trophies already earned stay recorded in the app's user/trophies folder.");
+    // The header (DrawTrophyHeader): progress and the count per grade.
+    trophy_stats = TrophyStats{};
+    trophy_stats.title = title.empty() ? std::string(L("Troféus", "Trophies")) : title;
+    for (const TrophyEntry& t : rows) {
+        trophy_stats.named = trophy_stats.named || !t.name.empty();
+        trophy_stats.total += 1;
+        trophy_stats.earned += t.time != 0;
+        const int g = t.grade == 'P' ? 0 : t.grade == 'G' ? 1 : t.grade == 'S' ? 2 : t.grade == 'B' ? 3 : -1;
+        if (g >= 0) {
+            trophy_stats.grade_total[g] += 1;
+            trophy_stats.grade_earned[g] += t.time != 0;
+        }
+    }
+    // Which trophies the list shows.
+    AddLive(kTabTrophies, L("Mostrar", "Show"),
+            L("Todos os troféus, só os ganhos ou só os que faltam.", "Every trophy, only the earned ones or only the missing ones."),
+            {{L("Todos", "All"), "0"}, {L("Ganhos", "Earned"), "1"}, {L("Faltando", "Missing"), "2"}},
+            [] { return trophy_filter; }, [](int i) { trophy_filter = i; });
+    // The sound of the trophy card; a change plays it.
+    AddLive(kTabTrophies, L("Som do troféu", "Trophy sound"),
+            L("Toca quando um troféu é desbloqueado.", "Plays when a trophy unlocks."),
+            {{L("Desligado", "Off"), "0"}, {L("Baixo", "Low"), "1"}, {L("Médio", "Medium"), "2"}, {L("Alto", "High"), "3"}},
+            [] {
+                const std::string v = LoadLauncherSetting("trophy_sound");
+                return v == "off" ? 0 : v == "low" ? 1 : v == "high" ? 3 : 2;
+            },
+            [](int i) {
+                static const char* const values[] = {"off", "low", "medium", "high"};
+                SaveLauncherSetting("trophy_sound", std::string("\"") + values[i] + "\"");
+                PlayTrophySound();
+            });
+    const auto add_info = [](std::string label, std::string help, std::string value) -> MenuItem& {
+        MenuItem& item = AddLive(kTabTrophies, "", "", {{std::move(value), "0"}}, [] { return 0; }, [](int) {});
+        item.label = std::move(label);
+        item.help = std::move(help);
+        item.info = true;
+        return item;
+    };
+    if (rows.empty()) {
+        add_info(L("Nenhum troféu ainda", "No trophies yet"), key_help, "—");
+        return;
+    }
+    for (const TrophyEntry& t : rows) {
+        const bool earned = t.time != 0;
+        const bool secret = t.hidden && !earned;
+        std::string label;
+        if (secret) {
+            label = L("Troféu oculto", "Hidden trophy");
+        } else if (t.name.empty()) {
+            char number[64];
+            std::snprintf(number, sizeof(number), L("Troféu nº %d", "Trophy #%d"), t.id);
+            label = number;
+        } else {
+            label = t.name;
+        }
+        std::string detail = secret ? std::string(L("Ganhe este troféu para ver o que ele pede.",
+                                                    "Earn this trophy to see what it asks for."))
+                             : !t.detail.empty() ? t.detail
+                             : t.name.empty()    ? std::string(L("Sem descrição (veja a ajuda ao lado).",
+                                                                 "No description (see the help on the side)."))
+                                                 : std::string();
+        std::string help = detail.empty() || t.name.empty() ? std::string(key_help) : detail;
+        const std::string when = earned ? TrophyDate(t.time) : std::string(L("Bloqueado", "Locked"));
+        if (const char* grade = TrophyGrade(t.grade); *grade) {
+            help += std::string("\n\n") + grade + "  ·  " + when;
+        } else {
+            help += std::string("\n\n") + when;
+        }
+        MenuItem& item = add_info(std::move(label), std::move(help), when);
+        item.trophy_row = true;
+        item.trophy_grade = t.grade;
+        item.trophy_earned = earned;
+        item.trophy_detail = std::move(detail);
+        item.shown = [earned] { return trophy_filter == 0 || (trophy_filter == 1) == earned; };
+        if (!secret) {
+            item.icon = t.icon;
+        }
+    }
+}
+
 void BuildItems() {
     items.clear();
     items_lang = MenuLanguage();
+    items_trophies = trophy_version.load(std::memory_order_relaxed);
     auto& s = BbSettings::Get();
 
     // ---- Display
@@ -1165,6 +1593,9 @@ void BuildItems() {
         [](int i) {
             menu_lang.store(i, std::memory_order_relaxed);
             SaveLauncherSetting("ui_language", "\"" + std::string(kLangCodes[i]) + "\"");
+            if (runtime_trophy_set_language) {
+                runtime_trophy_set_language(kLangCodes[i]);  // the trophies' texts too
+            }
         });
     AddRestart(kTabGame, "language", L("Idioma do jogo", "Game language"),
                L("O idioma dos textos e das legendas do jogo.", "The language of the game's texts and subtitles."),
@@ -1178,6 +1609,8 @@ void BuildItems() {
                        {"5", L("Italiano", "Italian")},
                        {"0", L("Japonês", "Japanese")}}),
                "\"\"");
+    // ---- Trophies (sotc)
+    BuildTrophyItems();
     // ---- Debug: the launcher's Debug page (test tools read at start) and the F5 / F9 actions.
     AddRestart(kTabDebug, "debug_menu", L("Menu de debug do jogo", "The game's debug menu"),
                L("O menu de testes da Bluepoint (F6 ou Start+Select no jogo): carregador de áreas, câmera livre, "
@@ -1298,7 +1731,7 @@ void PickChoice(MenuItem& item, int choice) {
 
 void StepItem(MenuItem& item, int direction) {
     const int n = int(item.choices.size());
-    if (n == 0 || !ItemEnabled(item)) {
+    if (n == 0 || !ItemEnabled(item) || item.info) {
         return;
     }
     if (item.action) {  // a button: any change runs it
@@ -1397,8 +1830,125 @@ std::string Fit(float px, const std::string& text, float width) {
     return out + "…";
 }
 
+// sotc: the grade's colour (a badge in the Trophies tab).
+ImU32 TrophyGradeColor(char grade) {
+    switch (grade) {
+    case 'P':
+        return IM_COL32(170, 196, 222, 255);
+    case 'G':
+        return IM_COL32(226, 186, 92, 255);
+    case 'S':
+        return IM_COL32(186, 190, 196, 255);
+    case 'B':
+        return IM_COL32(186, 122, 78, 255);
+    default:
+        return Pal::SandDim;
+    }
+}
+
+// sotc: the port's own marker for a trophy with no picture: a cup drawn in the grade's colour.
+void DrawTrophyMarker(ImDrawList* d, ImVec2 a, float side, char grade, bool dim, float u) {
+    const ImU32 col = dim ? IM_COL32(96, 96, 96, 255) : TrophyGradeColor(grade);
+    d->AddRectFilled(a, ImVec2(a.x + side, a.y + side), IM_COL32(12, 14, 17, 235), 4.0f * u);
+    d->AddRect(a, ImVec2(a.x + side, a.y + side), col, 4.0f * u, 0, 1.5f * u);
+    const float cx = a.x + side * 0.5f, s = side;
+    d->AddRectFilled(ImVec2(cx - s * 0.22f, a.y + s * 0.22f), ImVec2(cx + s * 0.22f, a.y + s * 0.30f), col);
+    d->PathArcTo(ImVec2(cx, a.y + s * 0.30f), s * 0.22f, 0.0f, 3.14159265f, 16);
+    d->PathFillConvex(col);
+    d->AddRectFilled(ImVec2(cx - s * 0.04f, a.y + s * 0.50f), ImVec2(cx + s * 0.04f, a.y + s * 0.66f), col);
+    d->AddRectFilled(ImVec2(cx - s * 0.16f, a.y + s * 0.66f), ImVec2(cx + s * 0.16f, a.y + s * 0.74f), col);
+}
+
+// sotc: the top of the Trophies tab: the game, "X / Y (Z%)" with a bar, and the count per grade.
+// Returns its height.
+float DrawTrophyHeader(ImDrawList* d, float x0, float y, float w, float u) {
+    const TrophyStats& s = trophy_stats;
+    const float h = 92.0f * u, pad = 18.0f * u;
+    d->AddRectFilled(ImVec2(x0, y), ImVec2(x0 + w, y + h), Pal::Panel, 4.0f * u);
+    d->AddRectFilled(ImVec2(x0, y), ImVec2(x0 + 4.0f * u, y + h), Pal::Gold, 2.0f * u);
+    PutText(d, 22.0f * u, ImVec2(x0 + pad, y + 12.0f * u), Pal::GoldBright, Fit(22.0f * u, s.title, w * 0.45f).c_str());
+    char count[64];
+    const int pct = s.total ? int(std::lround(100.0 * s.earned / s.total)) : 0;
+    if (s.named) {
+        std::snprintf(count, sizeof(count), "%d / %d  (%d%%)", s.earned, s.total, pct);
+    } else {
+        std::snprintf(count, sizeof(count), L("%d ganhos", "%d earned"), s.earned);
+    }
+    const ImVec2 cs = MeasureText(20.0f * u, count);
+    PutText(d, 20.0f * u, ImVec2(x0 + w - pad - cs.x, y + 13.0f * u), Pal::Sand, count);
+    // The bar.
+    const float by = y + 46.0f * u, bh = 8.0f * u, bx0 = x0 + pad, bx1 = x0 + w - pad;
+    d->AddRectFilled(ImVec2(bx0, by), ImVec2(bx1, by + bh), Pal::ValueBox, bh * 0.5f);
+    if (s.total && s.earned) {
+        d->AddRectFilled(ImVec2(bx0, by), ImVec2(bx0 + (bx1 - bx0) * float(s.earned) / float(s.total), by + bh),
+                         Pal::Gold, bh * 0.5f);
+    }
+    // The grades.
+    static const char grades[4] = {'P', 'G', 'S', 'B'};
+    float gx = bx0;
+    for (int g = 0; g < 4; ++g) {
+        if (!s.grade_total[g]) {
+            continue;
+        }
+        const float r = 6.0f * u, gy = y + 72.0f * u;
+        d->AddCircleFilled(ImVec2(gx + r, gy), r, TrophyGradeColor(grades[g]));
+        char text[64];
+        std::snprintf(text, sizeof(text), "%s  %d / %d", TrophyGrade(grades[g]), s.grade_earned[g], s.grade_total[g]);
+        const ImVec2 ts = MeasureText(16.0f * u, text);
+        PutText(d, 16.0f * u, ImVec2(gx + r * 2.0f + 8.0f * u, gy - ts.y * 0.5f), Pal::SandDim, text);
+        gx += r * 2.0f + 8.0f * u + ts.x + 30.0f * u;
+    }
+    return h;
+}
+
+// sotc: one trophy row: picture (grey while locked), name, how to earn it, grade and date.
+void DrawTrophyRow(ImDrawList* d, const MenuItem& item, ImVec2 a, ImVec2 b, bool on, float u) {
+    const float row_h = b.y - a.y;
+    d->AddRectFilled(a, b, on ? Pal::PanelSel : Pal::Panel, 3.0f * u);
+    if (on) {
+        d->AddRectFilled(a, ImVec2(a.x + 4.0f * u, b.y), Pal::Gold, 2.0f * u);
+    }
+    const bool earned = item.trophy_earned;
+    const float side = std::floor(row_h - 12.0f * u);
+    const ImVec2 ia(a.x + 14.0f * u, a.y + 6.0f * u);
+    ImTextureRef icon_ref;
+    ImVec2 uv0, uv1;
+    if (TrophyIcon(item.icon, int(side), icon_ref, uv0, uv1)) {
+        d->AddImage(icon_ref, ia, ImVec2(ia.x + side, ia.y + side), uv0, uv1,
+                    earned ? IM_COL32_WHITE : IM_COL32(110, 110, 110, 150));
+    } else {
+        DrawTrophyMarker(d, ia, side, item.trophy_grade, !earned, u);
+    }
+    // Right column: the grade badge and the date (or "Locked").
+    const float right_w = 190.0f * u;
+    const float rx = b.x - right_w;
+    const char* grade = TrophyGrade(item.trophy_grade);
+    const float gpx = 15.0f * u;
+    if (*grade) {
+        const ImVec2 gs = MeasureText(gpx, grade);
+        const ImVec2 ga(b.x - 16.0f * u - gs.x - 16.0f * u, a.y + 10.0f * u);
+        const ImU32 gc = earned ? TrophyGradeColor(item.trophy_grade) : IM_COL32(110, 110, 110, 255);
+        d->AddRect(ga, ImVec2(ga.x + gs.x + 16.0f * u, ga.y + gs.y + 6.0f * u), gc, 10.0f * u, 0, 1.2f * u);
+        PutText(d, gpx, ImVec2(ga.x + 8.0f * u, ga.y + 3.0f * u), gc, grade);
+    }
+    const std::string& when = item.choices[0].label;
+    const ImVec2 ws = MeasureText(15.0f * u, when.c_str());
+    PutText(d, 15.0f * u, ImVec2(b.x - 16.0f * u - ws.x, b.y - 10.0f * u - ws.y), earned ? Pal::Moss : Pal::Grey,
+            when.c_str());
+    // Name and description.
+    const float tx = ia.x + side + 16.0f * u, tw = rx - tx - 10.0f * u;
+    const ImU32 name_col = earned ? (on ? Pal::GoldBright : Pal::Sand) : (on ? Pal::Sand : Pal::SandDim);
+    const std::string name = Fit(20.0f * u, item.label, tw);
+    PutText(d, 20.0f * u, ImVec2(tx, a.y + 9.0f * u), name_col, name.c_str());
+    if (!item.trophy_detail.empty()) {
+        const std::string detail = Fit(16.5f * u, item.trophy_detail, tw);
+        PutText(d, 16.5f * u, ImVec2(tx, a.y + 37.0f * u), earned ? Pal::SandDim : IM_COL32(120, 116, 106, 255),
+                detail.c_str());
+    }
+}
+
 void DrawMenu() {
-    if (items_lang != MenuLanguage()) {
+    if (items_lang != MenuLanguage() || items_trophies != trophy_version.load(std::memory_order_relaxed)) {
         BuildItems();
     }
     for (const int input : menu_inputs) {
@@ -1483,15 +2033,23 @@ void DrawMenu() {
                                             L("Som", "Sound"),
                                             L("Controles", "Controls"),
                                             L("Jogo", "Game"),
+                                            L("Troféus", "Trophies"),
                                             "Debug",
                                             L("Ajuda", "Help")};
         const float cap_h = 28.0f * u;
         const char* prev_key = menu_pad ? (xbox ? "LB" : "L1") : "Q";
         const char* next_key = menu_pad ? (xbox ? "RB" : "R1") : "E";
-        const float tab_px = 21.0f * u, pad = 30.0f * u;
+        const float tab_px = 21.0f * u;
+        float pad = 30.0f * u;
         float total = 0.0f;
         for (const char* name : tab_names) {
             total += MeasureText(tab_px, name).x + pad * 2.0f;
+        }
+        // sotc: nine tabs: tighter when they do not fit between the keys (Russian, narrow screens).
+        if (const float over = total - (cw - 120.0f * u); over > 0.0f) {
+            const float less = std::min(pad - 6.0f * u, over / float(kTabCount * 2));
+            pad -= less;
+            total -= less * float(kTabCount * 2);
         }
         float x = x0 + (cw - total) * 0.5f;
         const float cap_y = bar_y + (bar_h - cap_h) * 0.5f;
@@ -1533,16 +2091,20 @@ void DrawMenu() {
     }
     const float footer_h = 64.0f * u;
     const float band_h = waiting.empty() ? 0.0f : 46.0f * u;
-    const float area_top = bar_y + bar_h + 26.0f * u;
+    float area_top = bar_y + bar_h + 26.0f * u;
     const float area_bottom = o.y + H - footer_h - band_h - (band_h > 0 ? 16.0f * u : 0.0f) - 10.0f * u;
 
     // Rows of the tab.
+    const bool trophy_tab = menu_tab == kTabTrophies;
+    if (trophy_tab) {
+        area_top += DrawTrophyHeader(d, x0, area_top, cw * 0.63f, u) + 14.0f * u;
+    }
     const auto rows = TabRows(menu_tab);
     int& row = menu_row[size_t(menu_tab)];
     row = rows.empty() ? 0 : std::clamp(row, 0, int(rows.size()) - 1);
     const float list_w = cw * 0.63f;
     const float label_w = list_w * 0.52f, value_w = list_w - label_w - 10.0f * u;
-    const float row_h = 48.0f * u, gap = 6.0f * u;
+    const float row_h = (trophy_tab ? 66.0f : 48.0f) * u, gap = 6.0f * u;
     const int fit = std::max(1, int((area_bottom - area_top + gap) / (row_h + gap)));
     int& first = menu_first[size_t(menu_tab)];
     if (row < first) {
@@ -1555,12 +2117,37 @@ void DrawMenu() {
         first = std::clamp(first - int(io.MouseWheel), 0, std::max(0, int(rows.size()) - fit));
         row = std::clamp(row, first, first + fit - 1);
     }
+    // sotc-android: a finger drags the trophy list (38 rows).
+    static bool list_drag = false;
+    static float drag_from = 0.0f;
+    if (!trophy_tab || !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        list_drag = false;
+    } else if (click && inside(ImVec2(x0, area_top), ImVec2(x0 + list_w, area_bottom))) {
+        list_drag = true;
+        drag_from = mouse.y;
+    }
+    if (list_drag) {
+        if (const int moved = int((drag_from - mouse.y) / (row_h + gap)); moved != 0) {
+            drag_from -= float(moved) * (row_h + gap);
+            first = std::clamp(first + moved, 0, std::max(0, int(rows.size()) - fit));
+            row = std::clamp(row, first, first + fit - 1);
+        }
+    }
     float y = area_top;
     const float label_px = 20.0f * u, value_px = 18.5f * u;
     for (int n = first; n < int(rows.size()) && n < first + fit; ++n) {
         MenuItem& item = items[size_t(rows[size_t(n)])];
         const bool on = n == row;
         const bool enabled = ItemEnabled(item);
+        if (item.trophy_row) {
+            const ImVec2 ta(x0, y), tb(x0 + list_w, y + row_h);
+            DrawTrophyRow(d, item, ta, tb, on, u);
+            if (clicked(ta, tb)) {
+                row = n;
+            }
+            y += row_h + gap;
+            continue;
+        }
         const ImVec2 ra(x0, y), rb(x0 + label_w, y + row_h);
         d->AddRectFilled(ra, rb, on ? Pal::PanelSel : Pal::Panel, 3.0f * u);
         if (on) {
@@ -1633,7 +2220,7 @@ void DrawMenu() {
             PutText(d, value_px, ImVec2(a.x + (value_w - ts.x) * 0.5f, y + (row_h - ts.y) * 0.5f), ink, text.c_str());
             const float apx = 14.0f * u;
             const ImVec2 as = MeasureText(apx, "◀");
-            if (!item.action) {
+            if (!item.action && !item.info) {
                 PutText(d, apx, ImVec2(a.x + 14.0f * u, y + (row_h - as.y) * 0.5f), arrow, "◀");
                 PutText(d, apx, ImVec2(b.x - 14.0f * u - as.x, y + (row_h - as.y) * 0.5f), arrow, "▶");
             }
@@ -1664,7 +2251,8 @@ void DrawMenu() {
         const float wrap = hw - pad * 2.0f;
         const ImVec2 title = MeasureText(title_px, item.label.c_str(), wrap);
         const ImVec2 body = MeasureText(body_px, item.help.c_str(), wrap);
-        const char* note = item.restart ? L("◆  Vale ao reiniciar o jogo", "◆  Applies when the game restarts")
+        const char* note = item.info      ? L("●  Somente leitura", "●  Read only")
+                           : item.restart ? L("◆  Vale ao reiniciar o jogo", "◆  Applies when the game restarts")
                                         : L("●  Vale na hora", "●  Applies at once");
         const ImVec2 ns = MeasureText(note_px, note, wrap);
         const float hh = pad + title.y + 14.0f * u + body.y + 24.0f * u + ns.y + pad;
@@ -2317,6 +2905,101 @@ void PerfBar() {
     ImGui::PopStyleVar(2);
 }
 
+// sotc: the trophy card, top right: the icon on the left as tall as the text; the name (bold,
+// large), the description (bold, smaller) and "Grade • unlocked/total". Slides in, fades out.
+std::string FitFont(ImFont* font, float px, const std::string& text, float width) {
+    if (font->CalcTextSizeA(px, FLT_MAX, 0.0f, text.c_str()).x <= width) {
+        return text;
+    }
+    std::string out = text;
+    while (!out.empty() && font->CalcTextSizeA(px, FLT_MAX, 0.0f, (out + "…").c_str()).x > width) {
+        out.pop_back();
+        while (!out.empty() && (static_cast<unsigned char>(out.back()) & 0xC0) == 0x80) {
+            out.pop_back(); // whole UTF-8 characters
+        }
+        if (!out.empty() && static_cast<unsigned char>(out.back()) >= 0xC0) {
+            out.pop_back();
+        }
+    }
+    return out + "…";
+}
+
+void DrawTrophyCard() {
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const float s = std::max(0.6f, vp->WorkSize.y / 1080.0f);
+    const long long now = NowMs();
+    const float t_in = std::clamp(float(now - card_start_ms.load(std::memory_order_relaxed)) / 280.0f, 0.0f, 1.0f);
+    const float t_out = std::clamp(float(card_until_ms.load(std::memory_order_relaxed) - now) / 450.0f, 0.0f, 1.0f);
+    const float slide = 1.0f - (1.0f - t_in) * (1.0f - t_in) * (1.0f - t_in); // ease-out
+    const float a = std::min(1.0f, t_in * 2.0f) * t_out;
+    const auto alpha = [a](int value) { return int(float(value) * a + 0.5f); };
+    ImFont* bold = font_bold ? font_bold : ImGui::GetFont();
+    ImFont* regular = ImGui::GetFont();
+
+    const float pad = 16.0f * s, icon = std::floor(88.0f * s), gap = 16.0f * s, margin = 24.0f * s;
+    const float title_px = 27.0f * s, detail_px = 18.5f * s, meta_px = 17.5f * s;
+    char number[48];
+    std::snprintf(number, sizeof(number), L("nº %d", "#%d"), card.id);
+    const std::string title = card.name.empty() ? std::string(L("Troféu desbloqueado", "Trophy unlocked")) : card.name;
+    const std::string detail = !card.detail.empty() ? card.detail : card.name.empty() ? std::string(number) : std::string();
+    char count[48];
+    if (card.total > 0) {
+        std::snprintf(count, sizeof(count), "%02d/%02d", card.unlocked, card.total);
+    } else {
+        std::snprintf(count, sizeof(count), "%d", card.unlocked);
+    }
+    const char* grade = TrophyGrade(card.grade);
+    const std::string meta = *grade ? std::string(grade) + " • " + count
+                                    : std::string(L("Troféus: ", "Trophies: ")) + count;
+
+    // The text column: as wide as the name or the last line, within limits; the description wraps.
+    const float min_w = 260.0f * s, max_w = 420.0f * s;
+    float text_w = std::max(bold->CalcTextSizeA(title_px, FLT_MAX, 0.0f, title.c_str()).x,
+                            regular->CalcTextSizeA(meta_px, FLT_MAX, 0.0f, meta.c_str()).x);
+    if (!detail.empty()) {
+        text_w = std::max(text_w, std::min(bold->CalcTextSizeA(detail_px, FLT_MAX, 0.0f, detail.c_str()).x, max_w));
+    }
+    text_w = std::clamp(text_w + 2.0f * s, min_w, max_w);
+    const std::string title_fit = FitFont(bold, title_px, title, text_w);
+    const float title_h = bold->CalcTextSizeA(title_px, FLT_MAX, 0.0f, title_fit.c_str()).y;
+    const float detail_h = detail.empty() ? 0.0f : bold->CalcTextSizeA(detail_px, FLT_MAX, text_w, detail.c_str()).y;
+    const float meta_h = regular->CalcTextSizeA(meta_px, FLT_MAX, 0.0f, meta.c_str()).y;
+    const float text_h = title_h + (detail.empty() ? 0.0f : 3.0f * s + detail_h) + 6.0f * s + meta_h;
+    const float inner_h = std::max(icon, text_h);
+    ImTextureRef icon_ref;
+    ImVec2 uv0, uv1;
+    const bool has_icon = TrophyIcon(card.icon, int(icon), icon_ref, uv0, uv1);
+    const float card_w = pad + (has_icon ? icon + gap : 0.0f) + text_w + pad;
+    const float card_h = inner_h + pad * 2.0f;
+
+    // sotc-android: always the top right corner, below the performance bar (asked by the user), also
+    // over the on-screen controls: the card takes no touches, so the buttons under it still work.
+    const float x0 = vp->WorkPos.x + vp->WorkSize.x - margin - card_w + (1.0f - slide) * (card_w + margin);
+    const float y0 = vp->WorkPos.y + margin + (PerfBarOn() ? 34.0f * s : 0.0f);
+    ImDrawList* d = ImGui::GetForegroundDrawList();
+    d->AddRectFilled(ImVec2(x0 + 3.0f * s, y0 + 4.0f * s), ImVec2(x0 + card_w + 3.0f * s, y0 + card_h + 4.0f * s),
+                     IM_COL32(0, 0, 0, alpha(70)), 3.0f * s); // shadow
+    d->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + card_w, y0 + card_h), IM_COL32(58, 37, 40, alpha(240)), 3.0f * s);
+    d->AddRect(ImVec2(x0, y0), ImVec2(x0 + card_w, y0 + card_h), IM_COL32(255, 255, 255, alpha(16)), 3.0f * s, 0,
+               1.0f * s);
+    float tx = x0 + pad;
+    if (has_icon) {
+        const float iy = y0 + pad + (inner_h - icon) * 0.5f;
+        d->AddImage(icon_ref, ImVec2(tx, iy), ImVec2(tx + icon, iy + icon), uv0, uv1, IM_COL32(255, 255, 255, alpha(255)));
+        tx += icon + gap;
+    }
+    float ty = y0 + pad + (inner_h - text_h) * 0.5f;
+    d->AddText(bold, title_px, ImVec2(tx, ty), IM_COL32(255, 255, 255, alpha(255)), title_fit.c_str());
+    ty += title_h;
+    if (!detail.empty()) {
+        ty += 3.0f * s;
+        d->AddText(bold, detail_px, ImVec2(tx, ty), IM_COL32(242, 236, 236, alpha(255)), detail.c_str(), nullptr, text_w);
+        ty += detail_h;
+    }
+    ty += 6.0f * s;
+    d->AddText(regular, meta_px, ImVec2(tx, ty), IM_COL32(222, 212, 212, alpha(255)), meta.c_str());
+}
+
 void Toast() {
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(
@@ -2369,6 +3052,90 @@ std::vector<DrawerRow> drawer_rows;
 int drawer_rows_lang = -1;
 bool drawer_help_open = false;  // the help panel inside the drawer
 
+// sotc-android: "Exit game": the question (0: keep playing, 1: exit) and, once accepted, the wait
+// for a save being written (sotc_exit_to_launcher ends the process).
+bool exit_confirm = false;
+int exit_choice = 0;
+std::atomic<bool> exiting{false};
+
+void ExitAccept() {
+    exit_confirm = false;
+    if (exiting.exchange(true)) {
+        return;
+    }
+    SotcEvent::Log("MENU", "%s", SotcUi::T("Sair do jogo", "Exit game"));
+    std::thread([] {
+        if (!sotc_exit_to_launcher()) {  // comes back only when a save did not finish
+            std::scoped_lock lock{imgui_mutex};
+            toast_text = L("O jogo ainda está salvando. Tente de novo em instantes.",
+                           "The game is still saving. Try again in a moment.");
+            toast_until_ms.store(NowMs() + 4000, std::memory_order_relaxed);
+            exiting.store(false);
+        }
+    }).detach();
+}
+
+// The box: a message and two buttons. Shared by the drawing and the taps.
+struct ExitBox {
+    float x, y, w, h, button_y, button_w, button_h, gap;
+};
+ExitBox ExitBoxFor(float W, float H, float u) {
+    ExitBox b;
+    b.w = std::min(1080.0f * u, W - 40.0f * u);
+    b.h = 350.0f * u;
+    b.x = (W - b.w) * 0.5f;
+    b.y = (H - b.h) * 0.5f;
+    b.gap = 24.0f * u;
+    b.button_h = 100.0f * u;
+    b.button_w = (b.w - b.gap * 3.0f) * 0.5f;
+    b.button_y = b.y + b.h - b.gap - b.button_h;
+    return b;
+}
+// The button under a point: 0 keep playing, 1 exit, -1 none.
+int ExitButtonAt(const ExitBox& b, float x, float y) {
+    if (y < b.button_y || y > b.button_y + b.button_h) {
+        return -1;
+    }
+    for (int i = 0; i < 2; ++i) {
+        const float bx = b.x + b.gap + float(i) * (b.button_w + b.gap);
+        if (x >= bx && x <= bx + b.button_w) {
+            return i;
+        }
+    }
+    return -1;
+}
+void DrawExitBox(float W, float H, float u, ImVec2 o) {
+    ImDrawList* d = ImGui::GetForegroundDrawList();
+    const ExitBox b = ExitBoxFor(W, H, u);
+    const ImVec2 a(o.x + b.x, o.y + b.y), e(o.x + b.x + b.w, o.y + b.y + b.h);
+    d->AddRectFilled(o, ImVec2(o.x + W, o.y + H), IM_COL32(0, 0, 0, 150));
+    d->AddRectFilled(a, e, IM_COL32(40, 44, 50, 252), 14.0f * u);
+    d->AddRect(a, e, Pal::GoldDeep, 14.0f * u, 0, 1.2f * u);
+    const bool leaving = exiting.load();
+    PutText(d, 42.0f * u, ImVec2(a.x + 34.0f * u, a.y + 26.0f * u), Pal::GoldBright,
+            leaving ? L("Saindo do jogo…", "Leaving the game…") : L("Sair do jogo?", "Exit the game?"));
+    PutText(d, 32.0f * u, ImVec2(a.x + 34.0f * u, a.y + 104.0f * u), Pal::Sand,
+            leaving ? L("Esperando o jogo terminar de salvar.", "Waiting for the game to finish saving.")
+                    : L("O progresso que ainda não foi salvo no jogo será perdido.",
+                        "Progress not yet saved in the game will be lost."),
+            b.w - 68.0f * u);
+    if (leaving) {
+        return;
+    }
+    const char* labels[2] = {L("Continuar jogando", "Keep playing"), L("Sair", "Exit")};
+    for (int i = 0; i < 2; ++i) {
+        const bool on = i == exit_choice;
+        const ImVec2 ba(a.x + b.gap + float(i) * (b.button_w + b.gap), o.y + b.button_y);
+        const ImVec2 bb(ba.x + b.button_w, ba.y + b.button_h);
+        d->AddRectFilled(ba, bb, on ? Pal::GoldFill : Pal::ValueBox, 10.0f * u);
+        d->AddRect(ba, bb, Pal::GoldDeep, 10.0f * u, 0, 1.2f * u);
+        const std::string text = Fit(34.0f * u, labels[i], b.button_w - 20.0f * u);
+        const ImVec2 ts = MeasureText(34.0f * u, text.c_str());
+        PutText(d, 34.0f * u, ImVec2(ba.x + (b.button_w - ts.x) * 0.5f, ba.y + (b.button_h - ts.y) * 0.5f),
+                on ? Pal::Ink : Pal::Sand, text.c_str());
+    }
+}
+
 // sotc: the drawer (SOTC_DRAWER=0 turns it off).
 bool DrawerEnabled() {
     static const bool enabled = [] {
@@ -2404,6 +3171,7 @@ void SetDrawerOpen(bool value) {
     }
     drawer.tap = false;  // the tap that opened it is not a tap on a row
     drawer_help_open = false;  // close help panel when drawer opens/closes
+    exit_confirm = false;
     if (value && drawer_rows_lang != MenuLanguage()) {
         BuildDrawerRows();  // the rows are needed as soon as it opens (the controller may use them)
     }
@@ -2465,6 +3233,23 @@ void BuildDrawerRows() {
     // Help row: opens the help panel with FAQ and GitHub link
     drawer_rows.push_back(
         {L("Ajuda", "Help"), {L("Abrir", "Open")}, [] { return 0; }, [](int) { drawer_help_open = true; }, false, true});
+    if (const char* v = std::getenv("SOTC_TROPHIES"); !(v && v[0] == '0')) {
+        drawer_rows.insert(drawer_rows.end() - 1, {L("Troféus", "Trophies"), {L("Abrir", "Open")}, [] { return 0; },
+                                                   [](int) {
+                                                       menu_tab = kTabTrophies;
+                                                       SetOpen(true);
+                                                   },
+                                                   true});
+    }
+    if (sotc_exit_to_launcher) {
+        drawer_rows.push_back({L("Sair do jogo", "Exit game"), {L("Volta ao launcher", "Back to the launcher")},
+                               [] { return 0; },
+                               [](int) {
+                                   exit_choice = 0;
+                                   exit_confirm = true;
+                               },
+                               true});
+    }
     // sotc: the sections, as the Daedalus side menu.
     drawer_rows[0].section = L("VÍDEO E DESEMPENHO", "VIDEO AND PERFORMANCE");
     drawer_rows[7].section = L("CONTROLES", "CONTROLS");
@@ -2633,7 +3418,17 @@ void DrawDrawer() {
     if (drawer.tap) {
         drawer.tap = false;
         const float tx = drawer.tap_x * W, ty = drawer.tap_y * H;
-        if (!open) {
+        if (exiting.load()) {
+            // nothing: the game is closing
+        } else if (exit_confirm) {
+            const ExitBox b = ExitBoxFor(W, H, u);
+            const int button = ExitButtonAt(b, tx, ty);
+            if (button == 1) {
+                ExitAccept();
+            } else if (button == 0 || tx < b.x || tx > b.x + b.w || ty < b.y || ty > b.y + b.h) {
+                exit_confirm = false;
+            }
+        } else if (!open) {
             if (tx <= l.handle_w + 16.0f * u) {
                 SetDrawerOpen(true);
             }
@@ -2880,6 +3675,9 @@ void DrawDrawer() {
         d->AddTriangleFilled(ImVec2(cx - as, cy - as), ImVec2(cx - as, cy + as), ImVec2(cx, cy),
                              IM_COL32(240, 230, 210, 80));
     }
+    if (exit_confirm || exiting.load()) {
+        DrawExitBox(W, H, u, o);
+    }
     ImGui::End();
 }
 
@@ -3001,6 +3799,38 @@ bool DrawerGesture(const SDL_Event& event) {
 // sotc: the controller in the drawer: the d-pad walks the rows, left and right change the value,
 // A changes it too, B closes. Returns true when the drawer took the event.
 bool DrawerPad(const SDL_Event& event) {
+    if (exit_confirm || exiting.load()) {  // the exit question takes the controller
+        if (exit_confirm && event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
+            switch (event.gbutton.button) {
+                case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
+                    exit_choice = 0;
+                    break;
+                case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+                    exit_choice = 1;
+                    break;
+                case SDL_GAMEPAD_BUTTON_SOUTH:
+                    if (exit_choice == 1) {
+                        ExitAccept();
+                    } else {
+                        exit_confirm = false;
+                    }
+                    break;
+                case SDL_GAMEPAD_BUTTON_EAST:
+                    exit_confirm = false;
+                    break;
+                default:
+                    break;
+            }
+        } else if (exit_confirm && event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION &&
+                   event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX) {
+            if (event.gaxis.value < -20000) {
+                exit_choice = 0;
+            } else if (event.gaxis.value > 20000) {
+                exit_choice = 1;
+            }
+        }
+        return true;
+    }
     switch (event.type) {
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
             const int count = int(drawer_rows.size());
@@ -3556,6 +4386,8 @@ void Init(const Vulkan::Instance& instance, vk::Format format, u32 image_count) 
     font_config.FontDataOwnedByAtlas = false;
     io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(bb_font_ttf), int(bb_font_ttf_end - bb_font_ttf), 18.0f,
                                    &font_config);
+    font_bold = io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(bb_font_bold_ttf),
+                                               int(bb_font_bold_ttf_end - bb_font_bold_ttf), 18.0f, &font_config);
 
     const vk::Instance vk_instance = instance.GetInstance();
     ImGui_ImplVulkan_LoadFunctions(
@@ -3573,7 +4405,9 @@ void Init(const Vulkan::Instance& instance, vk::Format format, u32 image_count) 
     info.Device = instance.GetDevice();
     info.QueueFamily = instance.GetGraphicsQueueFamilyIndex();
     info.Queue = instance.GetGraphicsQueue();
-    info.DescriptorPoolSize = 16;
+    // sotc: one per texture: the font, the save list's pictures and the trophy icons' atlases. With
+    // 16 the pool ran out on the PC and the overlay drew garbage.
+    info.DescriptorPoolSize = 512;
     info.MinImageCount = std::max(image_count, 2u);
     info.ImageCount = std::max(image_count, 2u);
     info.UseDynamicRendering = true;
@@ -3911,7 +4745,7 @@ bool TriggerPending() {
 bool Visible() {
     return initialized &&
            (menu_open || text_entry_active || list_active || OverlayOn() || PerfBarOn() || ToastShown() ||
-            LoadingShown() || TriggerPending() || upscaler_label.load(std::memory_order_relaxed) ||
+            LoadingShown() || TriggerPending() || CardShown() || upscaler_label.load(std::memory_order_relaxed) ||
             DrawerEnabled() ||  // sotc: the drawer's handle is always on the edge of the screen
             Touch::mode != 2 || Touch::editing);  // sotc: the on-screen controls
 }
@@ -3920,9 +4754,36 @@ void SetUpscalerLabel(const char* label) {
     upscaler_label.store(label, std::memory_order_relaxed);
 }
 
+void ShowTrophy(const TrophyToastInfo& info, int duration_ms) {
+    TrophyCard c;
+    c.id = info.id;
+    c.grade = info.grade;
+    c.name = info.name;
+    c.detail = info.detail;
+    c.icon = info.icon;
+    c.unlocked = info.unlocked;
+    c.total = info.total;
+    c.ms = std::clamp(duration_ms, 1000, 20000);
+    std::scoped_lock lock{trophy_mutex};
+    card_queue.push_back(std::move(c));
+    card_queued.store(int(card_queue.size()), std::memory_order_relaxed);
+}
+
+void SetTrophies(std::vector<TrophyInfo> rows, const std::string& title) {
+    std::vector<TrophyEntry> entries;
+    entries.reserve(rows.size());
+    for (TrophyInfo& r : rows) {
+        entries.push_back({r.id, r.grade, r.hidden, r.time, std::move(r.name), std::move(r.detail), std::move(r.icon)});
+    }
+    std::scoped_lock lock{trophy_mutex};
+    trophy_rows = std::move(entries);
+    trophy_title = title;
+    trophy_version.fetch_add(1, std::memory_order_relaxed);
+}
+
 bool CapturesInput() {
     // sotc: the drawer holds the input too: the character does not walk while it is open.
-    return menu_open || text_entry_active || list_active || Touch::editing ||
+    return menu_open || text_entry_active || list_active || Touch::editing || exiting.load() ||
            (DrawerEnabled() && drawer_open.load(std::memory_order_relaxed));
 }
 
@@ -4050,6 +4911,31 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent, b
         toast_text = FpsModeName(fps_mode);
         toast_until_ms.store(NowMs() + 2500, std::memory_order_relaxed);
     }
+    // sotc: the next waiting trophy card once the one on screen is gone, with its sound.
+    if (card_queued.load(std::memory_order_relaxed) > 0 && !CardShown()) {
+        TrophyCard next;
+        bool have = false;
+        {
+            std::scoped_lock lock{trophy_mutex};
+            if (!card_queue.empty()) {
+                next = std::move(card_queue.front());
+                card_queue.pop_front();
+                have = true;
+            }
+            card_queued.store(int(card_queue.size()), std::memory_order_relaxed);
+        }
+        if (have) {
+            const int ms = next.ms;
+            {
+                std::scoped_lock lock{imgui_mutex};
+                card = std::move(next);
+            }
+            const long long now = NowMs();
+            card_start_ms.store(now, std::memory_order_relaxed);
+            card_until_ms.store(now + ms, std::memory_order_relaxed);
+            PlayTrophySound();
+        }
+    }
     if (!Visible()) {
         return;
     }
@@ -4127,7 +5013,11 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent, b
                 } else if (key == "step") {
                     menu_inputs.push_back(std::atoi(value.c_str()) < 0 ? kInLeft : kInRight);
                 } else {
-                    menu_lang.store(LangFromCode(value), std::memory_order_relaxed);
+                    const int lang = LangFromCode(value);
+                    menu_lang.store(lang, std::memory_order_relaxed);
+                    if (runtime_trophy_set_language) {
+                        runtime_trophy_set_language(kLangCodes[lang]);
+                    }
                 }
             }
             std::fprintf(stderr, "SOTC SET: %s\n", line);
@@ -4150,6 +5040,9 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent, b
     }
     if (ToastShown()) {
         Toast();
+    }
+    if (CardShown()) {
+        DrawTrophyCard();
     }
     if (const char* label = upscaler_label.load(std::memory_order_relaxed)) {
         UpscalerLabel(label, fps_bottom);

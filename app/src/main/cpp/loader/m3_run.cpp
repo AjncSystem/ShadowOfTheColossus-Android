@@ -25,6 +25,7 @@ void runtime_content_configure(const uint32_t values[5]);
 void runtime_content_title(const char* id);
 void runtime_file_configure(const char* app0, const char* user);
 void runtime_savedata_configure(const char* title);
+void runtime_trophy_configure(const char* app0, const char* title_id);
 void runtime_set_module_tls(uint64_t module, const void* data, uint64_t filesz, uint64_t memsz);
 void runtime_set_main_tls(const void* data, uint64_t filesz, uint64_t memsz, uint64_t align);
 void runtime_thread_attach_main(void);
@@ -175,6 +176,7 @@ void RunM3(const M3Paths& paths, std::string* report) {
     if (SfoValue(sfo, "INSTALL_DIR_SAVEDATA", id, sizeof(id)) || SfoValue(sfo, "TITLE_ID", id, sizeof(id)))
         runtime_savedata_configure(id);
     if (SfoValue(sfo, "TITLE_ID", title_id, sizeof(title_id))) runtime_content_title(title_id);
+    runtime_trophy_configure(paths.app0.c_str(), title_id);
     Appendf(*report, "app0 %s (title %s), user %s\n", paths.app0.c_str(), title_id[0] ? title_id : "?",
             paths.user_dir.c_str());
     imports.sfo_path = sfo;

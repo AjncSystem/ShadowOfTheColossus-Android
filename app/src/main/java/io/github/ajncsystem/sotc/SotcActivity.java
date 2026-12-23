@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 package io.github.ajncsystem.sotc;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.Environment;
 import android.system.Os;
@@ -47,8 +48,30 @@ public class SotcActivity extends SDLActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
+    private static volatile boolean leaving = false;
+
+    private static native void nativeExitNow();
+
+    /**
+     * "Exit game" of the in-game menu (main.cpp, after any save was written): brings the launcher to
+     * the front, starting it again when Android had closed it, and removes the game's task.
+     */
+    @SuppressWarnings("unused")  // called from native code
+    public void exitToLauncher() {
+        leaving = true;
+        runOnUiThread(() -> {
+            Intent launcher = getPackageManager().getLaunchIntentForPackage(getPackageName());
+            if (launcher == null) {
+                launcher = new Intent(this, LauncherActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            startActivity(launcher);
+            finishAndRemoveTask();
+        });
+    }
+
     @Override
     protected void onDestroy() {
+        if (leaving) nativeExitNow();
         super.onDestroy();
         // The game cannot be restarted inside the same process (guest state, FEX, Vulkan): end
         // the ":game" process so the next JOGAR starts clean.

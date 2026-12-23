@@ -71,7 +71,7 @@ public class LauncherActivity extends Activity {
         showPage(wizardDone ? page : "wizard");
         // Scripted tests (adb): "am start -n .../.LauncherActivity --ez autostart true" opens the
         // game with the saved settings, without a tap on JOGAR that another window could catch.
-        if (getIntent() != null && getIntent().getBooleanExtra("autostart", false)) {
+        if (savedInstanceState == null && getIntent() != null && getIntent().getBooleanExtra("autostart", false)) {
             getIntent().removeExtra("autostart");
             startGame();
         }

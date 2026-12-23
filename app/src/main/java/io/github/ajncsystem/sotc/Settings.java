@@ -110,6 +110,7 @@ final class Settings {
         DEFAULTS.put("volume", "100");
         DEFAULTS.put("audio_channels", "2");
         DEFAULTS.put("rumble", true);
+        DEFAULTS.put("trophy_sound", "medium");  // off, low, medium, high (the in-game Trophies tab)
         DEFAULTS.put("language", "");
         DEFAULTS.put("player_name", "");
         DEFAULTS.put("readbacks", "");
@@ -366,11 +367,16 @@ final class Settings {
         env.put("SOTC_IMAGE_DEDICATED", "1");
         env.put("SOTC_UI_LANG", L.code());
         // Chinese and Korean in the in-game menu: a TrueType font with the menu's characters (the
-        // system's Noto CJK is a CFF2 font the menu's font loader cannot read).
-        if (L.code().equals("zh") || L.code().equals("ko")) {
-            String font = copyAsset(ctx, "fonts/sotc_menu_" + L.code() + ".ttf");
-            if (font != null) env.put("SOTC_CJK_FONT", font);
+        // system's Noto CJK is a CFF2 font the menu's font loader cannot read). Always both: the
+        // language can also be changed in the in-game menu.
+        for (String code : new String[] {"zh", "ko"}) {
+            String font = copyAsset(ctx, "fonts/sotc_menu_" + code + ".ttf");
+            if (font != null) env.put("SOTC_CJK_FONT_" + code.toUpperCase(java.util.Locale.ROOT), font);
         }
+        // The trophies' names and how to earn them, written by the project in the six languages (the
+        // game's own texts are not shipped). SOTC_TROPHIES=0 in the extra variables turns them off.
+        String guide = copyAsset(ctx, "trophy_guide.csv");
+        if (guide != null) env.put("SOTC_TROPHY_GUIDE", guide);
         env.put("BB_FSR1", str("upscaler").equals("fsr1") ? "1" : "0");
         if (str("sharpness").equals("off")) {
             env.put("BB_RCAS", "0");
@@ -457,6 +463,7 @@ final class Settings {
         json.append("  \"fps_mode\": \"").append(str("fps_mode")).append("\",\n");
         json.append("  \"textures\": \"").append(str("textures")).append("\",\n");
         json.append("  \"upscaler\": \"").append(str("upscaler")).append("\",\n");
+        json.append("  \"trophy_sound\": \"").append(str("trophy_sound")).append("\",\n");
         json.append("  \"sharpness\": \"").append(str("sharpness")).append("\",\n");
         for (String k : GRASS_KEYS) json.append("  \"").append(k).append("\": \"").append(str(k)).append("\",\n");
         json.append("  \"show_fps\": ").append(bool("show_fps")).append(",\n");
@@ -501,7 +508,7 @@ final class Settings {
         try {
             JSONObject json = new JSONObject(text);
             // The play mode keys first: changing one by hand makes the mode Custom (put).
-            for (String key : new String[]{"fps_mode", "textures", "upscaler", "sharpness"}) {
+            for (String key : new String[]{"fps_mode", "textures", "upscaler", "sharpness", "trophy_sound"}) {
                 if (!json.has(key)) continue;
                 String value = json.optString(key, str(key));
                 if (!value.equals(str(key))) put(key, value);

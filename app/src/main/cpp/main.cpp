@@ -18,6 +18,7 @@
 
 #include "gpu_driver.h"
 extern "C" void runtime_memory_reserve(void);
+extern "C" int runtime_savedata_quiesce(int timeout_ms);
 
 // sotc-android: the in-game menu (the quick drawer, the side menu) lives in the GPU library and
 // needs the SDL events. On Android there is no window thread (the activity's window and SDL_main
@@ -186,6 +187,38 @@ ANativeWindow* CurrentNativeWindow(SDL_Window* window) {
 }
 
 }  // namespace
+
+// "Exit game" in the quick menu (bbport_overlay.cpp), on its own thread. Waits for a save being
+// written, brings the launcher back (SotcActivity.exitToLauncher) and ends the process at once with
+// _exit: no static destructors under the game's running threads, and Android records a normal exit
+// (REASON_EXIT_SELF), which the launcher does not report as a crash. 0: a save did not finish.
+extern "C" int sotc_exit_to_launcher(void) {
+    LOGI("exit game: asked from the menu");
+    if (!runtime_savedata_quiesce(30000)) {
+        LOGW("exit game: cancelled, a save is still being written");
+        return 0;
+    }
+    JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (env && activity) {
+        jclass cls = env->GetObjectClass(activity);
+        jmethodID exit_method = env->GetMethodID(cls, "exitToLauncher", "()V");
+        if (exit_method) env->CallVoidMethod(activity, exit_method);
+        if (env->ExceptionCheck()) {
+            env->ExceptionDescribe();
+            env->ExceptionClear();
+        }
+    }
+    SDL_Delay(700);  // the launcher's start and the end of the game's task reach the system
+    LOGI("exit game: done");
+    _exit(0);
+}
+
+// SotcActivity.onDestroy after exitToLauncher: ends the process before SDL's own shutdown.
+extern "C" JNIEXPORT void JNICALL Java_io_github_ajncsystem_sotc_SotcActivity_nativeExitNow(JNIEnv*, jclass) {
+    LOGI("exit game: done (activity destroyed)");
+    _exit(0);
+}
 
 int main(int argc, char* argv[]) {
     Args args = ParseArgs(argc, argv);

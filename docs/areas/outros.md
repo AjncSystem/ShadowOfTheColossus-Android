@@ -10,6 +10,32 @@
 - Modos de jogo: Normal (PS4 puro) e Personalizado (sem modo PS4 Pro no Android).
 - Mostra o motivo do último fechamento do jogo (desde a v0.78.9).
 
+### 23/12/2026 — Troféus e "Sair do jogo" (branch `claude/area-outros-trofeus-sair`, da v0.80)
+
+- **Troféus** (porte do PR #520 do SotC-PC), ligados por padrão; `SOTC_TROPHIES=0` desliga (some a linha e nada é gravado).
+  - Registro só por acréscimo em `user/trophies/<TITLE_ID>.txt`, com fsync. Platina automática.
+  - Cartão **sempre no canto superior direito** (pedido do usuário; a 1ª versão o punha no centro para não cobrir os
+    botões). Fica por cima do R2/R1 na tela por alguns segundos, mas não recebe toque.
+  - Aba Troféus no menu (progresso, datas, filtro, som desligado/baixo/médio/alto) e linha na gaveta.
+  - Nomes e descrições: `assets/trophy_guide.csv`, escrito pelo projeto em seis idiomas. Ícones: do `trophy00.trp` do
+    dump do jogador, nada extraído vai no APK. Arquivo ausente, cifrado ou danificado: o jogo segue sem os ícones.
+  - Troféus de saves antigos **não** são preenchidos: só conta o que o jogo desbloquear daqui em diante (igual ao PC).
+- **Sair do jogo**, última linha da gaveta: pergunta avisando do progresso não salvo, espera um save em andamento
+  (até 30 s; se não terminar, não sai), traz o launcher de volta e encerra o `:game` com `_exit(0)` (EXIT_SELF: sem aviso de queda).
+- Corrigido junto: trocar para chinês ou coreano **dentro do jogo** mostrava '�' (já na v0.80: o launcher só passava a
+  fonte do idioma dele). Agora passa as duas (`SOTC_CJK_FONT_ZH`, `SOTC_CJK_FONT_KO`), com os caracteres dos troféus.
+- `LauncherActivity`: `autostart` só vale na primeira criação (launcher recriado não reabre o jogo sozinho).
+- Testes no PC (`tools/test_trophy.sh`, WSL): troféus com ASan/UBSan e espera do save, os dois passam.
+- Testes no Odin (release por cima): cartão, aba por toque e por teclas, filtro, troféus mantidos após reabrir (2 → 4 → 6),
+  pt/zh/ko/ru, saída por toque e por controle virtual, launcher vivo e morto (reabre), `SOTC_TROPHIES=0`. Saves idênticos.
+- **Não testado:** troféu ganho de verdade jogando, platina no aparelho, volume do som de ouvido, saída durante um save
+  real no aparelho (só no teste C), es/en no aparelho, custo em FPS (sem A/B), `tools/checagem.sh`.
+- Teste: `SOTC_TROPHY_TEST=5,20@30` (ids e segundos) grava em `user/trophies-test`, nunca no registro real. Sobrou essa
+  pasta no Odin (~3 MB): é do app e o adb não tem permissão para apagá-la.
+- Armadilhas: o clang do NDK travou 2 vezes em `bbport_overlay.cpp` (0x80000003 e 0xC0000374) e compilou na 3ª sem
+  mudança. Controle virtual: `adb shell uinput -`; o SDL ignora o primeiro movimento do analógico.
+- Capturas: `outros-capturas/trofeu-*.png` e `sair-*.png`.
+
 ### 16/12/2026 — botão JOGAR no topo e ícone novo (branch `claude/area-outros-launcher-1899bc`)
 
 - Página Jogar: o botão JOGAR (84 dp, foco inicial) passou para o topo, logo abaixo do título,

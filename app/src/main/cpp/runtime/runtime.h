@@ -116,5 +116,16 @@ const char *runtime_file_user_dir(void);
 void runtime_savedata_configure(const char *title);
 uintptr_t runtime_savedata_resolve(const char *name);
 void runtime_savedata_report(void);
+/* sotc-android: "Exit game": waits until no save is being written and blocks new ones. 1: ready to
+ * end the process; 0: still writing after timeout_ms (nothing blocked). */
+int runtime_savedata_quiesce(int timeout_ms);
+/* sotc: local trophies (runtime_trophy.c): the game folder (trophy names) and the title whose
+ * record user/trophies/<title>.txt keeps. */
+void runtime_trophy_configure(const char *app0, const char *title_id);
+/* Sends the trophy list to the in-game menu (loads it the first time). */
+void runtime_trophy_refresh(void);
+void runtime_trophy_set_language(const char *code);
+/* Records a trophy the game awarded: the platinum's id when it came with it, else -1. */
+int runtime_trophy_unlock(int id);
 void runtime_thread_attach_host(const char *name);
 #endif
