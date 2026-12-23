@@ -746,7 +746,16 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
 - Esses campos ficam na página 0x1144fdb000, a mesma que a proteção da GPU trocou (leitura e sem acesso, por duas threads) 0,039 s antes. É a família da 6j (dados de vértice no lugar do objeto). Duas hipóteses, nenhuma provada: (a) dados da GPU escritos em memória já reaproveitada; (b) objeto liberado e ainda marcado como ativo, por ordem de memória entre threads (`SOTC_FEX_VECTOR_TSO`, `SOTC_FEX_MEMCPY_TSO`, em teste).
 - **Próximo diagnóstico:** gravar no relatório de queda a memória em volta de rdi e r14 (hoje só rbx/r15/rbp) e as últimas escritas da GPU nessa página. Não entra durante as rodadas do TSO.
 - **TSO nas cópias vetoriais e no memcpy (23/12, 45fa4e8; `SOTC_FEX_VECTOR_TSO=1`, `SOTC_FEX_MEMCPY_TSO=1`, desligadas por padrão): sem custo medível.** 1 rodada de 8 min, mesma configuração de w1/w2, início a 35,9 °C (w1/w2: ~41 °C), máx. 52,3 °C. Nos primeiros 8 min: 28,8 FPS e 258 quadros > 50 ms, contra 28,9 e 257 (w1), 28,9 e 238 (w2). RAM máx. 6527 MB, 4 s acima de 6 GB. 0 quedas, 0 estouros ...ff0, imagem normal em 2 capturas.
-- **Em andamento (23/12, a partir de 00:57):** rodadas de 45 min com as duas ligadas até as 8h, parando na primeira queda. Uma queda desse tipo derruba a hipótese; rodadas limpas não a provam sozinhas (em 18/12 houve 6 × 45 min sem SIGSEGV e sem o TSO).
+- **Rodadas longas com o TSO (23/12, 00:57-10:14): 4 × 45 min completas sem SIGSEGV; a 5ª perdeu o monitoramento.** Início a 39,6-41,5 °C.
+  | rodada | medido | RAM média (máx.) MB | s acima de 6 GB | FPS | >50 ms / 5 s | pior ms | máx. °C |
+  |---|---|---|---|---|---|---|---|
+  | tl1 | 2614 s | 4929 (6644) | 23 | 28,9 | 2,7 | 1068 | 55,1 |
+  | tl2 | 2613 s | 4998 (6677) | 23 | 28,9 | 2,7 | 1299 | 52,3 |
+  | tl3 | 2625 s | 4936 (6967) | 20 | 29,0 | 2,5 | 1184 | 50,3 |
+  | tl4 | 2596 s | 4976 (6813) | 28 | 28,9 | 2,8 | 1195 | 52,5 |
+  | tl5 (parcial) | 877 s | 4621 (6305) | 2 | 29,3 | 1,9 | 615 | 53,0 (com lacuna) |
+- **tl5:** o PC suspendeu por inatividade das 04:21 às 09:44; log, temperatura e trava de calor pararam. O mesmo processo do jogo seguiu vivo por 6 h 05 min, sem queda, até o force-stop das 10:14; nas capturas de 09:44 a 10:12 estava na tela de título. Não se sabe quanto da demonstração rodou no intervalo: não conta como rodada longa. Próxima vez: manter o PC acordado.
+- **Conclusão: a hipótese do TSO segue de pé, sem prova.** 4 rodadas limpas são menos que as 6 × 45 min limpas de 18/12 sem o TSO. 0 linhas "SOTC CALLRET reset" nas 5. O jogo não morreu por memória; o Android fechou o launcher em segundo plano em 3 das 5 (02:01, 03:31, 04:29). Imagem normal em tl2 (35 min) e tl4 (40 min; 22 FPS nesse instante, no deserto).
 
 ### 7k. SIGSEGV ...ff0: estouro da pilha call/return do FEX (22/12/2026)
 
