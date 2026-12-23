@@ -10,6 +10,22 @@
 - Modos de jogo: Normal (PS4 puro) e Personalizado (sem modo PS4 Pro no Android).
 - Mostra o motivo do último fechamento do jogo (desde a v0.78.9).
 
+### 23/12/2026 — textura Média no menu do jogo (branch `claude/area-outros-trofeus-sair`)
+
+- Problema: com Média no launcher, o menu mostrava "Alta". Ele deduzia o nível pela proteção de memória do jogo
+  (`SOTC_LOD_POOL_LOW`), não pela escolha; Máxima do launcher também aparecia como "Alta".
+- Além disso, trocar Alta/Máxima no menu **mantinha o mip antigo** (`SOTC_LOD_LEVEL` era lido uma vez) e Máxima desligava a proteção.
+- Agora: Desligada, Média, Alta, Máxima na gaveta e no menu completo, com o mip mudando na hora (perfil leve: 3, 2, 1).
+  O launcher passa `SOTC_TEXTURE_LEVEL` e `SOTC_LOD_LEVELS`; o jogador não digita nada.
+- **Mudança de comportamento:** Máxima pelo menu fica igual à do launcher: mip mais fino, com a proteção ligada.
+- Odin: abriu em Média (mip 3); Alta → mip 2, Máxima → 1, Média → 3 na hora. Alta e Média escolhidas no menu apareceram
+  no launcher depois de sair. Seis idiomas conferidos. Saves idênticos. Sem variável que desligue.
+- Não testado: rodada longa e memória em Máxima; diferença de imagem e FPS entre os níveis; Desligada.
+- Compilar neste PC: a restrição de núcleos só vale se o daemon certo parar. `gradlew --stop` precisa de
+  `GRADLE_USER_HOME='E:\Hokkaido Fork\gradle-home'` (a pasta do `build.ps1`); sem isso o daemon antigo segue em todos
+  os núcleos e o clang trava. Conferir `ProcessorAffinity` do java: `FFFFF0FF`. Do zero (685 objetos), passou de primeira.
+- Capturas: `outros-capturas/texturas-media-*.png`.
+
 ### 23/12/2026 — Troféus e "Sair do jogo" (branch `claude/area-outros-trofeus-sair`, da v0.80)
 
 - **Troféus** (porte do PR #520 do SotC-PC), ligados por padrão; `SOTC_TROPHIES=0` desliga (some a linha e nada é gravado).

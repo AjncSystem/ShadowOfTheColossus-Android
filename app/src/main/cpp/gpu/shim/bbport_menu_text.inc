@@ -60,7 +60,7 @@ static const MenuText kMenuText[] = {
     {"HUD firme na geração", "HUD estable con generación", "帧生成时 HUD 稳定", "프레임 생성 시 HUD 고정", "Стабильный HUD при генерации"},
     {"O HUD e as letras não tremem com a geração de quadros.", "El HUD y las letras no tiemblan con la generación de fotogramas.", "开启帧生成时，HUD 和文字不会抖动。", "프레임 생성 중에도 HUD와 글자가 흔들리지 않습니다.", "HUD и надписи не дрожат при генерации кадров."},
     {"Qualidade das texturas", "Calidad de texturas", "纹理质量", "텍스처 품질", "Качество текстур"},
-    {"Alta: folhas e pedras nítidas, estável. Máxima: sempre nítida, pede mais memória de vídeo. Desligada só aparece ao reiniciar.", "Alta: hojas y rocas nítidas, estable. Máxima: siempre nítida, pide más memoria de vídeo. Desactivada solo se ve al reiniciar.", "高：树叶和岩石清晰，稳定。最高：始终清晰，需要更多显存。关闭需重启后才可见。", "높음: 나뭇잎과 바위가 선명하고 안정적입니다. 최대: 항상 선명하지만 비디오 메모리를 더 씁니다. 끔은 다시 시작해야 보입니다.", "Высокое: чёткие листья и камни, стабильно. Максимальное: всегда чётко, нужно больше видеопамяти. «Выкл.» видно только после перезапуска."},
+    {"Média: mais leve. Alta: folhas e pedras nítidas, estável. Máxima: sempre nítida, pede mais memória de vídeo. Desligada só aparece ao reiniciar.", "Media: más ligera. Alta: hojas y rocas nítidas, estable. Máxima: siempre nítida, pide más memoria de vídeo. Desactivada solo se ve al reiniciar.", "中：更轻量。高：树叶和岩石清晰，稳定。最高：始终清晰，需要更多显存。关闭需重启后才可见。", "보통: 더 가벼움. 높음: 나뭇잎과 바위가 선명하고 안정적입니다. 최대: 항상 선명하지만 비디오 메모리를 더 씁니다. 끔은 다시 시작해야 보입니다.", "Среднее: легче. Высокое: чёткие листья и камни, стабильно. Максимальное: всегда чётко, нужно больше видеопамяти. «Выкл.» видно только после перезапуска."},
     {"Alta (estável)", "Alta (estable)", "高（稳定）", "높음 (안정적)", "Высокое (стабильно)"},
     {"Máxima (nítida)", "Máxima (nítida)", "最高（清晰）", "최대 (선명)", "Максимальное (чётко)"},
     {"Reaproveitar sombras distantes", "Reutilizar sombras lejanas", "复用远处阴影", "먼 그림자 재사용", "Повторно использовать дальние тени"},
@@ -265,5 +265,6 @@ static const MenuText kMenuText[] = {
     {"Saindo do jogo…", "Saliendo del juego…", "正在退出游戏…", "게임 종료 중…", "Выход из игры…"},
     {"Esperando o jogo terminar de salvar.", "Esperando a que el juego termine de guardar.", "正在等待游戏完成保存。", "게임 저장이 끝나기를 기다리는 중입니다.", "Ожидание завершения сохранения."},
     {"O jogo ainda está salvando. Tente de novo em instantes.", "El juego aún está guardando. Inténtalo de nuevo en un momento.", "游戏仍在保存。请稍后再试。", "게임이 아직 저장 중입니다. 잠시 후 다시 시도하세요.", "Игра ещё сохраняется. Повторите чуть позже."},
+    {"Média (mais leve)", "Media (más ligera)", "中（更轻量）", "보통 (더 가벼움)", "Среднее (легче)"},
 };
 // clang-format on

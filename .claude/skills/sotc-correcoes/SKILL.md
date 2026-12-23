@@ -35,6 +35,7 @@ Detalhes completos: `docs/MEMORIA-QUEDAS.md`, `docs/RELATORIO.md`, `docs/REGISTR
 | branch `claude/area-outros-trofeus-sair` (23/12, não publicado) | Troféus (cartão no canto superior direito, aba, som) | `SOTC_TROPHIES=0` | conferido no Odin com troféus de teste (`SOTC_TROPHY_TEST=5,20@30`); FPS sem A/B |
 | idem | "Sair do jogo" na gaveta, espera o save e volta ao launcher | — | EXIT_SELF, launcher vivo ou morto |
 | idem | Fontes zh/ko ao trocar o idioma dentro do jogo | — | antes apareciam '�' |
+| branch `claude/area-outros-trofeus-sair` (23/12, não publicado) | Menu do jogo mostra e troca a textura Média; o mip muda na hora | — | mips 3/2/1 no log do Odin; Máxima sem rodada longa |
 | launcher | Textura "Média (mais leve)" = LOD 3 no perfil leve | escolher Alta | 30 min sem queda, imagem certa; não muda a memória de forma medível |
 
 ## Desligadas (experimentais, por variável)

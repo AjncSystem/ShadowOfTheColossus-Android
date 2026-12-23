@@ -4,6 +4,12 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 23/12/2026 — área outros: textura Média no menu do jogo (branch, não publicado)
+
+- O menu mostrava "Alta" com Média no launcher, e trocar o nível no menu não mudava o mip. Corrigido: quatro níveis, mudando na hora
+  (mips 3/2/1 no log), gravados para o launcher. Seis idiomas conferidos no Odin.
+- Falta: rodada longa em Máxima. `gradlew --stop` só para o daemon certo com o `GRADLE_USER_HOME` do `build.ps1`. Detalhes em `areas/outros.md`.
+
 ## 23/12/2026 — integração dos troféus e "Sair do jogo"; PC de compilação instável
 
 - Branch `claude/area-outros-trofeus-sair` (3e4e99d) junto na principal. Não publicado.

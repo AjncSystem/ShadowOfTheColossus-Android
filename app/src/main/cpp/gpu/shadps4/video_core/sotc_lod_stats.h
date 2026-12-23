@@ -150,11 +150,14 @@ inline void Collect(u64 (&entries)[256]) {
     // shadPS4) filled an 8 GB card and stalled the GPU after a save loaded; mip 3 gave garbage grass on the PC in
     // Oct (0.0.11, before the page-allocator fix, PR #288); on Android it ran clean on 17 Dec
     // (attract demo, 8 min) and is the launcher's "Media" texture option.
-    static const u64 level = [] {
+    static const u64 env_level = [] {
         const char* v = std::getenv("SOTC_LOD_LEVEL");
         return v ? std::strtoull(v, nullptr, 0) & 0xf : 2;
     }();
     // The in-game menu can switch high quality textures while playing (sotc_live.h).
+    // The menu's level, once one was chosen there, replaces it at once.
+    const int menu_level = SotcLive::texture_level.load(std::memory_order_relaxed);
+    const u64 level = menu_level > 0 ? static_cast<u64>(SotcLive::TextureMip(menu_level)) : env_level;
     const int live = SotcLive::lod_linger.load(std::memory_order_relaxed);
     const u32 linger_now = live >= 0 ? static_cast<u32>(live) : linger;
     // sotc: every sampled bank asks for `level`, the distant ones too, where the hardware would
@@ -173,19 +176,21 @@ inline void Collect(u64 (&entries)[256]) {
         const char* v = std::getenv("SOTC_LOD_POOL_LOW");
         return v ? std::atoi(v) : 8;
     }();
-    // The texture level (launcher, in-game menu): "High" keeps the switch, "Maximum" sets 0.
-    const int live_low = SotcLive::lod_pool_low.load(std::memory_order_relaxed);
-    const int pool_low = live_low >= 0 ? live_low : env_pool_low;
+    // sotc-android: on at every texture level, chosen in the launcher or in the menu.
+    const int pool_low = env_pool_low;
     static u32 last_linger = ~0u;
-    static int last_pool_low = -1;
-    if (linger_now != last_linger || pool_low != last_pool_low) {
+    static u64 last_level = ~0ull;
+    if (linger_now != last_linger || level != last_level) {
         last_linger = linger_now;
-        last_pool_low = pool_low;
-        SotcEvent::Log("TEXTURE", SotcUi::T("Nível de textura em uso: %s", "Texture level in use: %s"),
-                       !linger_now ? SotcUi::T("Desligada", "Off")
-                       : pool_low > 0 ? SotcUi::T("Alta", "High") : SotcUi::T("Máxima", "Maximum"));
-        std::fprintf(stderr, "SOTC LOD: texture level %s\n",
-                     !linger_now ? "off" : pool_low > 0 ? "high" : "maximum");
+        last_level = level;
+        const int shown = linger_now ? SotcLive::TextureLevel() : 0;
+        SotcEvent::Log("TEXTURE", SotcUi::T("Nível de textura em uso: %s (mip %u)", "Texture level in use: %s (mip %u)"),
+                       shown == 0   ? SotcUi::T("Desligada", "Off")
+                       : shown == 1 ? SotcUi::T("Média", "Medium")
+                       : shown == 2 ? SotcUi::T("Alta", "High")
+                                    : SotcUi::T("Máxima", "Maximum"),
+                       static_cast<unsigned>(level));
+        std::fprintf(stderr, "SOTC LOD: texture level %d, mip %u\n", shown, static_cast<unsigned>(level));
     }
     static u64 coarser = 0;
     static u32 reports = 0;
@@ -252,10 +257,11 @@ inline void Collect(u64 (&entries)[256]) {
     // stream far more than its page pool and the disk give (9 FPS, stalls of 7-9 s and the
     // allocator fault at 0x1a371 within 6 minutes, PS4 Pro + Maximum, 22 Oct): near textures keep
     // the old detail and only the distant ones ask for less.
-    static const int fb_min = [] {
+    static const int env_fb_min = [] {
         const char* v = std::getenv("SOTC_LOD_FB_MIN");
-        return v ? std::atoi(v) : int(level);
+        return v ? std::atoi(v) : -1;
     }();
+    const int fb_min = env_fb_min >= 0 ? env_fb_min : int(level);
     static const u32 fb_keep = [] {
         const char* v = std::getenv("SOTC_LOD_FB_KEEP");
         return v ? static_cast<u32>(std::strtoul(v, nullptr, 0)) : 60u;

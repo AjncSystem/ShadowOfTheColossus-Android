@@ -538,24 +538,16 @@ void SaveLauncherSetting(const char* key, const std::string& json_value) {
     }
 }
 
-// sotc: SOTC_LOD_POOL_LOW at start (8 when unset): the page pool switch of texture level "High".
-int EnvPoolLow() {
-    static const int value = [] {
-        const char* v = std::getenv("SOTC_LOD_POOL_LOW");
-        return v ? std::atoi(v) : 8;
-    }();
-    return value;
-}
-
-// sotc: texture level (#235): 0 off; 1 high, with the page pool switch (coarser mips while the
-// game's page pool is low, sotc_lod_stats.h); 2 maximum, without it. Applies at once
-// (sotc_live.h) and is kept as the launcher's choice.
+// sotc: texture level (#235), in the launcher's order: 0 off, 1 medium, 2 high, 3 maximum. The mip
+// the game streams changes at once (sotc_live.h, sotc_lod_stats.h); kept as the launcher's choice.
 void SetTextureLevel(int level) {
+    level = std::clamp(level, 0, 3);
+    SotcLive::texture_level.store(level, std::memory_order_relaxed);
     SotcLive::lod_linger.store(level > 0 ? 1 : 0, std::memory_order_relaxed);
-    SotcLive::lod_pool_low.store(level == 2 ? 0 : (EnvPoolLow() > 0 ? EnvPoolLow() : 8), std::memory_order_relaxed);
-    const char* keys[] = {"\"off\"", "\"high\"", "\"max\""};
+    const char* keys[] = {"\"off\"", "\"medium\"", "\"high\"", "\"max\""};
     SaveLauncherSetting("textures", keys[level]);
-    const char* names[] = {SotcUi::T("Desligada", "Off"), SotcUi::T("Alta", "High"), SotcUi::T("Máxima", "Maximum")};
+    const char* names[] = {SotcUi::T("Desligada", "Off"), SotcUi::T("Média", "Medium"), SotcUi::T("Alta", "High"),
+                           SotcUi::T("Máxima", "Maximum")};
     SotcEvent::Log("MENU", SotcUi::T("Qualidade das texturas: %s", "Texture quality: %s"), names[level]);
 }
 
@@ -630,20 +622,6 @@ int RcasNow() {
         }
     }
     return 1;
-}
-
-// sotc: the texture level now: 0 off, 1 high, 2 maximum.
-int TextureLevelNow() {
-    static const int env_linger = [] {
-        const char* v = std::getenv("SOTC_LOD_LINGER");
-        return v ? std::atoi(v) : 0;
-    }();
-    const int linger = SotcLive::lod_linger.load(std::memory_order_relaxed);
-    const int low = SotcLive::lod_pool_low.load(std::memory_order_relaxed);
-    if ((linger >= 0 ? linger : env_linger) <= 0) {
-        return 0;
-    }
-    return (low >= 0 ? low : EnvPoolLow()) > 0 ? 1 : 2;
 }
 
 // sotc: the far shadows now: 0 off, 1 on.
@@ -1350,14 +1328,14 @@ void BuildItems() {
         }();
         MenuItem& tex = AddLive(
             kTabPerf, L("Qualidade das texturas", "Texture quality"),
-            L("Alta: folhas e pedras nítidas, estável. Máxima: sempre nítida, pede mais memória de vídeo. Desligada só "
+            L("Média: mais leve. Alta: folhas e pedras nítidas, estável. Máxima: sempre nítida, pede mais memória de vídeo. Desligada só "
               "aparece ao reiniciar.",
-              "High: sharp leaves and rocks, stable. Maximum: always sharp, needs more video memory. Off only shows "
+              "Medium: lighter. High: sharp leaves and rocks, stable. Maximum: always sharp, needs more video memory. Off only shows "
               "after a restart."),
             Indexed(
-                {L("Desligada", "Off"), L("Alta (estável)", "High (stable)"), L("Máxima (nítida)", "Maximum (sharp)")}),
-            [] { return TextureLevelNow(); }, [](int i) { SetTextureLevel(i); });
-        tex.choice_ok = [](int i) { return !(neo_blocks_max && i == 2); };
+                {L("Desligada", "Off"), L("Média (mais leve)", "Medium (lighter)"), L("Alta (estável)", "High (stable)"), L("Máxima (nítida)", "Maximum (sharp)")}),
+            [] { return SotcLive::TextureLevel(); }, [](int i) { SetTextureLevel(i); });
+        tex.choice_ok = [](int i) { return !(neo_blocks_max && i == 3); };
         tex.restart_pending = [] {
             return LoadLauncherSetting("textures") == "off" && Unquote(StartRaw("textures")) != "off";
         };
@@ -3201,8 +3179,8 @@ void BuildDrawerRows() {
                            [] { return RcasNow(); },
                            [](int i) { SetRcas(i); }});
     drawer_rows.push_back({L("Texturas", "Textures"),
-                           {L("Desligada", "Off"), L("Alta", "High"), L("Máxima", "Maximum")},
-                           [] { return TextureLevelNow(); },
+                           {L("Desligada", "Off"), L("Média", "Medium"), L("Alta", "High"), L("Máxima", "Maximum")},
+                           [] { return SotcLive::TextureLevel(); },
                            [](int i) { SetTextureLevel(i); }});
     drawer_rows.push_back({L("Ritmo dos quadros", "Frame pacing"),
                            {L("Vblank", "Vblank"), L("Suave", "Smooth")},
@@ -4982,7 +4960,7 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent, b
     if (menu_trigger && MenuAllowed() && std::remove(menu_trigger) == 0) {
         SetOpen(!menu_open);
     }
-    // sotc: SOTC_SET_TRIGGER=<file>: "tex=off|high|max", "fps=30|60|unlimited",
+    // sotc: SOTC_SET_TRIGGER=<file>: "tex=off|medium|high|max", "fps=30|60|unlimited",
     // "up=fsr1|bilinear" or "rcas=high|medium|low|off" in the file sets that quick setting as the
     // menu does, then the file is removed (scripted tests: tools/sotc_play.py).
     static const char* set_trigger = std::getenv("SOTC_SET_TRIGGER");
@@ -4996,7 +4974,8 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent, b
             const std::string key = text.substr(0, text.find('='));
             const char v = text.size() > key.size() + 1 ? text[key.size() + 1] : 0;
             if (key == "tex") {
-                SetTextureLevel(v == 'o' ? 0 : v == 'm' ? 2 : 1);
+                const std::string level = text.substr(std::min(text.size(), key.size() + 1), 3);
+                SetTextureLevel(level == "off" ? 0 : level == "med" ? 1 : level == "max" ? 3 : 2);
             } else if (key == "fps") {
                 SetFpsMode(v == '3' ? 0 : v == '6' ? 1 : 2);
             } else if (key == "up") {

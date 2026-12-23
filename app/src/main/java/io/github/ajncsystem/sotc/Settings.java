@@ -362,6 +362,9 @@ final class Settings {
             env.put("SOTC_LOD_LEVEL", light ? (textures.equals("max") ? "1" : medium ? "3" : "2")
                     : (textures.equals("max") ? "0" : medium ? "2" : "1"));
         }
+        // The in-game menu shows this level and changes it at once: the mips of Média, Alta, Máxima.
+        env.put("SOTC_TEXTURE_LEVEL", textures);
+        env.put("SOTC_LOD_LEVELS", light ? "3,2,1" : "2,1,0");
         env.put("SOTC_POOL_FREEZE", "1");
         env.put("SOTC_RELEASE_DEFER", "1");
         env.put("SOTC_IMAGE_DEDICATED", "1");
