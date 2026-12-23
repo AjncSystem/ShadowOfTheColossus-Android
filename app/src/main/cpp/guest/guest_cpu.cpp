@@ -358,6 +358,32 @@ static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
     }
 }
 
+// sotc-android: FEX keeps a 4 MiB call/return prediction stack per thread, with a guard page on
+// each side. Guest calls and returns do not always pair up, so its pointer (x25) drifts until it
+// reaches a guard page. That is expected: FEX's own Linux frontend (HandleSegfault in
+// SyscallsSMCTracking.cpp) puts the pointer back and retries. Without it the game closed with a
+// SIGSEGV at guard page + 0xff0 (17 Dec 22:14 and 23:41, 22 Dec 23:10). The entries are only
+// predictions: a wrong one falls back to the block lookup. SOTC_CALLRET_RESET=0 turns this off.
+bool g_callret_reset = true;
+std::atomic<uint64_t> g_callret_resets{0};
+
+bool ResetCallRetStack(uintptr_t fault, mcontext_t& mc) {
+    constexpr size_t kSize = FEXCore::Core::InternalThreadState::CALLRET_STACK_SIZE;
+    auto* thread = tls_current;
+    if (!g_callret_reset || !thread || !thread->CallRetStackBase) return false;
+    const auto base = reinterpret_cast<uintptr_t>(thread->CallRetStackBase);
+    const bool below = fault >= base - kPage && fault < base;
+    const bool above = fault >= base + kSize && fault < base + kSize + kPage;
+    if (!below && !above) return false;
+    mc.regs[25] = base + kSize / 4;
+    const uint64_t n = g_callret_resets.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (n <= 20 || n % 1000 == 0) {
+        LOGI("SOTC CALLRET reset %llu (%s) tid %d", static_cast<unsigned long long>(n),
+             below ? "overflow" : "underflow", static_cast<int>(gettid()));
+    }
+    return true;
+}
+
 void SigsegvHandler(int sig, siginfo_t* info, void* raw) {
     if (auto* hook = g_fault_hook.load(std::memory_order_acquire); hook && info) {
         if (hook(raw, info->si_addr)) {
@@ -374,6 +400,7 @@ void SigsegvHandler(int sig, siginfo_t* info, void* raw) {
             mc.pc += 4;
             return;
         }
+        if (info && ResetCallRetStack(reinterpret_cast<uintptr_t>(info->si_addr), mc)) return;
         ReportGuestCrash(info, mc);
     }
     ChainSignal(g_previous_sigsegv, sig, info, raw);
@@ -704,6 +731,7 @@ bool GuestCpu::Init(const std::string& home, std::string* error) {
     sigemptyset(&sa.sa_mask);
     sigaction(SIGBUS, &sa, &g_previous_sigbus);
     struct sigaction segv{};
+    if (const char* reset = getenv("SOTC_CALLRET_RESET")) g_callret_reset = reset[0] != '0';
     segv.sa_sigaction = SigsegvHandler;
     segv.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESTART;
     sigemptyset(&segv.sa_mask);
@@ -768,6 +796,10 @@ std::unique_ptr<GuestThread> GuestCpu::CreateThread(uint64_t rip, uint64_t rsp, 
     t->native_->CallRetStackBase = base;
     auto& s = t->native_->CurrentFrame->State;
     s.callret_sp = reinterpret_cast<uint64_t>(base) + FEXCore::Core::InternalThreadState::CALLRET_STACK_SIZE / 4;
+    // SOTC_CALLRET_TEST=1 starts 4 entries from the guard page, to force the overflow at once.
+    if (const char* test = getenv("SOTC_CALLRET_TEST"); test && test[0] == '1') {
+        s.callret_sp = reinterpret_cast<uint64_t>(base) + 0x40;
+    }
 
     // Flat 64-bit code segment.
     t->gdt_ = std::make_unique<GuestThread::Gdt>();
