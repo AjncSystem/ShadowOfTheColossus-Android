@@ -11,7 +11,10 @@ feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterio
 - Rodada longa: 31 min, máximo 6654 MB, 28 s acima do limite, fechou por SIGSEGV ...ff0. **Meta ainda não cumprida.**
 - SIGSEGV ...ff0: estouro da pilha call/return do FEX, tratado em efc5d85 (`SOTC_CALLRET_RESET=0` desliga).
   Teste forçado: fecha sem a correção, segue com ela. Outros SIGSEGV continuam abertos.
-- Falta: 2 × 45 min com as duas correções. Detalhes em `MEMORIA-QUEDAS.md`, 7j e 7k.
+- 2 × 45 min com as duas correções (bd20371): 1ª até o fim, 29,0 FPS, máximo 6727 MB, 13 s acima; 2ª fechou aos ~28 min
+  por SIGSEGV 0xc4 (o mesmo tipo de 16/12), 29,1 FPS, máximo 6473 MB, 6 s acima. Nenhum estouro ...ff0 em 72 min.
+  O jogo não morreu por memória; o Android fechou o launcher uma vez (23:36:07). **A meta de 6 GB continua não cumprida.**
+- Falta: baixar o pico da GPU (3,5-4,0 GB) e achar a causa do SIGSEGV 0xc4. Detalhes em `MEMORIA-QUEDAS.md`, 7j e 7k.
 
 ## 17/12/2026 — v0.79.1 (correção do SIGSEGV)
 

@@ -48,7 +48,7 @@ Detalhes completos: `docs/MEMORIA-QUEDAS.md`, `docs/RELATORIO.md`, `docs/REGISTR
 | Compactação com pouca memória (18/12, f36ea83) | `SOTC_LOWFREE_COMPACT_PCT=60` | 1/3 mortes (base 4/6), livre mín. igual, FPS igual: inconclusivo |
 | Teto de arenas 1100 + compactação 60 (19/12) | `SOTC_ARENA_MAX_MB=1100 SOTC_LOWFREE_COMPACT_PCT=60` | reprovado: livre mín. 28 MB, 1 morte, 28,5 FPS; noite com 60 sozinho: mortes a cada 30–45 min |
 | Memória fria em pageout (19/12) | `SOTC_GUEST_COLD_MODE=pageout` | 1 rodada: 0 mortes, livre mín. 378 MB (base 339), FPS igual: diferença pequena |
-| **Orçamento de RAM** (22/12, 325cf78; MEMORIA-QUEDAS 7j) | `SOTC_RAM_BUDGET_MB=6144` + `BB_NONSPARSE_ARENA_KB=64` + `SOTC_STAGING_RING_PACK=1` | em validação longa. 2 × 8 min a frio: máx. 6136/6028 MB, média ~4,75 GB, 28,9/29,3 FPS (sem orçamento 8393 MB e 29,7), 0 mortes, 0 SIGSEGV |
+| **Orçamento de RAM** (22/12, 325cf78; MEMORIA-QUEDAS 7j) | `SOTC_RAM_BUDGET_MB=6144` + `BB_NONSPARSE_ARENA_KB=64` + `SOTC_STAGING_RING_PACK=1` | **não passou na validação longa** (45 min: máx. 6727 MB, 13 s acima, 29,0 FPS, 0 mortes do jogo; 2ª: máx. 6473, 6 s acima, SIGSEGV 0xc4 aos ~28 min). 2 × 8 min a frio: máx. 6136/6028 MB, média ~4,75 GB, 28,9/29,3 FPS (sem orçamento 8393 MB e 29,7), 0 mortes, 0 SIGSEGV |
 | Medidor de RAM | `SOTC_RAM_LOG=1` | `Shmem` menos GPU (kgsl) menos o de outros. **Nunca contar com mincore a cada segundo** (`SOTC_RAM_COUNT=1`): custa 1,5 FPS |
 | Saída para o swap em fatias | `SOTC_RAM_SLICE_KB=16384` volta ao antigo | pedidos de 16 MB davam travadas de 0,6-0,8 s; em 256 KB, ~0,1 s |
 | Heap nativo menor (22/12) | desligam: `SOTC_SHADER_PREFETCH_KEEP=1`, `SOTC_BOUNCE_KEEP=1` | sozinho não basta: ainda ~1,07 GB sem orçamento |
@@ -67,7 +67,7 @@ Detalhes completos: `docs/MEMORIA-QUEDAS.md`, `docs/RELATORIO.md`, `docs/REGISTR
    velha (RSS até 7 GB). Nenhuma variável segura; o caminho é código.
 2. **SIGSEGV, ao menos 2 tipos:** (a) `...ff0`: estouro da pilha call/return do FEX (**não** é a tabela
    L2 desmapeada, como se dizia). Corrigido em 22/12 (efc5d85, `SOTC_CALLRET_RESET=0` desliga); teste
-   forçado com `SOTC_CALLRET_TEST=1` passou, falta ver em rodada longa (MEMORIA-QUEDAS 7k);
+   forçado com `SOTC_CALLRET_TEST=1` passou; em 72 min sem forçar não houve estouro (MEMORIA-QUEDAS 7k);
    (b) ponteiros nulos/corrompidos no heap do jogo (nulo - 8, nulo + 0x10): **aberto**.
    A pilha do host e as leituras de volta da GPU foram descartadas como causa.
 

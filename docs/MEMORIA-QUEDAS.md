@@ -734,13 +734,21 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
   | v1 | 1851 s | 4912 (6654) | 28, em 5 momentos | 29,1 | 2,5 | 55,3 | SIGSEGV ...ff0 (23:10:41), 1,1 GB livres: ver 7k |
   | v2 | 322 s (parada para testar a correção) | 4835 (6322) | 5 | 28,9 | 3,3 | 53,8 | sem queda |
 - **Por que passou de 6 GB:** numa troca de área a memória do jogo sobe ~1,3 GB em 12 s, cada página usada uma vez; com 1 olhada a cada 4 s nenhuma chegava a contar como parada antes de a GPU subir +0,5 GB em 1-2 s ("out 0" por até 11 s). Em teste: 600 MB acima da marca antecipada (`SOTC_RAM_FAST_MB`, `0` desliga), olha a cada 1 s e tira o que ficou 4 olhadas parado.
-- **Validação longa, 2ª tentativa** (2 × 45 min, com essa mudança e a correção do ...ff0): em andamento.
+- **Validação longa, 2ª tentativa** (bd20371, com `SOTC_RAM_FAST_MB=600` e a correção do ...ff0; folga de 1500 MB; início ~41 °C): **não passou.** Capturas conferidas (w1 aos 25 e 35 min, w2 aos 25 min): imagem normal.
+  | rodada | duração | RAM média (máx.) MB | s acima de 6 GB | FPS | >50 ms / 5 s | pior ms | máx. °C | fim |
+  |---|---|---|---|---|---|---|---|---|
+  | w1 | 2632 s medidos (45 min) | 4868 (6727) | 13, em 7 momentos | 29,0 | 2,6 | 1025 | 54,3 | até o fim, sem queda do jogo |
+  | w2 | 1661 s medidos | 4895 (6473) | 6, em 4 momentos | 29,1 | 2,4 | 960 | 52,5 | SIGSEGV 0xc4 (00:41:25), 1,1 GB livres |
+- **O que melhorou e o que falta:** o tempo acima de 6 GB caiu de 28 s em 31 min (v1) para 19 s em 72 min (w1 + w2), mas o pico não caiu (6654 antes, 6727 e 6473 agora). Nos picos a GPU sozinha tem 3,5-4,0 GB e o jogo 1,7-2,3 GB. A média da GPU sobe com o tempo (2,8 GB no começo, ~3,4 GB depois de 15 min): reduzi-la é o próximo caminho.
+- **O Android fechou o launcher por falta de memória** na w1 (23:36:07, LOW_MEMORY, processo `io.github.ajncsystem.sotc`, em segundo plano), no mesmo segundo em que o jogo passou de 6 GB. O jogo (`:game`) não foi fechado.
+- **SIGSEGV da w2:** BPE JobWorkerTh, leitura em 0xc4, rsi 0 e r10 0, retorno 0x600fb34e. Mesmo endereço e mesmos registradores zerados da queda aos ~30,5 min de 16/12 (6o, rodada 2), de antes do orçamento existir; por isso o orçamento não é necessário para ela acontecer. Causa desconhecida. A página do objeto (0x1144fdb000) teve a proteção trocada por duas threads 0,039 s antes, como na queda de 13:14 (novo tipo).
 
 ### 7k. SIGSEGV ...ff0: estouro da pilha call/return do FEX (22/12/2026)
 
 - **Causa (achada pela sessão principal):** o FEX guarda, por thread, uma pilha de 4 MiB com a previsão dos retornos (registrador x25) e uma página de guarda de cada lado. Chamadas e retornos do jogo nem sempre se casam; o ponteiro anda até bater na guarda. No Linux o próprio FEX trata esse sinal (`HandleSegfault`) e segue; o port não tratava e o jogo fechava. A explicação antiga (tabela L2 de blocos desmapeada; 6w, 6x, 6y) estava errada.
 - **Correção (efc5d85):** `ResetCallRetStack` em `guest_cpu.cpp` devolve o ponteiro a base + 1/4 e repete a instrução. `SOTC_CALLRET_RESET=0` desliga. Cada recuperação aparece no log (tag SotC): "SOTC CALLRET reset n (overflow|underflow)".
 - **Teste forçado** (`SOTC_CALLRET_TEST=1`, ~1 min cada, 1 rodada): sem a correção fechou na abertura, SEGV_ACCERR em 0x75cc5e9ff0; com ela, 14 estouros recuperados em ~3,5 s, em threads diferentes, e nenhum sinal fatal.
+- **Em rodada longa (w1 e w2, 72 min medidos, sem forçar):** nenhuma linha "SOTC CALLRET reset" e nenhum ...ff0. O estouro não aconteceu nessas rodadas; a correção segue provada só pelo teste forçado.
 - **Casos atribuídos:** 17/12 22:14, 17/12 23:41 e 22/12 23:10. **Não explica** os SIGSEGV em 0xfffffffffffff8, nulo + 0x10 e ponteiros corrompidos: continuam abertos.
 - **À parte (para a área fps):** as JobWorker gastam ~122% de CPU dentro do kernel mesmo sem a varredura (110% em código do jogo).
 - **Staging:** os blocos do anel eram usados em rodízio, então nenhum ficava 300 quadros parado para ser liberado. Em teste: `SOTC_STAGING_RING_PACK=1`, `SOTC_STAGING_RING_CAP_MB` e a linha "SOTC STAGING" no log. Além disso, 128 MB fixos no `stream_buffer`.
