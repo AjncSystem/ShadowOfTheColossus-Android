@@ -26,6 +26,7 @@
 #define RB_IDLE (RB_WHOLE+2u)       /* ... and after which nothing can have an entry: may be paged out */
 static unsigned char *rb_age;      /* cycles since the last touch */
 static unsigned char *rb_hit;      /* seen in this cycle */
+static unsigned char *rb_stay;     /* times in a row it was asked out and stayed */
 static unsigned char *rb_probe;    /* the page sampled */
 static unsigned char *rb_wait, *rb_interval; /* cycles until the next look; doubled each time it was in use (SOTC_RAM_BACKOFF) */
 static uint64_t rb_dropped;        /* bytes of mappings whose entries were dropped in this cycle */
@@ -111,6 +112,20 @@ static uint64_t rb_guest(uint64_t total, const char *gpu, int log) {
     }
     return shmem>others ? (uint64_t)(shmem-others) : 0;
 }
+/* madvise holds the process' table lock during the whole call: 16 MiB to swap at 400 MB/s kept the game's
+ * mprotects and faults waiting 40 ms, call after call (frames of 0.5-1.4 s beside every 200-600 MB paged
+ * out, 22/12). In slices, with a gap for who waits. SOTC_RAM_SLICE_KB (default 256; 16384 = as before). */
+static uint64_t rb_slice=UINT64_C(256)<<10;
+static void rb_out_slices(unsigned char *at, uint64_t n, int shared) {
+    const struct timespec gap={0,50000};
+    for (uint64_t d=0;d<n;d+=rb_slice) {
+        const uint64_t l=n-d<rb_slice ? n-d : rb_slice;
+        if (shared && madvise(at+d,l,22 /* MADV_POPULATE_READ */)) continue;
+        madvise(at+d,l,21 /* MADV_PAGEOUT */);
+        if (shared) madvise(at+d,l,MADV_DONTNEED); /* what the kernel kept: no third entry stays */
+        nanosleep(&gap,NULL);
+    }
+}
 /* Pages out idle pages at least [age] cycles old, at most [want] bytes; returns the bytes asked. */
 static uint64_t rb_page_out(unsigned char *view, uint64_t total, unsigned age, uint64_t want, uint64_t *cursor) {
     uint64_t done=0;
@@ -126,14 +141,17 @@ static uint64_t rb_page_out(unsigned char *view, uint64_t total, unsigned age, u
             if (!(rb_core[p]&1) || a[p/RB_CHUNK_PAGES]<age) { ++p; continue; }
             size_t e=p; while (e<len/RB_PAGE && (rb_core[e]&1) && a[e/RB_CHUNK_PAGES]>=age) ++e;
             const uint64_t at=off+p*RB_PAGE, n=(e-p)*RB_PAGE;
-            if (!madvise(view+at,n,22 /* MADV_POPULATE_READ */)) {
-                madvise(view+at,n,21 /* MADV_PAGEOUT */);
-                madvise(view+at,n,MADV_DONTNEED); /* what the kernel kept: no third entry stays */
+            {
+                rb_out_slices(view+at,n,1);
                 /* pages that cannot go (pinned by the GPU import) wait like pages in use: the same 50 MB
                  * were asked for 4 times a second, 190 ms each (22/12) */
                 static unsigned char left[RB_PIECE_PAGES];
                 uint64_t kept=0;
-                if (!mincore(backing_base+at,n,left)) for (size_t q=p;q<e;++q) if (left[q-p]&1) { ++kept; a[q/RB_CHUNK_PAGES]=0; }
+                if (!mincore(backing_base+at,n,left)) for (size_t q=p;q<e;++q) {
+                    const uint64_t k=(off/RB_PAGE+q)/RB_CHUNK_PAGES;
+                    if (!(left[q-p]&1)) rb_stay[k]=0;
+                    else { ++kept; if (q==p || !(q%RB_CHUNK_PAGES)) { if (++rb_stay[k]>=2) { rb_stay[k]=0; a[q/RB_CHUNK_PAGES]=0; } } }
+                }
                 done+=n-kept*RB_PAGE; rb_stuck+=kept*RB_PAGE;
             }
             p=e;
@@ -154,8 +172,7 @@ static uint64_t rb_heap_out(void) {
     fclose(f);
     for (size_t i=0;i<n;++i) for (uintptr_t at=r[i].a; at<r[i].b; at+=RB_PIECE) {
         const uint64_t len=r[i].b-at<RB_PIECE ? r[i].b-at : RB_PIECE;
-        if (!madvise((void *)at,len,21 /* MADV_PAGEOUT */)) done+=len;
-        struct timespec gap={0,1000000}; nanosleep(&gap,NULL);
+        rb_out_slices((unsigned char *)at,len,0); done+=len;
     }
     return done;
 }
@@ -165,6 +182,7 @@ static void *ram_budget_thread(void *arg) {
     const uint64_t budget=(b ? strtoull(b,NULL,10) : 0ull)<<20, margin=(m ? strtoull(m,NULL,10) : 400ull)<<20;
     const uint64_t target=budget>margin ? budget-margin : budget/2, cycle_ms=(c ? strtoull(c,NULL,10) : 4ull)*1000;
     const int log=l && l[0]!='0';
+    const char *sl=getenv("SOTC_RAM_SLICE_KB"); if (sl && strtoull(sl,NULL,10)>=4) rb_slice=(strtoull(sl,NULL,10)&~3ull)<<10;
     const char *ct=getenv("SOTC_RAM_COUNT"); const int exact=ct && ct[0]=='1';
     if (!budget && !log) return NULL;
     const uint64_t total=POOL_SIZE+FLEX_SPAN;
@@ -172,19 +190,19 @@ static void *ram_budget_thread(void *arg) {
     if (budget) {
         rb_pagemap=open("/proc/self/pagemap",O_RDONLY|O_CLOEXEC);
         const size_t chunks=total/RB_PAGE/RB_CHUNK_PAGES+1;
-        rb_age=calloc(chunks,1); rb_hit=calloc(chunks,1); rb_probe=calloc(chunks,1); rb_wait=calloc(chunks,1); rb_interval=calloc(chunks,1);
+        rb_age=calloc(chunks,1); rb_hit=calloc(chunks,1); rb_probe=calloc(chunks,1); rb_stay=calloc(chunks,1); rb_wait=calloc(chunks,1); rb_interval=calloc(chunks,1);
         const char *dr=getenv("SOTC_RAM_SCAN_DROP"); rb_drop=!dr || dr[0]!='0';
         void *v=mmap(NULL,total,PROT_READ,MAP_SHARED|MAP_NORESERVE,pool_fd,0);
-        if (rb_pagemap<0 || !rb_age || !rb_hit || !rb_probe || !rb_wait || !rb_interval || v==MAP_FAILED) { fprintf(stderr,"SOTC RAM: budget off, setup failed (pagemap %d, errno %d)\n",rb_pagemap,errno); return NULL; }
+        if (rb_pagemap<0 || !rb_age || !rb_hit || !rb_probe || !rb_stay || !rb_wait || !rb_interval || v==MAP_FAILED) { fprintf(stderr,"SOTC RAM: budget off, setup failed (pagemap %d, errno %d)\n",rb_pagemap,errno); return NULL; }
         view=v;
     }
     char gpu_path[96]; snprintf(gpu_path,sizeof gpu_path,"/sys/class/kgsl/kgsl/proc/%d/kernel",(int)getpid());
     /* Pages idle for SOTC_RAM_EARLY_AGE cycles go SOTC_RAM_EARLY_MB before the budget, so that an area
-     * load finds room (1.2 GB of guest memory and 0.8 GB of GPU memory came within 3 s). 1536 MB and
-     * 8 cycles held 6.18 GB but swapped 22 GB in 6 min: 29 -> 25.7 FPS (22/12). */
+     * load finds room (1.2 GB of guest memory and 0.8 GB of GPU memory came within 3 s). 1400 MB and
+     * 8 cycles: 28.9 FPS, peak 6039 MB; 900 MB and 15 cycles: 28.6 FPS, peak 6667 MB (22/12). */
     const char *eh=getenv("SOTC_RAM_EARLY_MB"), *ea=getenv("SOTC_RAM_EARLY_AGE");
-    const uint64_t head=(eh ? strtoull(eh,NULL,10) : 900ull)<<20;
-    unsigned early_age=ea ? (unsigned)strtoul(ea,NULL,10) : 15u;
+    const uint64_t head=(eh ? strtoull(eh,NULL,10) : 1400ull)<<20;
+    unsigned early_age=ea ? (unsigned)strtoul(ea,NULL,10) : 8u;
     if (early_age<1) early_age=1; else if (early_age>255) early_age=255;
     const uint64_t early=budget>head ? budget-head : target;
     const char *bo=getenv("SOTC_RAM_BACKOFF");
@@ -236,7 +254,9 @@ static void *ram_budget_thread(void *arg) {
             /* pages used seconds ago only when over: taking them earlier swapped the working set
              * in and out (22/12: 16 GB in 4 min, 29 -> 26 FPS) */
             out=rb_page_out(view,total,early_age,used+growth-early,&cursor);
-            if (used+growth>target+out) out+=rb_page_out(view,total,3,used+growth-target-out,&cursor); /* a load: room for its next second */
+            /* a load: only what is really used counts. With the predicted growth, 605 MB used seconds ago went
+             * out with 1.1 GB free, and came back in a frame of 1.4 s (22/12). */
+            if (used>target+out) out+=rb_page_out(view,total,3,used-target-out,&cursor);
             if (used>budget+out) out+=rb_page_out(view,total,1,used-budget-out,&cursor);
             if (used>target && t2>=next_heap && anon>(UINT64_C(700)<<20)) {
                 const uint64_t h=rb_heap_out(); next_heap=rb_ms()+heap_every;
@@ -248,12 +268,13 @@ static void *ram_budget_thread(void *arg) {
         if (used>peak) peak=used;
         const int tick=t0>=next_log; /* the counters stay one per second; the peak sees every sample */
         if (tick) { next_log=t0+990; sum+=used; ++count; if (budget && used>budget) ++over; }
-        if (log && tick) fprintf(stderr,"SOTC RAM: %llu MiB = guest %llu + gpu %llu + anon %llu + file %llu; peak %llu, mean %llu, over %llu/%llu s; out %llu MiB in %llu ms (total %llu, stayed %llu); scan %llu ms (dropped %llu MiB), count %llu ms; device free %llu, avail %llu, file cache %llu\n",
+        if (log && tick) fprintf(stderr,"SOTC RAM: %llu MiB = guest %llu + gpu %llu + anon %llu + file %llu; peak %llu, mean %llu, over %llu/%llu s; out %llu MiB in %llu ms (total %llu); scan %llu ms (dropped %llu MiB), count %llu ms; device free %llu, avail %llu, file cache %llu, swap free %llu, stayed %llu\n",
                          (unsigned long long)(used>>20),(unsigned long long)(guest>>20),(unsigned long long)(gpu>>20),(unsigned long long)(anon>>20),(unsigned long long)(file>>20),
                          (unsigned long long)(peak>>20),(unsigned long long)(sum/count>>20),(unsigned long long)over,(unsigned long long)count,
-                         (unsigned long long)(out>>20),(unsigned long long)out_ms,(unsigned long long)(out_total>>20),(unsigned long long)(rb_stuck>>20),(unsigned long long)scan_ms,(unsigned long long)(dropped>>20),(unsigned long long)(t1-t0),
+                         (unsigned long long)(out>>20),(unsigned long long)out_ms,(unsigned long long)(out_total>>20),(unsigned long long)scan_ms,(unsigned long long)(dropped>>20),(unsigned long long)(t1-t0),
                          (unsigned long long)(rb_field("/proc/meminfo","MemFree:")>>20),(unsigned long long)(rb_field("/proc/meminfo","MemAvailable:")>>20),
-                         (unsigned long long)((rb_field("/proc/meminfo","Active(file):")+rb_field("/proc/meminfo","Inactive(file):"))>>20));
+                         (unsigned long long)((rb_field("/proc/meminfo","Active(file):")+rb_field("/proc/meminfo","Inactive(file):"))>>20),
+                         (unsigned long long)(rb_field("/proc/meminfo","SwapFree:")>>20),(unsigned long long)(rb_stuck>>20));
         const uint64_t spent=rb_ms()-t0, period=budget && used+growth>target ? 250 : 1000;
         if (spent<period) { struct timespec s={0,(long)(period-spent)*1000000}; if (s.tv_nsec>999999999) s.tv_nsec=999999999; nanosleep(&s,NULL); }
     }

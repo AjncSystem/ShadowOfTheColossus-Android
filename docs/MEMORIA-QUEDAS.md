@@ -705,5 +705,14 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
   | 6144 MB, 900 antes, idade 15 (n6) | 5097 (6667) | 3 | 28,6 | 1,9 | 19,3 | 1665 (na 1ª carga) |
   | sem orçamento (n0) | 7343 (8393) | todos após 60 s | 29,7 | 0,4 | 23,2 | 561 |
 - **Laço encontrado em n6:** ~50 MB que o kernel não deixa sair (provavelmente presos pela importação da GPU) eram pedidos 4 vezes por segundo, ~190 ms cada. Agora o bloco que fica volta a contar como em uso.
+- **Folga de 1400 MB antes da carga** (6144 MB, a frio, 8 min cada, 0 mortes, 0 SIGSEGV):
+  | rodada | RAM média (máx.) MB | s acima de 6 GB | FPS | >50 ms / 5 s | pior ms |
+  |---|---|---|---|---|---|
+  | parado há 8 ciclos (~32 s) (g8) | 4647 (6039) | 0 | 28,9 | 1,1 | 1382 |
+  | parado há 15 ciclos (~60 s) (g15) | 4961 (6777; GPU sozinha 3713) | 3 | 27,6 | 3,4 | 1147 |
+  | 8 ciclos + emergência só pelo uso real (j1) | 4667 (6069) | 0 | 28,6 | 1,6 | 1110 |
+  | idem (j2) | 4692 (6021) | 0 | 28,4 | 1,8 | 1239 |
+- 1400 MB e 8 ciclos viraram o padrão (`SOTC_RAM_EARLY_MB`, `SOTC_RAM_EARLY_AGE`). A emergência só pelo uso real não tirou as travadas.
+- **Travadas de 0,5-1,4 s:** coincidem com saídas de 200-600 MB. Suspeita: cada MADV_PAGEOUT de até 16 MB segura a trava de memória do processo. Em teste: fatias de 256 KB com pausa (`SOTC_RAM_SLICE_KB`; 16384 = como antes).
 - **À parte (para a área fps):** as JobWorker gastam ~122% de CPU dentro do kernel mesmo sem a varredura (110% em código do jogo).
 - **Staging:** os blocos do anel eram usados em rodízio, então nenhum ficava 300 quadros parado para ser liberado. Em teste: `SOTC_STAGING_RING_PACK=1`, `SOTC_STAGING_RING_CAP_MB` e a linha "SOTC STAGING" no log. Além disso, 128 MB fixos no `stream_buffer`.
