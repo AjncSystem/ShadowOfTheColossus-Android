@@ -14,7 +14,7 @@ The app builds the game image on the device the first time (no PC needed) and st
   <img src="docs/images/gameplay2.jpg" alt="Open world at 30 FPS on the AYN Odin 3 (v0.78.9)" width="100%">
 </p>
 
-> **Status (v0.81):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB) in its
+> **Status (v0.82):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB) in its
 > **default** performance mode (no maximum mode needed):
 >
 > - **30 FPS** in the open world (the game's own cap);
@@ -34,6 +34,10 @@ The app builds the game image on the device the first time (no PC needed) and st
 | Trophy card | Trophies tab | Quit game |
 |---|---|---|
 | ![Trophy card](docs/images/trophy-card.jpg) | ![Trophies tab](docs/images/trophies-tab.jpg) | ![Quit game](docs/images/quit-game.jpg) |
+
+| Automatic output on a 20:9 phone, a 16:10 tablet and a 4:3 tablet (simulated on the Odin 3) |
+|---|
+| ![Screens](docs/images/screens.jpg) |
 
 | Launcher |
 |---|
@@ -107,6 +111,8 @@ Changes apply live and are saved for the next session.
 
 ### Other
 
+- **Automatic output resolution**: the largest 16:9 picture that fits the screen, up to 2560×1440, never stretched or
+  cropped (black bars on other shapes). 720p, 1080p and 1440p can also be chosen by hand. Tested on simulated screens only.
 - **Trophies**, as in the PC port: a card with icon and sound when you earn one, and a **Trophies** tab in the in-game
   menu with progress and dates. They stay on the device (no PlayStation Network) and count from v0.81 on.
 - **Quit game**, last row of the side drawer: asks first, waits for a save in progress and returns to the launcher.
@@ -154,7 +160,8 @@ is in [docs/REGISTRO.md](docs/REGISTRO.md).
 | v0.79 | 17 Dec | Far fewer closings in long sessions (smaller buffer arenas, heap guard) |
 | v0.79.1 | 17 Dec | Safe buffer readbacks (fixes one source of job-thread crashes) |
 | v0.80 | 23 Dec | 6 GB memory target; FEX call/return overflow fixed; ordered vector and `memcpy` copies; Medium textures |
-| **v0.81** | 23 Dec | Trophies (from SotC-PC) with card, sound and tab; "Quit game" in the in-game menu; texture level fixed in the in-game menu, with Medium |
+| v0.81 | 23 Dec | Trophies (from SotC-PC) with card, sound and tab; "Quit game" in the in-game menu; texture level fixed in the in-game menu, with Medium |
+| **v0.82** | 23 Dec | Automatic output resolution from the device's screen (phones and tablets of any shape), 1440p output |
 
 ### Performance
 

@@ -4,6 +4,16 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 23/12/2026 — v0.82 publicada (resolução de saída automática)
+
+- Junta 638c92e; versionCode 94. APK release conferido no Odin com as opções do usuário (720p): 29-30 FPS. Automática conferida
+  no APK de teste: detectou e usou 1920x1080. SHA-256 `c61b385251111e03f48ebb672069c6cf82e47ecd482c9147da73c0785e41ef1d`.
+- A queda a ~13 FPS entre 30 e 35 s é do carregamento: igual em Automática e 720p (uma rodada de 75 s cada; depois ~29 FPS). Pele a 60-61 °C.
+- **Armadilha de teste:** o launcher relê `files/launcher_settings.json`; trocar só o `sotc_launcher.xml` não vale para `output_res`,
+  `textures` etc. Trocar os dois. O script do teste da noite foi corrigido (usaria as opções do usuário, não as padrão).
+- Pontos escuros na escada do templo: já apareciam na v0.81 com textura Média; causa não investigada.
+- Sem rodada longa e sem outro aparelho real.
+
 ## 23/12/2026 — área outros: resolução de saída automática (branch, não publicado)
 
 - "Automática — L × A" no launcher e no menu: maior 16:9 que cabe na tela, teto 1440p; padrão só para quem nunca escolheu.
