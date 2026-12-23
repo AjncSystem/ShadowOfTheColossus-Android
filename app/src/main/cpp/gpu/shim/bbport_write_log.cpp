@@ -26,7 +26,7 @@ struct Entry {
     std::uint64_t address, size, first, tsc;
     std::uint32_t source, tid;
 };
-constexpr std::size_t Size = 1 << 20;
+constexpr std::size_t Size = 1 << 18;  // sotc-android: 12 MiB (was 48); the RAM budget is tight
 std::array<Entry, Size> ring;
 std::atomic<std::uint64_t> head{0};
 // Writes that contained the suspicious qword (see Note), with the exact address.
@@ -42,6 +42,31 @@ void Push(std::array<Entry, Size>& r, std::atomic<std::uint64_t>& h, const Entry
 void Record(std::uint64_t address, const void* data, std::uint64_t size, Source source);
 void DumpNear(const std::uint64_t* regs);
 int Mode();
+
+namespace {
+std::array<Entry, Size> marks;
+std::atomic<std::uint64_t> marks_head{0};
+}  // namespace
+
+void Mark(std::uint64_t address, std::uint64_t size, std::uint32_t source, std::uint64_t extra) {
+    static thread_local const std::uint32_t tid = static_cast<std::uint32_t>(gettid());
+    // The same buffers are bound again every frame: a repeat only refreshes the time of its entry,
+    // so the ring reaches further back (it kept 1.5 s without this).
+    static thread_local std::array<std::uint64_t, 8192> recent{};  // ring index + 1
+    const std::uint64_t key = (address ^ (size << 20) ^ source ^ extra) * 0x9e3779b97f4a7c15ull;
+    std::uint64_t& slot = recent[key >> 51];
+    if (slot && marks_head.load(std::memory_order_relaxed) - (slot - 1) < Size) {
+        Entry& e = marks[(slot - 1) % Size];
+        if (e.address == address && e.size == size && e.source == source && e.first == extra &&
+            e.tid == tid) {
+            e.tsc = __rdtsc();
+            return;
+        }
+    }
+    const std::uint64_t at = marks_head.fetch_add(1, std::memory_order_relaxed);
+    marks[at % Size] = Entry{address, size, extra, __rdtsc(), source, tid};
+    slot = at + 1;
+}
 
 int Mode() {
     static const int mode = [] {
@@ -194,6 +219,42 @@ void DumpNear(const std::uint64_t* regs) {
             }
         }
     }
+    // sotc-android: the writes that landed on the object behind each register (0x40 before to 0x6c0
+    // after), newest first. "near" below stops at 64 entries, which nearby fences can fill.
+    for (int k = 0; k < 8; ++k) {
+        const std::uint64_t r = regs[k];
+        if (r < 0x10000 || r >> 47) {
+            continue;
+        }
+        const std::uint64_t total = head.load();
+        int found = 0;
+        for (std::uint64_t i = total; i-- > (total > Size ? total - Size : 0) && found < 32;) {
+            const Entry& e = ring[i % Size];
+            if (e.address < r + 0x6c0 && e.address + e.size > r - 0x40) {
+                print(e, names[k]);
+                ++found;
+            }
+        }
+        const std::uint64_t noted = marks_head.load();
+        found = 0;
+        for (std::uint64_t i = noted; i-- > (noted > Size ? noted - Size : 0) && found < 24;) {
+            const Entry& e = marks[i % Size];
+            if (e.address < r + 0x6c0 && e.address + e.size > r - 0x40) {
+                const char* what = e.source == 4   ? "WriteData"
+                                   : e.source == 5 ? "constant dump"
+                                   : e.source == 6 ? "readback request"
+                                   : e.source == 7 ? "bound for GPU write"
+                                   : e.source == 8 ? "GPU write"
+                                   : e.source == 9 ? "CPU write/invalidate"
+                                                   : "other";
+                std::fprintf(stderr, "Write log: %s mark %s (%u) %#llx +%llu extra %#llx tid %u, %.3f s before the fault\n",
+                             names[k], what, e.source, (unsigned long long)e.address,
+                             (unsigned long long)e.size, (unsigned long long)e.first, e.tid,
+                             double(now - e.tsc) / tick_hz);
+                ++found;
+            }
+        }
+    }
     // Writes that cover the chunk header the guest read (rax..rax+0x40) or the registers.
     const std::uint64_t n = head.load();
     int shown = 0;
@@ -208,7 +269,13 @@ void DumpNear(const std::uint64_t* regs) {
             ++shown;
         }
     }
-    std::fprintf(stderr, "Write log: %llu writes logged\n", (unsigned long long)n);
+    // How far back each ring reaches: nothing found is only meaningful inside that time.
+    const auto reach = [&](const std::array<Entry, Size>& r, std::uint64_t count) {
+        return count ? double(now - r[count > Size ? count % Size : 0].tsc) / tick_hz : 0.0;
+    };
+    const std::uint64_t noted = marks_head.load();
+    std::fprintf(stderr, "Write log: %llu writes logged (last %.1f s kept), %llu marks (at least the last %.1f s kept)\n",
+                 (unsigned long long)n, reach(ring, n), (unsigned long long)noted, reach(marks, noted));
 }
 }  // namespace BbWriteLog
 

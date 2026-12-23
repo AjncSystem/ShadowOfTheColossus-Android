@@ -756,6 +756,9 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
   | tl5 (parcial) | 877 s | 4621 (6305) | 2 | 29,3 | 1,9 | 615 | 53,0 (com lacuna) |
 - **tl5:** o PC suspendeu por inatividade das 04:21 às 09:44; log, temperatura e trava de calor pararam. O mesmo processo do jogo seguiu vivo por 6 h 05 min, sem queda, até o force-stop das 10:14; nas capturas de 09:44 a 10:12 estava na tela de título. Não se sabe quanto da demonstração rodou no intervalo: não conta como rodada longa. Próxima vez: manter o PC acordado.
 - **Conclusão: a hipótese do TSO segue de pé, sem prova.** 4 rodadas limpas são menos que as 6 × 45 min limpas de 18/12 sem o TSO. 0 linhas "SOTC CALLRET reset" nas 5. O jogo não morreu por memória; o Android fechou o launcher em segundo plano em 3 das 5 (02:01, 03:31, 04:29). Imagem normal em tl2 (35 min) e tl4 (40 min; 22 FPS nesse instante, no deserto).
+- **Diagnóstico ampliado (23/12):** o relatório de queda (`crash_last.txt` e log) grava ~1,7 KB a partir de cada registrador que aponta para memória (`SOTC_CRASH_OBJECTS=0` desliga). Com `BB_WRITE_LOG=1`, também as últimas escritas da GPU sobre esses objetos, os WriteData, os pedidos de leitura de volta e os buffers entregues à GPU para escrita (com o hash do programa), e quantos segundos cada anel alcança. Anéis: 2 × 12 MB (antes 1 × 48 MB).
+- **Teste com queda provocada** (`SOTC_CRASH_TEST_S=85`): relatório completo; escritas até 31,9 s antes, buffers até pelo menos 6,4 s. A 1ª tentativa (aos 120 s) foi cortada pelo force-stop do script 22 ms depois.
+- **Ressalva sobre 18/12:** as 6 × 45 min limpas rodaram com `BB_WRITE_LOG=1`, que muda o ritmo das escritas da GPU; as rodadas w1/w2 e tl1-tl5 (22-23/12) não. A comparação entre elas é menos direta. Custo do registro em FPS: em medição.
 
 ### 7k. SIGSEGV ...ff0: estouro da pilha call/return do FEX (22/12/2026)
 

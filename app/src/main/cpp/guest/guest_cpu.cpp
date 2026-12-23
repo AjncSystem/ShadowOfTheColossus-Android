@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include <dirent.h>
 #include <dlfcn.h>
+#include <sys/syscall.h>
 #include <ctime>
 #include <sys/prctl.h>
 #include <fcntl.h>
@@ -351,6 +353,35 @@ static void ReportGuestCrash(siginfo_t* info, const mcontext_t& mc) {
                  (unsigned long long)mem[15]);
         }
     }
+    // sotc-android: the whole object behind each pointer register, not only the bytes around it: in
+    // the 0xc4 crash (23 Dec) the overwritten fields were 0x470-0x5b8 into the object at rdi.
+    // SOTC_CRASH_OBJECTS=0 turns this part off. Lines of zeros are skipped.
+    static const bool objects = [] {
+        const char* v = std::getenv("SOTC_CRASH_OBJECTS");
+        return !v || v[0] != '0';
+    }();
+    if (objects) {
+        constexpr struct { int reg; const char* name; } kRegs[] = {
+            {11, "rdi"}, {10, "rsi"}, {6, "rbx"}, {19, "r14"}, {29, "r15"}, {17, "r13"},
+            {16, "r12"}, {4, "rax"}, {7, "rcx"}, {5, "rdx"}};
+        uint64_t done[10]{};
+        int done_count = 0;
+        for (const auto& [reg, name] : kRegs) {
+            const uint64_t at = r[reg] & ~uint64_t{7};
+            if (at < 0x10000 || at >> 47) continue;
+            bool seen = false;
+            for (int i = 0; i < done_count; ++i) seen |= at >= done[i] && at < done[i] + 0x600;
+            if (seen) continue;
+            done[done_count++] = at;
+            for (uint64_t off = 0; off < 0x700; off += 32) {
+                uint64_t q[4]{};
+                if (!ReadSelf(at - 0x40 + off, q, sizeof(q)) || !(q[0] | q[1] | q[2] | q[3])) continue;
+                CRASH_LOG("SOTC CRASH obj %s%+lld: %016llx %016llx %016llx %016llx", name,
+                          (long long)off - 0x40, (unsigned long long)q[0], (unsigned long long)q[1],
+                          (unsigned long long)q[2], (unsigned long long)q[3]);
+            }
+        }
+    }
     if (g_crash_fd >= 0) {
         fsync(g_crash_fd);
         close(g_crash_fd);
@@ -382,6 +413,34 @@ bool ResetCallRetStack(uintptr_t fault, mcontext_t& mc) {
              below ? "overflow" : "underflow", static_cast<int>(gettid()));
     }
     return true;
+}
+
+// sotc-android: SOTC_CRASH_TEST_S=<n>: n seconds after start, a SIGSEGV is sent to a job thread of
+// the game, to check the crash report without waiting for a real crash.
+void StartCrashTest() {
+    const char* v = std::getenv("SOTC_CRASH_TEST_S");
+    const int seconds = v ? std::atoi(v) : 0;
+    if (seconds <= 0) return;
+    std::thread([seconds] {
+        sleep(seconds);
+        DIR* dir = opendir("/proc/self/task");
+        if (!dir) return;
+        while (const dirent* e = readdir(dir)) {
+            const int tid = std::atoi(e->d_name);
+            char path[64], name[32]{};
+            std::snprintf(path, sizeof(path), "/proc/self/task/%d/comm", tid);
+            const int fd = tid > 0 ? open(path, O_RDONLY | O_CLOEXEC) : -1;
+            if (fd < 0) continue;
+            (void)!read(fd, name, sizeof(name) - 1);
+            close(fd);
+            if (std::strncmp(name, "BPE JobWorker", 13) == 0) {
+                LOGI("SOTC CRASH TEST: SIGSEGV to tid %d", tid);
+                syscall(SYS_tgkill, getpid(), tid, SIGSEGV);
+                break;
+            }
+        }
+        closedir(dir);
+    }).detach();
 }
 
 void SigsegvHandler(int sig, siginfo_t* info, void* raw) {
@@ -646,6 +705,7 @@ bool GuestCpu::Init(const std::string& home, std::string* error) {
     const bool memcpy_on = memcpy_tso && memcpy_tso[0] == '1';
     FEXCore::Config::Set(FEXCore::Config::CONFIG_VECTORTSOENABLED, vector_on ? "1" : "0");
     FEXCore::Config::Set(FEXCore::Config::CONFIG_MEMCPYSETTSOENABLED, memcpy_on ? "1" : "0");
+    StartCrashTest();
     LOGI("SOTC FEX TSO %d vector %d memcpy %d", info_.tso, vector_on, memcpy_on);
     // sotc-android: the SIGSEGV in BPE JobWorkerTh (17 Dec) faults in FEX while the guest returns
     // from a leaf (block lookup): SOTC_FEX_SMC=none|mtrack|full (FEX SMCChecks, default mtrack:
