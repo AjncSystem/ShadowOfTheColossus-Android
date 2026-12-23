@@ -210,6 +210,12 @@ static void *ram_budget_thread(void *arg) {
     unsigned early_age=ea ? (unsigned)strtoul(ea,NULL,10) : 8u;
     if (early_age<1) early_age=1; else if (early_age>255) early_age=255;
     const uint64_t early=budget>head ? budget-head : target;
+    /* An area load brings 1-1.5 GB of guest memory in 12 s, each page used once; at one look every 4 s none
+     * was idle for long enough to go before the GPU memory came on top (6654 MB, 11 s over, nothing to
+     * page out, 22/12). SOTC_RAM_FAST_MB above the early mark (default 600, 0 = off) it looks every
+     * second and takes what was idle for 4 looks. */
+    const char *fm=getenv("SOTC_RAM_FAST_MB");
+    const uint64_t fast_mb=fm ? strtoull(fm,NULL,10) : 600ull, fast=fast_mb ? early+(fast_mb<<20) : UINT64_MAX;
     const char *bo=getenv("SOTC_RAM_BACKOFF");
     unsigned backoff=bo ? (unsigned)strtoul(bo,NULL,10) : 16u;
     if (backoff<1) backoff=1; else if (backoff>64) backoff=64;
@@ -223,7 +229,7 @@ static void *ram_budget_thread(void *arg) {
         const uint64_t gpu=rb_number(gpu_path), anon=rb_field("/proc/self/status","RssAnon:"), file=rb_field("/proc/self/status","RssFile:");
         const uint64_t used=guest+gpu+anon+file;
         uint64_t scan_ms=0, out=0, out_ms=0;
-        if (budget && t1>=next_cycle) {
+        if (budget && (t1>=next_cycle || (used>fast && t1+cycle_ms>=next_cycle+1000))) {
             rb_dropped=0;
             for (uintptr_t at=0;;) { /* guest mappings, one piece per hold of the table lock */
                 read_lock();
@@ -260,6 +266,7 @@ static void *ram_budget_thread(void *arg) {
             /* pages used seconds ago only when over: taking them earlier swapped the working set
              * in and out (22/12: 16 GB in 4 min, 29 -> 26 FPS) */
             out=rb_page_out(view,total,early_age,used+growth-early,&cursor);
+            if (used>fast+out) out+=rb_page_out(view,total,RB_IDLE,used-fast-out,&cursor);
             /* a load: only what is really used counts. With the predicted growth, 605 MB used seconds ago went
              * out with 1.1 GB free, and came back in a frame of 1.4 s (22/12). */
             if (used>target+out) out+=rb_page_out(view,total,3,used-target-out,&cursor);

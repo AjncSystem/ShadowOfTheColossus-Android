@@ -4,6 +4,15 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 22/12/2026 — área memória: meta de 6 GB e SIGSEGV ...ff0 (em validação, não publicado)
+
+- `SOTC_RAM_BUDGET_MB=6144` (desligado por padrão): em 2 × 8 min a frio, máximo 6136/6028 MB e 28,9/29,3 FPS
+  (sem orçamento 8393 MB e 29,7), sem quedas (325cf78). O que custava FPS era a contagem de RAM por segundo.
+- Rodada longa: 31 min, máximo 6654 MB, 28 s acima do limite, fechou por SIGSEGV ...ff0. **Meta ainda não cumprida.**
+- SIGSEGV ...ff0: estouro da pilha call/return do FEX, tratado em efc5d85 (`SOTC_CALLRET_RESET=0` desliga).
+  Teste forçado: fecha sem a correção, segue com ela. Outros SIGSEGV continuam abertos.
+- Falta: 2 × 45 min com as duas correções. Detalhes em `MEMORIA-QUEDAS.md`, 7j e 7k.
+
 ## 17/12/2026 — v0.79.1 (correção do SIGSEGV)
 
 - Juntado o branch `claude/area-memoria-7ba157` (fd822b4). `SOTC_RB_SAFE` ligado por padrão (`=0` desliga): 3×30 min sem SIGSEGV (sem ele: 1/3, 2/3 e 2 numa rodada). GC parte 2 (`SOTC_GC_TILED=1`), detector de carga e coleta por memória livre ficam desligados.

@@ -521,6 +521,7 @@ lr 73da4f9ea8). O LOW_MEMORY das 22:17 é do processo reaberto. Estável: 1 SIGS
 memória em 4 rodadas; não resolve. Lição: contar mortes pelo exit-info do :game, não pelo grep
 "Fatal signal" (este crash não deixou a linha). O relatório caiu no meio ao ler a memória em
 rax inválido; corrigido em 9f0fc4f, que também inclui dladdr do pc/lr, /proc/self/maps e pilha do host.
+**Corrigido em 22/12 (7k):** 0x6edac4aff0 é a página de guarda da pilha call/return do FEX.
 
 ### 6x. SIGSEGV pego com o relatório completo (17/12 ~23:41, padrão v0.79.1 + BB_WRITE_LOG)
 
@@ -532,6 +533,7 @@ rax muda a cada execução e se repete na pilha (canário ou semente). Retornos 
 não a do free do heap 0x6004968e). O registro de escritas não mostra escrita da GPU perto:
 a hipótese da leitura de volta não vale para este. Próximo: desmontar o eboot nesses endereços.
 Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
+**Corrigido em 22/12 (7k):** o endereço é a página de guarda da pilha call/return do FEX, não um ponteiro do jogo.
 
 ### 6y. Teto rígido 450 MB + pilha do host 16 MB, 2 x 45 min (18/12)
 
@@ -542,8 +544,8 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
 - Pilha de 16 MB não resolveu, e este crash nem é do tipo ...ff0. O teto (SOTC_LOAD_CAP_MB=450)
   quase não agiu: 984 acionamentos e só 2 esperas (800 ms). Com 800 MB ele trava o jogo (17 FPS);
   sozinho não segura a memória.
-- Existem pelo menos dois SIGSEGV: (1) ...ff0 no FEX, na busca de blocos (última entrada de um bloco
-  de 64 KB da tabela L2 sem mapa: alguém desmapeou memória do FEX?); (2) cabeçalho de bloco do heap
+- Existem pelo menos dois SIGSEGV: (1) ...ff0 no FEX (~~tabela L2 desmapeada~~: errado,
+  é a guarda da pilha call/return, corrigido em 22/12, ver 7k); (2) cabeçalho de bloco do heap
   do jogo zerado. Relatório 7a491a1: mapeamentos em volta do buraco, rip e L1 do FEX. Caçada em curso.
 
 ### 6z. Anel de mapas + A/B compactação/memória fria (18/12/2026, commit a66448e)
@@ -726,6 +728,19 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
   | h1 | 4817 (6136) | 0 | 28,9 | 2,8 | 20,1 | 816 (357) |
   | h2 | 4695 (6028) | 0 | 29,3 | 1,8 | 22,2 | 777 (303) |
   | sem orçamento (n0, para comparar) | 7089 (8393) | todos após 60 s | 29,7 | 0,4 | 23,2 | 561 (283) |
-- **Validação longa** (2 × 45 min, folga de 1500 MB, trava de calor): em andamento.
+- **Validação longa, 1ª tentativa** (3725097, folga de 1500 MB, trava de calor): **não passou.**
+  | rodada | duração | RAM média (máx.) MB | s acima de 6 GB | FPS | >50 ms / 5 s | máx. °C | fim |
+  |---|---|---|---|---|---|---|---|
+  | v1 | 1851 s | 4912 (6654) | 28, em 5 momentos | 29,1 | 2,5 | 55,3 | SIGSEGV ...ff0 (23:10:41), 1,1 GB livres: ver 7k |
+  | v2 | 322 s (parada para testar a correção) | 4835 (6322) | 5 | 28,9 | 3,3 | 53,8 | sem queda |
+- **Por que passou de 6 GB:** numa troca de área a memória do jogo sobe ~1,3 GB em 12 s, cada página usada uma vez; com 1 olhada a cada 4 s nenhuma chegava a contar como parada antes de a GPU subir +0,5 GB em 1-2 s ("out 0" por até 11 s). Em teste: 600 MB acima da marca antecipada (`SOTC_RAM_FAST_MB`, `0` desliga), olha a cada 1 s e tira o que ficou 4 olhadas parado.
+- **Validação longa, 2ª tentativa** (2 × 45 min, com essa mudança e a correção do ...ff0): em andamento.
+
+### 7k. SIGSEGV ...ff0: estouro da pilha call/return do FEX (22/12/2026)
+
+- **Causa (achada pela sessão principal):** o FEX guarda, por thread, uma pilha de 4 MiB com a previsão dos retornos (registrador x25) e uma página de guarda de cada lado. Chamadas e retornos do jogo nem sempre se casam; o ponteiro anda até bater na guarda. No Linux o próprio FEX trata esse sinal (`HandleSegfault`) e segue; o port não tratava e o jogo fechava. A explicação antiga (tabela L2 de blocos desmapeada; 6w, 6x, 6y) estava errada.
+- **Correção (efc5d85):** `ResetCallRetStack` em `guest_cpu.cpp` devolve o ponteiro a base + 1/4 e repete a instrução. `SOTC_CALLRET_RESET=0` desliga. Cada recuperação aparece no log (tag SotC): "SOTC CALLRET reset n (overflow|underflow)".
+- **Teste forçado** (`SOTC_CALLRET_TEST=1`, ~1 min cada, 1 rodada): sem a correção fechou na abertura, SEGV_ACCERR em 0x75cc5e9ff0; com ela, 14 estouros recuperados em ~3,5 s, em threads diferentes, e nenhum sinal fatal.
+- **Casos atribuídos:** 17/12 22:14, 17/12 23:41 e 22/12 23:10. **Não explica** os SIGSEGV em 0xfffffffffffff8, nulo + 0x10 e ponteiros corrompidos: continuam abertos.
 - **À parte (para a área fps):** as JobWorker gastam ~122% de CPU dentro do kernel mesmo sem a varredura (110% em código do jogo).
 - **Staging:** os blocos do anel eram usados em rodízio, então nenhum ficava 300 quadros parado para ser liberado. Em teste: `SOTC_STAGING_RING_PACK=1`, `SOTC_STAGING_RING_CAP_MB` e a linha "SOTC STAGING" no log. Além disso, 128 MB fixos no `stream_buffer`.

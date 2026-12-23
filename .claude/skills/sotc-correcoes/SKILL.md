@@ -65,10 +65,10 @@ Detalhes completos: `docs/MEMORIA-QUEDAS.md`, `docs/RELATORIO.md`, `docs/REGISTR
 1. **Memória cheia (lmkd):** na troca de área, em 1 s surgem ~1050 arenas (335 MiB) e ~850
    imagens (+280 MB); ~1 GB das arenas é fragmentação. O jogo carrega a área nova antes de soltar a
    velha (RSS até 7 GB). Nenhuma variável segura; o caminho é código.
-2. **SIGSEGV, ao menos 2 tipos:** (a) página da tabela L2 de blocos do FEX **desmapeada**
-   (`...ff0`, SEGV_MAPERR) — o FEX nunca desmapeia essa memória; (b) cabeçalho de bloco do heap do
-   jogo **zerado**. Hipótese atual: alguém do nosso lado faz munmap/madvise no endereço errado;
-   4 de 5 SIGSEGV vieram logo depois de muita liberação (carga, troca de área ou despejo grande).
+2. **SIGSEGV, ao menos 2 tipos:** (a) `...ff0`: estouro da pilha call/return do FEX (**não** é a tabela
+   L2 desmapeada, como se dizia). Corrigido em 22/12 (efc5d85, `SOTC_CALLRET_RESET=0` desliga); teste
+   forçado com `SOTC_CALLRET_TEST=1` passou, falta ver em rodada longa (MEMORIA-QUEDAS 7k);
+   (b) ponteiros nulos/corrompidos no heap do jogo (nulo - 8, nulo + 0x10): **aberto**.
    A pilha do host e as leituras de volta da GPU foram descartadas como causa.
 
 ## Descartado (não repetir)
