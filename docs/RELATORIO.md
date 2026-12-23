@@ -4,7 +4,7 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
-## 23/12/2026 — v0.80: integração e checagem (não publicada)
+## 23/12/2026 — v0.80: integração, checagem e publicação
 
 - Branch da área de memória junto (b403c83), versão 0.80 (versionCode 92), APK debug instalado no Odin.
 - Checagem com as opções padrão do app (textura Alta, 720p, saída 1080p), 2 rodadas; nenhuma chegou aos 45 min:
@@ -12,6 +12,7 @@ feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterio
   - 1ª: início a ~52 °C; Santuário 26,7 FPS, demonstração 29,0 FPS; RAM (rss+swap+gpu, a cada 5 s) média 4,9 GB, máx. 5,8 GB.
   - 2ª: início a 40 °C; 27,7 FPS, pior quadro 340 ms; RAM média 5,0 GB, máx. 6,3 GB.
 - **As opções padrão do app continuam sem rodada longa.** As 4 × 45 min limpas foram com textura Média e 540p.
+- Publicada a pedido do usuário ("Publicar agora"), com essa lacuna escrita nas notas e no README. APK release conferido no Odin: abriu, 30 FPS com as opções do usuário.
 - Armadilha: `dumpsys thermalservice` traz 2 leituras de skin; a primeira ("Cached") pode estar velha. Usar a última
   linha `Temperature{...mName=skin` (seção "Current temperatures from HAL"). Custou 30 min de espera à toa.
 

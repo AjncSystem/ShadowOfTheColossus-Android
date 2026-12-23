@@ -15,11 +15,11 @@ dos releases do PC fica em [BASE-RELEASES-PC.md](BASE-RELEASES-PC.md).
 
 | | |
 |---|---|
-| Versão publicada | **v0.78.9** (Latest), 01/12/2026: https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases/tag/v0.78.9 |
-| Commit | `f130d93` no `main` e no branch `fix/arena-import-crash-memoria` (os dois iguais) |
+| Versão publicada | **v0.80** (Latest), 23/12/2026: https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases/tag/v0.80 |
+| Commit | tag `v0.80` no `main` |
 | Aparelho de teste | AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB), **modo de desempenho padrão** |
 | FPS | jogando: **26–27 na torre, 30 no mundo aberto** (leitura direta das arenas, 01/12) |
-| Memória | total ~9–10 GB no aparelho (jogo ~5,7 + cópia dos buffers ~2,5 + texturas ~1,3); o Android ainda fecha às vezes em sessões longas |
+| Memória | alvo de 6 GB (média ~5 GB, picos de até 7,0 GB nas trocas de área); 4 × 45 min limpas com textura Média e 540p; opções padrão sem rodada longa; SIGSEGV ainda possível |
 | Imagem | sem pontos coloridos e sem fachada manchada |
 | Instalação | APK único: instalar, escolher a pasta do jogo, tocar em JOGAR |
 | Idiomas | launcher e menu do jogo em pt, en, es, zh, ko, ru |

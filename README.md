@@ -14,13 +14,14 @@ The app builds the game image on the device the first time (no PC needed) and st
   <img src="docs/images/gameplay2.jpg" alt="Open world at 30 FPS on the AYN Odin 3 (v0.78.9)" width="100%">
 </p>
 
-> **Status (v0.79.1):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB) in its
+> **Status (v0.80):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB) in its
 > **default** performance mode (no maximum mode needed):
 >
 > - **30 FPS** in the open world (the game's own cap);
 > - **26–27 FPS** while playing in front of the Shrine of Worship, the heaviest scene;
-> - long sessions are much more stable since v0.79, and v0.79.1 fixes a crash in the game's job thread, but Android can still close the game, mostly at area changes
->   and the central tower (the launcher tells you when it happens).
+> - long sessions: v0.80 aims at 6 GB of RAM and fixes one crash cause; 4 of 4 runs of 45 minutes finished with
+>   Medium textures at 540p. The default settings (High, 720p) have not passed a long test yet, and a crash is
+>   still possible: save often.
 >
 > Other Adreno 8xx devices should work but have not been tested. Please report what you see!
 
@@ -46,7 +47,7 @@ This project does not contain the game, firmware or any Sony keys.
 
 ## Install
 
-1. Download `app-release.apk` from the [latest release](https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases) and install it.
+1. Download the APK from the [latest release](https://github.com/AjncSystem/ShadowOfTheColossus-Android/releases) and install it.
    If you installed a build signed with a different key, uninstall it first.
 2. Copy your game folder to the device (SD card or internal storage), for example
    `PlayStation 4/Shadow Of The Colossus/CUSA08809`.
@@ -110,10 +111,12 @@ Changes apply live and are saved for the next session.
 
 ## Known issues
 
-- **Memory:** the game needs about 9–10 GB in total on the device (the PS4 game's own memory ~5.7 GB,
-  the GPU's copy of its buffers ~2.5 GB, textures ~1.3 GB). On the 12 GB Odin 3 Android can still close
-  the game in long sessions, mostly at area changes (forest entrance, central tower). Devices with 8 GB
-  will close it sooner. See [Memory](#memory) below.
+- **Memory:** since v0.80 the port aims at 6 GB of RAM (game, its swap and GPU memory) and goes above it for a few
+  seconds at area changes (highest measured: 7.0 GB). Before, it peaked at about 8.4 GB. See [Memory](#memory) below.
+- **Crashes:** a SIGSEGV in the game's job threads is still possible in long sessions. v0.80 fixes one cause
+  and has a probable fix for the others.
+- **Heat:** with the default settings the Odin 3 reached 60 °C in about 5 minutes on a warm afternoon. Medium
+  textures, 540p render and 720p output run cooler.
 - **FPS:** 26–27 in front of the Shrine of Worship; 30 elsewhere.
 - Rare GPU hang (`Vulkan device lost`) in long sessions.
 
@@ -139,7 +142,11 @@ is in [docs/REGISTRO.md](docs/REGISTRO.md).
 | v0.78.6 | 1 Dec | Launcher artwork, translucent panels |
 | v0.78.7 | 1 Dec | Direct reads of GPU results from unified memory: open world 30 FPS, Shrine 26–27 |
 | v0.78.8 | 1 Dec | −14% CPU at the same FPS (no lock spinning); in-game grass options applied; PS4 Pro modes removed |
-| **v0.78.9** | 1 Dec | Memory leak fixed (PC PR #219); more memory headroom by default; game-exit reason and memory readers; APK 18.2 → 11.6 MB |
+| v0.78.9 | 1 Dec | Memory leak fixed (PC PR #219); more memory headroom by default; game-exit reason and memory readers; APK 18.2 → 11.6 MB |
+| v0.78.10 | 16 Dec | PLAY button on top, new icon, launcher settings that stick |
+| v0.79 | 17 Dec | Far fewer closings in long sessions (smaller buffer arenas, heap guard) |
+| v0.79.1 | 17 Dec | Safe buffer readbacks (fixes one source of job-thread crashes) |
+| **v0.80** | 23 Dec | 6 GB memory target; FEX call/return overflow fixed; ordered vector and `memcpy` copies; Medium textures |
 
 ### Performance
 
@@ -166,7 +173,7 @@ FPS), an ahead-of-time port of the game code (Daedalus AOT: 12–16 FPS vs ~23 h
 
 ### Memory
 
-Breakdown measured on the device (attract demo, default settings): the PS4 game's own memory ~5.7 GB
+Breakdown measured before v0.80 on the device (attract demo, default settings): the PS4 game's own memory ~5.7 GB
 (3.4 GB in RAM, 2.3 GB compressed in swap), the GPU's copy of the game's buffers ~2.5–2.8 GB, textures
 ~1.3 GB, the port itself (heap, FEX) ~0.5 GB. When free memory drops under ~0.5 GB Android's low memory
 killer ends the game (SIGKILL: the game cannot log it).
