@@ -48,6 +48,12 @@ Detalhes completos: `docs/MEMORIA-QUEDAS.md`, `docs/RELATORIO.md`, `docs/REGISTR
 | Compactação com pouca memória (18/12, f36ea83) | `SOTC_LOWFREE_COMPACT_PCT=60` | 1/3 mortes (base 4/6), livre mín. igual, FPS igual: inconclusivo |
 | Teto de arenas 1100 + compactação 60 (19/12) | `SOTC_ARENA_MAX_MB=1100 SOTC_LOWFREE_COMPACT_PCT=60` | reprovado: livre mín. 28 MB, 1 morte, 28,5 FPS; noite com 60 sozinho: mortes a cada 30–45 min |
 | Memória fria em pageout (19/12) | `SOTC_GUEST_COLD_MODE=pageout` | 1 rodada: 0 mortes, livre mín. 378 MB (base 339), FPS igual: diferença pequena |
+| **Orçamento de RAM** (22/12, 325cf78; MEMORIA-QUEDAS 7j) | `SOTC_RAM_BUDGET_MB=6144` + `BB_NONSPARSE_ARENA_KB=64` + `SOTC_STAGING_RING_PACK=1` | em validação longa. 2 × 8 min a frio: máx. 6136/6028 MB, média ~4,75 GB, 28,9/29,3 FPS (sem orçamento 8393 MB e 29,7), 0 mortes, 0 SIGSEGV |
+| Medidor de RAM | `SOTC_RAM_LOG=1` | `Shmem` menos GPU (kgsl) menos o de outros. **Nunca contar com mincore a cada segundo** (`SOTC_RAM_COUNT=1`): custa 1,5 FPS |
+| Saída para o swap em fatias | `SOTC_RAM_SLICE_KB=16384` volta ao antigo | pedidos de 16 MB davam travadas de 0,6-0,8 s; em 256 KB, ~0,1 s |
+| Heap nativo menor (22/12) | desligam: `SOTC_SHADER_PREFETCH_KEEP=1`, `SOTC_BOUNCE_KEEP=1` | sozinho não basta: ainda ~1,07 GB sem orçamento |
+| Memória fria do jogo (`SOTC_GUEST_COLD_*`) | — | descoberto em 22/12: quase nunca alcança as páginas, que são mapeadas duas vezes; o orçamento substitui |
+| Medir FPS a frio | — | começar com `skin` até 42 °C e registrar a temperatura; a quente custa ~0,5 FPS |
 | Tudo ligado (19/12, 2×45 min) | ver MEMORIA-QUEDAS 7g | 0 mortes por memória em 2 rodadas (lmkd matou 211 outros processos), livre mín. ~340 MB, FPS 28,9–29,2; 1 SIGSEGV de ponteiro corrompido |
 | Perfil "Estável" (19 otimizações de leitura de volta/DMA desligadas, 540p) | ver docs 6w | custa ~7 FPS e não resolve nenhuma das duas quedas |
 | Importação de arenas | `SOTC_ARENA_IMPORT` | trava a GPU / some a grama / cavalo preto |

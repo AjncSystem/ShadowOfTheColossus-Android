@@ -720,5 +720,12 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
   | f1 | 4730 (6073) | 0 | 28,8 | 3,8 | 726 |
   | f2 | 4875 (6264) | 4 | 27,7 | 5,6 | 1117 |
 - **Preço das fatias:** mais quadros entre 50 e 150 ms. Suspeita: cada passada reconferia (mincore) quase toda a memória já retirada, 100-230 ms por passada, várias vezes por segundo. Em teste: marcar o bloco que já saiu até o próximo uso e espaçar o pedido do que não sai (2 a 128 ciclos).
+- **Sem reconferir o que já saiu** (325cf78; 8 min cada, a frio, 0 mortes, 0 SIGSEGV). As passadas caíram de 92-130 para ~50 ms por segundo.
+  | rodada | RAM média (máx.) MB | s acima de 6 GB | FPS | >50 ms / 5 s | 1% low | pior ms (fora do 2º minuto) |
+  |---|---|---|---|---|---|---|
+  | h1 | 4817 (6136) | 0 | 28,9 | 2,8 | 20,1 | 816 (357) |
+  | h2 | 4695 (6028) | 0 | 29,3 | 1,8 | 22,2 | 777 (303) |
+  | sem orçamento (n0, para comparar) | 7089 (8393) | todos após 60 s | 29,7 | 0,4 | 23,2 | 561 (283) |
+- **Validação longa** (2 × 45 min, folga de 1500 MB, trava de calor): em andamento.
 - **À parte (para a área fps):** as JobWorker gastam ~122% de CPU dentro do kernel mesmo sem a varredura (110% em código do jogo).
 - **Staging:** os blocos do anel eram usados em rodízio, então nenhum ficava 300 quadros parado para ser liberado. Em teste: `SOTC_STAGING_RING_PACK=1`, `SOTC_STAGING_RING_CAP_MB` e a linha "SOTC STAGING" no log. Além disso, 128 MB fixos no `stream_buffer`.
