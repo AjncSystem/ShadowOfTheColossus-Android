@@ -14,14 +14,14 @@ The app builds the game image on the device the first time (no PC needed) and st
   <img src="docs/images/gameplay2.jpg" alt="Open world at 30 FPS on the AYN Odin 3 (v0.78.9)" width="100%">
 </p>
 
-> **Status (v0.82):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB) in its
+> **Status (v0.82.1):** playable on the AYN Odin 3 (Snapdragon 8 Elite, Adreno 830, 12 GB) in its
 > **default** performance mode (no maximum mode needed):
 >
 > - **30 FPS** in the open world (the game's own cap);
 > - **26–27 FPS** while playing in front of the Shrine of Worship, the heaviest scene;
-> - long sessions: v0.80 aims at 6 GB of RAM and fixes one crash cause; 4 of 4 runs of 45 minutes finished with
->   Medium textures at 540p. The default settings (High, 720p) have not passed a long test yet, and a crash is
->   still possible: save often.
+> - long sessions: the 6 GB memory limit works in the published APK **since v0.82.1** (in v0.80–v0.82 it was off by
+>   mistake: please update). One 61-minute run of the release APK finished with Medium textures at 540p. The default
+>   settings (High, 720p) have not passed a long test yet, and a closing is still possible: save often.
 >
 > Other Adreno 8xx devices should work but have not been tested. Please report what you see!
 
@@ -124,7 +124,7 @@ Changes apply live and are saved for the next session.
 
 ## Known issues
 
-- **Memory:** since v0.80 the port aims at 6 GB of RAM (game, its swap and GPU memory) and goes above it for a few
+- **Memory:** since v0.82.1 the port aims at 6 GB of RAM (game, its swap and GPU memory) and goes above it for a few
   seconds at area changes (highest measured: 7.0 GB). Before, it peaked at about 8.4 GB. See [Memory](#memory) below.
 - **Crashes:** a SIGSEGV in the game's job threads is still possible in long sessions. v0.80 fixes one cause
   and has a probable fix for the others.
@@ -161,7 +161,8 @@ is in [docs/REGISTRO.md](docs/REGISTRO.md).
 | v0.79.1 | 17 Dec | Safe buffer readbacks (fixes one source of job-thread crashes) |
 | v0.80 | 23 Dec | 6 GB memory target; FEX call/return overflow fixed; ordered vector and `memcpy` copies; Medium textures |
 | v0.81 | 23 Dec | Trophies (from SotC-PC) with card, sound and tab; "Quit game" in the in-game menu; texture level fixed in the in-game menu, with Medium |
-| **v0.82** | 23 Dec | Automatic output resolution from the device's screen (phones and tablets of any shape), 1440p output |
+| v0.82 | 23 Dec | Automatic output resolution from the device's screen (phones and tablets of any shape), 1440p output |
+| **v0.82.1** | 23 Dec | Fix: the 6 GB memory limit was off in the published v0.80–v0.82; it now works in the release APK |
 
 ### Performance
 
