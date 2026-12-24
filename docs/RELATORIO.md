@@ -14,7 +14,10 @@ feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterio
 - Conferido no release, no templo/abertura: RSS aos 50 s 5,19 -> 1,21 GB (swap 0,03 -> 0,74), 30 FPS. Publicada em 23/12.
 - **Rodada 1 no release, opções do usuário (Média, 540p, 720p), demonstração: 61 min sem fechar**, pele máx. 57 °C. Até os 32 min:
   RAM+GPU média 4,78 GB, máx. 6,39, livre mín. 0,67 GB, 28,7 FPS. O logcat parou de gravar aos 32 min (causa não vista); capturas a
-  cada 5 min mostram a mesma sessão até o fim, VRAM 3,1-3,6 GB. Falta: padrão (Alta, 720p) e repetição.
+  cada 5 min mostram a mesma sessão até o fim, VRAM 3,1-3,6 GB. Falta: repetição.
+- **Rodada 2 no release, opções padrão (Alta, 720p, saída 1080p): ~57 min sem fechar**; o usuário pegou o aparelho e o teste foi
+  parado. Pele máx. 57 °C; RAM+GPU média 5,21 GB, máx. 6,57 (24 de 667 amostras acima de 6); GPU máx. 4,29; livre mín. 0,38 GB; 27,9 FPS.
+  Às 00:29 o Android matou o processo do launcher (em segundo plano) por falta de memória: a folga ainda é curta.
 - **Regra nova:** rodada longa que valida versão é com o APK release, e o log precisa ter "SOTC RAM: budget 6144".
 
 ## 23/12/2026 — v0.82 publicada (resolução de saída automática)
