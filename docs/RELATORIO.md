@@ -4,6 +4,16 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 23/12/2026 — queda do usuário na v0.82: o limite de RAM estava DESLIGADO no APK publicado
+
+- 19:24, ~45 min de jogo, LOW_MEMORY, RSS 7,2 GB. `memlog`: RSS 6,8 GB com swap 0,03 GB desde os 4 min.
+- **Causa:** o APK release roda "não-dumpable": `/proc/self/pagemap` é do root e o open dá EACCES. O log dizia "SOTC RAM: budget off,
+  setup failed (pagemap -1, errno 13)". Além disso a memória fria também não rodava. Vale para **v0.80, v0.81 e v0.82**.
+- **Erro de método:** todas as rodadas longas foram com o APK debug (`run-as`); o release só foi aberto por ~50 s, sem conferir essa linha.
+- **Correção (v0.82.1, versionCode 95):** `PR_SET_DUMPABLE` só durante o open; se falhar, a memória fria assume.
+- Conferido no release, no templo/abertura: RSS aos 50 s 5,19 -> 1,21 GB (swap 0,03 -> 0,74), 30 FPS. Rodada longa no release em andamento.
+- **Regra nova:** rodada longa que valida versão é com o APK release, e o log precisa ter "SOTC RAM: budget 6144".
+
 ## 23/12/2026 — v0.82 publicada (resolução de saída automática)
 
 - Junta 638c92e; versionCode 94. APK release conferido no Odin com as opções do usuário (720p): 29-30 FPS. Automática conferida

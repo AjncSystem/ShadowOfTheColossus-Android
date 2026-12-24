@@ -32,6 +32,7 @@ Detalhes completos: `docs/MEMORIA-QUEDAS.md`, `docs/RELATORIO.md`, `docs/REGISTR
 | v0.79 | Relatório de crash (logcat + `crash_last.txt`) | `SOTC_CRASH_REPORT=0` | grava thread, registradores, pilha, maps |
 | v0.79.1 | Leitura de volta que pula páginas escritas pelo jogo | `SOTC_RB_SAFE=0` | reduziu o SIGSEGV, mas **não acabou** (voltou em 18:32 de 17/12) |
 | — | Memória fria do guest | `SOTC_GUEST_COLD_MB=0` | **precisa ficar ligada**: sem ela morre por memória aos ~26 min |
+| v0.82.1 (não publicada) | Limite de RAM volta a funcionar no APK release (`/proc/self/pagemap` negado, errno 13; `PR_SET_DUMPABLE` durante o open) | `SOTC_RAM_BUDGET_MB=0` | RSS aos 50 s 5,19 -> 1,21 GB no release. **Validar versão sempre com o APK release** e a linha "SOTC RAM: budget 6144" no log |
 | v0.82 | Saída automática pela tela (maior 16:9, teto 1440p) e 1440p na lista | escolher um tamanho fixo, ou `SOTC_OUTPUT_RES` | 7 saídas a 30 FPS no Odin; outras telas só simuladas |
 | v0.81 | Troféus (cartão no canto superior direito, aba, som) | `SOTC_TROPHIES=0` | conferido no Odin com troféus de teste (`SOTC_TROPHY_TEST=5,20@30`); FPS sem A/B |
 | idem | "Sair do jogo" na gaveta, espera o save e volta ao launcher | — | EXIT_SELF, launcher vivo ou morto |

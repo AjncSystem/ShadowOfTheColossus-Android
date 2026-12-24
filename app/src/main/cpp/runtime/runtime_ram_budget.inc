@@ -14,6 +14,7 @@
  * oldest first. SOTC_RAM_LOG=1: one "SOTC RAM" line per second, also with the budget off. */
 #if defined(__linux__) && !defined(_WIN32)
 #include <fcntl.h>
+#include <sys/prctl.h>
 #define RB_PAGE UINT64_C(4096)
 #define RB_PIECE (UINT64_C(16)<<20)
 #define RB_PIECE_PAGES (RB_PIECE/RB_PAGE)
@@ -36,6 +37,20 @@ static int rb_drop=1;              /* SOTC_RAM_SCAN_DROP=0: reads the tables onl
 static uint64_t rb_entries[RB_PIECE_PAGES];
 static unsigned char rb_core[RB_PIECE_PAGES];
 static int rb_pagemap=-1;
+/* A release APK (not debuggable) runs non-dumpable: its /proc/self belongs to root and pagemap (0400)
+ * refuses to open (EACCES), so the budget was off in the published v0.80-v0.82 and on in every test
+ * build (23/12). Dumpable only while it opens; the descriptor keeps working after. */
+static int rb_open_pagemap(void) {
+    int fd=open("/proc/self/pagemap",O_RDONLY|O_CLOEXEC);
+    if (fd>=0) return fd;
+    const int was=prctl(PR_GET_DUMPABLE,0,0,0,0);
+    if (was==1 || prctl(PR_SET_DUMPABLE,1,0,0,0)) return -1;
+    fd=open("/proc/self/pagemap",O_RDONLY|O_CLOEXEC);
+    const int error=errno;
+    prctl(PR_SET_DUMPABLE,0,0,0,0);
+    errno=error;
+    return fd;
+}
 static uint64_t rb_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (uint64_t)t.tv_sec*1000+(uint64_t)t.tv_nsec/1000000; }
 static uint64_t rb_number(const char *path) {
     unsigned long long v=0; FILE *f=fopen(path,"r");
@@ -193,12 +208,12 @@ static void *ram_budget_thread(void *arg) {
     const uint64_t total=POOL_SIZE+FLEX_SPAN;
     unsigned char *view=NULL;
     if (budget) {
-        rb_pagemap=open("/proc/self/pagemap",O_RDONLY|O_CLOEXEC);
+        rb_pagemap=rb_open_pagemap();
         const size_t chunks=total/RB_PAGE/RB_CHUNK_PAGES+1;
         rb_age=calloc(chunks,1); rb_hit=calloc(chunks,1); rb_probe=calloc(chunks,1); rb_stay=calloc(chunks,1); rb_gone=calloc(chunks,1); rb_block=calloc(chunks,1); rb_wait=calloc(chunks,1); rb_interval=calloc(chunks,1);
         const char *dr=getenv("SOTC_RAM_SCAN_DROP"); rb_drop=!dr || dr[0]!='0';
         void *v=mmap(NULL,total,PROT_READ,MAP_SHARED|MAP_NORESERVE,pool_fd,0);
-        if (rb_pagemap<0 || !rb_age || !rb_hit || !rb_probe || !rb_stay || !rb_gone || !rb_block || !rb_wait || !rb_interval || v==MAP_FAILED) { fprintf(stderr,"SOTC RAM: budget off, setup failed (pagemap %d, errno %d)\n",rb_pagemap,errno); return NULL; }
+        if (rb_pagemap<0 || !rb_age || !rb_hit || !rb_probe || !rb_stay || !rb_gone || !rb_block || !rb_wait || !rb_interval || v==MAP_FAILED) { fprintf(stderr,"SOTC RAM: budget off, setup failed (pagemap %d, errno %d); cold memory instead\n",rb_pagemap,errno); ram_budget_failed=1; return guest_cold_thread(NULL); }
         view=v;
     }
     char gpu_path[96]; snprintf(gpu_path,sizeof gpu_path,"/sys/class/kgsl/kgsl/proc/%d/kernel",(int)getpid());

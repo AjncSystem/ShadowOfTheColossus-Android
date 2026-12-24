@@ -783,3 +783,7 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
 - **Casos atribuídos:** 17/12 22:14, 17/12 23:41 e 22/12 23:10. **Não explica** os SIGSEGV em 0xfffffffffffff8, nulo + 0x10 e ponteiros corrompidos: continuam abertos.
 - **À parte (para a área fps):** as JobWorker gastam ~122% de CPU dentro do kernel mesmo sem a varredura (110% em código do jogo).
 - **Staging:** os blocos do anel eram usados em rodízio, então nenhum ficava 300 quadros parado para ser liberado. Em teste: `SOTC_STAGING_RING_PACK=1`, `SOTC_STAGING_RING_CAP_MB` e a linha "SOTC STAGING" no log. Além disso, 128 MB fixos no `stream_buffer`.
+
+## 7z. 23/12/2026 — o limite de 6 GB não valia no APK publicado
+
+v0.80 a v0.82 (release): open de `/proc/self/pagemap` dava EACCES e o orçamento se desligava; só o debug o usava. As medições longas anteriores valem para o debug. Corrigido na v0.82.1; ver RELATORIO.md de 23/12.

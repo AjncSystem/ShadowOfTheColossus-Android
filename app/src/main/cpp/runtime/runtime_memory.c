@@ -721,9 +721,10 @@ static uint64_t ram_budget_mb(void) {
     const char *b=getenv("SOTC_RAM_BUDGET_MB");
     return b && *b ? strtoull(b,NULL,10) : 6144ull;
 }
+static int ram_budget_failed; /* set by its thread, which then runs this one */
 static void *guest_cold_thread(void *arg) {
     (void)arg;
-    if (ram_budget_mb()) return NULL; /* the budget replaces it */
+    if (ram_budget_mb() && !ram_budget_failed) return NULL; /* the budget replaces it */
     const char *v=getenv("SOTC_GUEST_COLD_MB"), *m=getenv("SOTC_GUEST_COLD_MODE");
     const uint64_t threshold=(v ? strtoull(v,NULL,10) : 640ull)<<20;
     const int advice=(m && !strcmp(m,"pageout")) ? 21 /* MADV_PAGEOUT */ : 20 /* MADV_COLD */;
