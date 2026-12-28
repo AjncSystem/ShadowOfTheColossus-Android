@@ -20,8 +20,9 @@ The app builds the game image on the device the first time (no PC needed) and st
 > - **30 FPS** in the open world (the game's own cap);
 > - **26–27 FPS** while playing in front of the Shrine of Worship, the heaviest scene;
 > - long sessions: the 6 GB memory limit works in the published APK **since v0.82.1** (in v0.80–v0.82 it was off by
->   mistake: please update). One 61-minute run of the release APK finished with Medium textures at 540p. The default
->   settings (High, 720p) have not passed a long test yet, and a closing is still possible: save often.
+>   mistake: please update). With Medium textures at 540p, a real 71-minute play session and
+>   a 61-minute demo run had no closing. With the default settings (High, 720p) one session stayed active for about
+>   2 hours. Free memory still gets low (0.36 GB at worst), so a closing is still possible: save often.
 >
 > Other Adreno 8xx devices should work but have not been tested. Please report what you see!
 

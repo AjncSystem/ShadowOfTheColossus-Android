@@ -12,6 +12,7 @@ feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterio
 - O Android fechou o processo do launcher (em segundo plano) por falta de memória às 09:54; o jogo seguiu. Margem ainda curta.
 - **Sessão anterior (24/12, padrão Alta/720p/1080p, 5h22):** memória variando (jogo em atividade) nas primeiras ~2 h, sem fechar: média de 4,84 a 5,59 GB, estável perto de 5,5 a partir dos 45 min; máx. 6,86; GPU máx. 4,59; livre mín. 0,36 GB. As ~3h20 seguintes foram o menu parado e **não contam** como teste.
 - FPS e temperatura da partida: não medidos (a gravação do logcat no PC parou às 05:13, antes de o jogo abrir).
+- README (Main) e página da v0.82.1 atualizados com esses resultados (OK do usuário).
 
 ## 23/12/2026 — queda do usuário na v0.82: o limite de RAM estava DESLIGADO no APK publicado
 
