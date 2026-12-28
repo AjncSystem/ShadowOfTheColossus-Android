@@ -787,3 +787,5 @@ Teto rígido (SOTC_LOAD_CAP_MB, de65dd9) em teste 2 x 45 min com 800.
 ## 7z. 23/12/2026 — o limite de 6 GB não valia no APK publicado
 
 v0.80 a v0.82 (release): open de `/proc/self/pagemap` dava EACCES e o orçamento se desligava; só o debug o usava. As medições longas anteriores valem para o debug. Corrigido na v0.82.1; ver RELATORIO.md de 23/12.
+
+24/12, v0.82.1 release: usuário jogou 71 min sem fechar (média 5,13 GB, livre mín. 0,49); padrão ~2 h em atividade sem fechar (livre mín. 0,36). Ver RELATORIO.md de 28/12.

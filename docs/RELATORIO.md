@@ -4,6 +4,15 @@ Leia antes de começar; atualize a cada passo (regra em `CLAUDE.md`). **Resumo g
 feito, decisões e o que falta: [REGISTRO.md](REGISTRO.md).** Relatório anterior de FPS:
 `FPS-2026-11-29.md`.
 
+## 28/12/2026 — v0.82.1: usuário jogou 71 min sem fechar (24/12)
+
+- **Partida real do usuário** (24/12, até 10:42; APK release, Média/540p/saída 720p): **71 min, saída normal** (EXIT_SELF), sem LOW_MEMORY no jogo. A v0.82 tinha fechado com ~45 min.
+- Memória (memlog do aparelho, 854 amostras de 5 s): RAM+GPU média 5,13 GB, máx. 6,59; 19 amostras (2%) acima de 6 GB; GPU máx. 4,08; livre mín. 0,49 GB.
+- Média por 15 min: 4,45 → 5,04 → 5,29 → 5,33 → 5,66 GB (os últimos 11 min). **Ainda sobe**; acompanhar em sessões de 2 h ou mais.
+- O Android fechou o processo do launcher (em segundo plano) por falta de memória às 09:54; o jogo seguiu. Margem ainda curta.
+- **Sessão anterior (24/12, padrão Alta/720p/1080p, 5h22):** memória variando (jogo em atividade) nas primeiras ~2 h, sem fechar: média de 4,84 a 5,59 GB, estável perto de 5,5 a partir dos 45 min; máx. 6,86; GPU máx. 4,59; livre mín. 0,36 GB. As ~3h20 seguintes foram o menu parado e **não contam** como teste.
+- FPS e temperatura da partida: não medidos (a gravação do logcat no PC parou às 05:13, antes de o jogo abrir).
+
 ## 23/12/2026 — queda do usuário na v0.82: o limite de RAM estava DESLIGADO no APK publicado
 
 - 19:24, ~45 min de jogo, LOW_MEMORY, RSS 7,2 GB. `memlog`: RSS 6,8 GB com swap 0,03 GB desde os 4 min.
